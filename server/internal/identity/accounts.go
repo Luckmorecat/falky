@@ -284,7 +284,7 @@ func (s *Service) FinishRegistration(ctx context.Context, id, browser string, re
 		if _, err = tx.ExecContext(ctx, "INSERT INTO accounts(identity_id,name_key,created_at) VALUES(?,?,?)", c.id, NameKey(c.name), s.now().Unix()); err != nil {
 			return err
 		}
-		if err = s.insertCredential(ctx, tx, c.id, label, credential); err != nil {
+		if err = s.insertCredential(ctx, tx, c.id, label, credential, true); err != nil {
 			return err
 		}
 		if _, err = tx.ExecContext(ctx, "DELETE FROM sessions WHERE identity_id=? AND account_id IS NULL", c.id); err != nil {
@@ -343,18 +343,33 @@ func (s *Service) availableCredential(ctx context.Context, tx *sql.Tx, id []byte
 	return nil
 }
 
-func (s *Service) insertCredential(ctx context.Context, tx *sql.Tx, id, label string, c *webauthn.Credential) error {
+// passkeyLabel applies the label rules shared by enrollment and renaming.
+func passkeyLabel(label string) (string, error) {
 	if label == "" {
 		label = "Passkey"
 	}
 	if len(label) > 128 {
-		return ErrInvalidName
+		return "", ErrInvalidName
+	}
+	return label, nil
+}
+
+// insertCredential stores a new passkey. signedIn says whether it also signs
+// the new session in, which counts as its first use.
+func (s *Service) insertCredential(ctx context.Context, tx *sql.Tx, id, label string, c *webauthn.Credential, signedIn bool) error {
+	label, err := passkeyLabel(label)
+	if err != nil {
+		return err
 	}
 	body, err := json.Marshal(c)
 	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, "INSERT INTO passkeys(credential_id,identity_id,label,credential,created_at) VALUES(?,?,?,?,?)", c.ID, id, label, string(body), s.now().Unix())
+	var used any
+	if signedIn {
+		used = s.now().Unix()
+	}
+	_, err = tx.ExecContext(ctx, "INSERT INTO passkeys(credential_id,identity_id,label,credential,created_at,last_used_at) VALUES(?,?,?,?,?,?)", c.ID, id, label, string(body), s.now().Unix(), used)
 	return err
 }
 

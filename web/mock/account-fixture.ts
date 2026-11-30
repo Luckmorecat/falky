@@ -26,7 +26,10 @@ export class AccountFixture {
     let account = this.accounts.get(visitor.id);
     if (!account) {
       const day = 86_400_000;
-      account = { visitor, phrase: this.phrase(), keys: ['Laptop', 'Security key'].map(label => ({ id: randomBytes(32).toString('base64url'), label, createdAt: new Date().toISOString() })) };
+      account = { visitor, phrase: this.phrase(), keys: [
+        { id: randomBytes(32).toString('base64url'), label: 'Laptop', createdAt: new Date(Date.now() - 40 * day).toISOString(), provider: 'Apple Passwords', lastUsedAt: new Date(Date.now() - 3_600_000).toISOString() },
+        { id: randomBytes(32).toString('base64url'), label: 'Security key', createdAt: new Date(Date.now() - 20 * day).toISOString(), provider: 'YubiKey 5 Series' },
+      ] };
       this.accounts.set(visitor.id, account);
       // Another browser signed in to the same account, to list and sign out.
       this.sessions.set(randomBytes(24).toString('hex'), { visitor, kind: 'account', expiresAt: new Date(Date.now() + 80 * day).toISOString(), proofAt: 0, createdAt: new Date(Date.now() - 2 * day).toISOString(), device: { browser: 'Safari', os: 'iPhone' } });
@@ -76,6 +79,15 @@ export class AccountFixture {
     if (path === '/api/accounts/passkeys' && req.method === 'GET') {
       const session = this.require(req, true);
       return { status: 200, value: { passkeys: this.accounts.get(session.visitor.id)!.keys } };
+    }
+    if (path.startsWith('/api/accounts/passkeys/') && req.method === 'PATCH') {
+      const session = this.require(req, true);
+      const key = this.accounts.get(session.visitor.id)!.keys.find((candidate) => candidate.id === decodeURIComponent(path.slice('/api/accounts/passkeys/'.length)));
+      if (!key) throw new FixtureError(403, 'invalid_proof');
+      const label = typeof input.label === 'string' ? input.label : '';
+      if (label.length > 128) throw new FixtureError(400, 'invalid_name');
+      key.label = label || 'Passkey';
+      return { status: 200, value: key };
     }
     if (path === '/api/accounts/sessions' && req.method === 'GET') {
       const current = this.require(req, true);

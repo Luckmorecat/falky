@@ -585,7 +585,11 @@ export interface paths {
         delete: operations["removePasskey"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Rename an owned passkey.
+         * @description Owner-only current session cookie. The label follows the rules at creation; an empty label becomes `Passkey`, and one longer than 128 bytes is refused with `invalid_name`. Mutations require exact configured Origin. Responses prohibit caching.
+         */
+        patch: operations["renamePasskey"];
         trace?: never;
     };
     "/api/accounts/sessions": {
@@ -1462,7 +1466,9 @@ export interface components {
          * @example {
          *       "id": "base64url-id",
          *       "label": "Laptop",
-         *       "createdAt": "2026-11-09T12:00:00Z"
+         *       "createdAt": "2026-11-09T12:00:00Z",
+         *       "provider": "Apple Passwords",
+         *       "lastUsedAt": "2026-11-20T08:30:00Z"
          *     }
          */
         AccountPasskey: {
@@ -1482,6 +1488,30 @@ export interface components {
              * @example 2026-11-09T12:00:00Z
              */
             createdAt: string;
+            /**
+             * @description The passkey provider named by the authenticator's AAGUID, for example `Apple Passwords` or `Google Password Manager`. Absent when the authenticator does not identify itself or is not known.
+             * @example Apple Passwords
+             */
+            provider?: string;
+            /**
+             * Format: date-time
+             * @description When this passkey last signed in or verified a session. Absent when it has not been used since it was added.
+             * @example 2026-11-20T08:30:00Z
+             */
+            lastUsedAt?: string;
+        };
+        /**
+         * @description A new label for an owned passkey.
+         * @example {
+         *       "label": "Work laptop"
+         *     }
+         */
+        PasskeyRename: {
+            /**
+             * @description The new label; empty becomes `Passkey`.
+             * @example Work laptop
+             */
+            label: string;
         };
         /**
          * @description A short, untrusted description of the browser and system a request came from.
@@ -3523,6 +3553,35 @@ export interface operations {
                 content: {
                     /** @example {} */
                     "application/json": components["schemas"]["AccountEmpty"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    renamePasskey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Base64url credential identifier. */
+                credentialId: string;
+            };
+            cookie?: never;
+        };
+        /** @description The new label. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasskeyRename"];
+            };
+        };
+        responses: {
+            /** @description The renamed passkey. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountPasskey"];
                 };
             };
             default: components["responses"]["Error"];

@@ -144,3 +144,28 @@ func TestEndingSessionsNeedsRecentProof(t *testing.T) {
 	}
 	wantError(t, "end others without proof", all.StatusCode(), all.Body, http.StatusForbidden, "recent_proof_required")
 }
+
+func TestPasskeyRenameAndDetailsOverHTTP(t *testing.T) {
+	p := startPublic(t, 100)
+	alice, _, _ := accountBrowser(t, p, "Alice")
+	keys, err := alice.ListPasskeysWithResponse(t.Context())
+	if err != nil || keys.JSON200 == nil || len(keys.JSON200.Passkeys) != 1 || keys.JSON200.Passkeys[0].LastUsedAt == nil {
+		t.Fatalf("passkeys = %v %v", keys, err)
+	}
+	id := keys.JSON200.Passkeys[0].Id
+	renamed, err := alice.RenamePasskeyWithResponse(t.Context(), id, api.PasskeyRename{Label: "Phone"}, withOrigin)
+	if err != nil || renamed.JSON200 == nil || renamed.JSON200.Label != "Phone" || renamed.JSON200.Id != id {
+		t.Fatalf("rename = %v %v", renamed, err)
+	}
+	long, err := alice.RenamePasskeyWithResponse(t.Context(), id, api.PasskeyRename{Label: strings.Repeat("x", 129)}, withOrigin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantError(t, "long label", long.StatusCode(), long.Body, http.StatusBadRequest, "invalid_name")
+	bob, _, _ := accountBrowser(t, p, "Bob")
+	foreign, err := bob.RenamePasskeyWithResponse(t.Context(), id, api.PasskeyRename{Label: "Mine"}, withOrigin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantError(t, "foreign rename", foreign.StatusCode(), foreign.Body, http.StatusForbidden, "invalid_proof")
+}

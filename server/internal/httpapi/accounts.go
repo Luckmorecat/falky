@@ -131,7 +131,7 @@ func (s *server) sessionBody(session identity.Session) api.AccountSession {
 }
 
 func passkeyBody(p identity.Passkey) api.AccountPasskey {
-	return api.AccountPasskey{Id: p.ID, Label: p.Label, CreatedAt: p.CreatedAt}
+	return api.AccountPasskey{Id: p.ID, Label: p.Label, CreatedAt: p.CreatedAt, Provider: p.Provider, LastUsedAt: p.LastUsedAt}
 }
 
 func ceremonyBody(c identity.Ceremony) (api.AccountCeremony, error) {

@@ -188,6 +188,9 @@ export function removePasskey(id: string, signal?: AbortSignal): Promise<void> {
     context.check();
   }));
 }
+export function renamePasskey(id: string, label: string, signal?: AbortSignal) {
+  return runAccountSessionAction((abort) => api.renamePasskey(id, label, abort), signal);
+}
 /** Everything Settings → Account lists, read in one flow so it never finds another flow busy. */
 export function accountOverview(signal?: AbortSignal) {
   if (getState().sessionPaused) return Promise.reject(new AccountFlowError('busy'));
