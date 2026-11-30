@@ -1,5 +1,5 @@
 use super::{
-    VoiceParticipant, VoiceSettings,
+    ShareSelection, VoiceParticipant, VoiceSettings,
     share_publish::SharePublisher,
     share_receive::{ShareReceiver, screen_source},
 };
@@ -121,12 +121,16 @@ pub(super) struct MediaRoom {
 }
 
 impl MediaRoom {
-    pub fn new(room: Arc<Room>, events: mpsc::UnboundedReceiver<RoomEvent>) -> Self {
+    pub fn new(
+        room: Arc<Room>,
+        events: mpsc::UnboundedReceiver<RoomEvent>,
+        selection: ShareSelection,
+    ) -> Self {
         let media = Self {
             room,
             events,
             publisher: SharePublisher::default(),
-            watcher: ShareReceiver::default(),
+            watcher: ShareReceiver::new(selection),
             tracks: HashMap::new(),
             pending_mic: None,
             microphone: None,

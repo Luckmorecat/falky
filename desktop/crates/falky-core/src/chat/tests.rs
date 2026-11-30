@@ -480,6 +480,41 @@ async fn exact_post_payload_replays_and_authenticated_content_revalidates() {
     fixture.await.unwrap();
 }
 
+#[tokio::test]
+async fn file_download_bounds_both_declared_and_chunked_responses() {
+    let (server, client) = connect_fixture().await;
+    let fixture = tokio::spawn(async move {
+        for _ in 0..2 {
+            let mut socket = server.accept().await.unwrap().0;
+            assert!(
+                request(&mut socket)
+                    .await
+                    .starts_with("GET /api/attachments/file/content ")
+            );
+            reply(
+                &mut socket,
+                "200 OK",
+                &[("Content-Type", "text/plain")],
+                "notes",
+            )
+            .await;
+        }
+        let mut socket = server.accept().await.unwrap().0;
+        request(&mut socket).await;
+        socket.write_all(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n3\r\nabc\r\n3\r\ndef\r\n0\r\n\r\n").await.unwrap();
+    });
+    let files = AttachmentsApi(client);
+    let id = "file".into();
+    assert_eq!(files.download(&id, 5).await.unwrap(), "notes");
+    for maximum in [4, 5] {
+        assert_eq!(
+            files.download(&id, maximum).await.unwrap_err(),
+            crate::ApiError::InvalidResponse
+        );
+    }
+    fixture.await.unwrap();
+}
+
 #[test]
 #[ignore = "release scoreboard"]
 fn scoreboard_chat_page_transport() {
