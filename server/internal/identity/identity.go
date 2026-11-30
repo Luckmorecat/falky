@@ -39,6 +39,7 @@ type Service struct {
 	connected    map[string]bool
 	chooseColour func(int) int
 	signInCode   func() (string, error)
+	activity     activity
 }
 
 // Option changes how New sets up the Service.

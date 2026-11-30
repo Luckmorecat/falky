@@ -588,6 +588,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/accounts/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the owner's signed-in browsers.
+         * @description Owner-only current session cookie. Lists the account's current sessions, newest first, with the device each one signed in from and which one is this browser. Device descriptions come from the browser's own User-Agent and are untrusted display text. No IP addresses are returned. Responses prohibit caching.
+         */
+        get: operations["listAccountSessions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/accounts/sessions/{sessionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Sign another browser out of the account.
+         * @description Owner-only current session cookie and recent verified passkey proof. Ends one other session of this account and closes its live updates and voice connections like logout does. The current session is refused with `current_session`; use logout for it. An unknown or foreign session is `invalid_proof`. Mutations require exact configured Origin. Responses prohibit caching.
+         */
+        delete: operations["endAccountSession"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/accounts/sessions/end-others": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign out everywhere else.
+         * @description Owner-only current session cookie and recent verified passkey proof. Ends every session of this account except the current one and closes their live updates and voice connections like logout does. Mutations require exact configured Origin and a JSON body. Responses prohibit caching.
+         */
+        post: operations["endOtherAccountSessions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/rooms/{id}/attachments": {
         parameters: {
             query?: never;
@@ -1422,6 +1482,96 @@ export interface components {
              * @example 2026-11-09T12:00:00Z
              */
             createdAt: string;
+        };
+        /**
+         * @description A short, untrusted description of the browser and system a request came from.
+         * @example {
+         *       "browser": "Firefox",
+         *       "os": "Linux"
+         *     }
+         */
+        DeviceDescription: {
+            /**
+             * @description Browser family read from the User-Agent, such as `Firefox` or `Safari`; empty when unknown.
+             * @example Firefox
+             */
+            browser: string;
+            /**
+             * @description Operating system or device read from the User-Agent, such as `Windows`, `macOS`, `iPhone` or `Android`; empty when unknown.
+             * @example Linux
+             */
+            os: string;
+        };
+        /**
+         * @description One browser signed in to the account.
+         * @example {
+         *       "id": "session-id",
+         *       "device": {
+         *         "browser": "Firefox",
+         *         "os": "Linux"
+         *       },
+         *       "createdAt": "2026-11-09T12:00:00Z",
+         *       "lastActiveAt": "2026-11-20T08:30:00Z",
+         *       "expiresAt": "2027-02-07T12:00:00Z",
+         *       "current": true
+         *     }
+         */
+        AccountDeviceSession: {
+            /**
+             * @description Opaque session identifier; it is not a credential.
+             * @example session-id
+             */
+            id: string;
+            device: components["schemas"]["DeviceDescription"];
+            /**
+             * Format: date-time
+             * @description When this session signed in.
+             * @example 2026-11-09T12:00:00Z
+             */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description Approximate time of the session's latest request, kept to within a few minutes. Absent for sessions created before it was recorded and not used since.
+             * @example 2026-11-20T08:30:00Z
+             */
+            lastActiveAt?: string;
+            /**
+             * Format: date-time
+             * @description Absolute server-side expiry.
+             * @example 2027-02-07T12:00:00Z
+             */
+            expiresAt: string;
+            /**
+             * @description Whether this is the session of the browser asking.
+             * @example true
+             */
+            current: boolean;
+        };
+        /**
+         * @description Every browser currently signed in to the account.
+         * @example {
+         *       "sessions": []
+         *     }
+         */
+        AccountDeviceSessions: {
+            /**
+             * @description The account's current sessions, newest first.
+             * @example []
+             */
+            sessions: components["schemas"]["AccountDeviceSession"][];
+        };
+        /**
+         * @description The result of signing out everywhere else.
+         * @example {
+         *       "ended": 2
+         *     }
+         */
+        EndedSessions: {
+            /**
+             * @description How many other sessions were signed out.
+             * @example 2
+             */
+            ended: number;
         };
         /**
          * @description The authenticated account’s passkeys.
@@ -3373,6 +3523,77 @@ export interface operations {
                 content: {
                     /** @example {} */
                     "application/json": components["schemas"]["AccountEmpty"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listAccountSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The account's current sessions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountDeviceSessions"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    endAccountSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The session identifier from listAccountSessions. */
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The session ended. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountEmpty"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    endOtherAccountSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Empty JSON object. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountEmpty"];
+            };
+        };
+        responses: {
+            /** @description How many sessions ended. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EndedSessions"];
                 };
             };
             default: components["responses"]["Error"];

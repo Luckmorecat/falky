@@ -24,6 +24,8 @@ export type AttachmentsExpired = Schemas['AttachmentsExpired'];
 export type Knock = Schemas['Knock'];
 export type MessageReply = Schemas['MessageReply'];
 export type MessageReaction = Schemas['MessageReaction'];
+export type DeviceDescription = Schemas['DeviceDescription'];
+export type AccountDeviceSession = Schemas['AccountDeviceSession'];
 
 /** A live update, narrowed by its type. Unknown types are ignored by callers. */
 export type LiveEvent = { eventId: string; timestamp: string; roomId?: string } & (
@@ -154,6 +156,9 @@ export const api = {
   beginAddPasskey: (signal?: AbortSignal) => call<AccountCeremony>('POST', '/api/accounts/passkeys/begin', {}, signal),
   finishAddPasskey: (body: Schemas['AccountFinish'], signal?: AbortSignal) => call<AccountPasskey>('POST', '/api/accounts/passkeys/finish', body, signal),
   removePasskey: (id: string, signal?: AbortSignal) => call<Schemas['AccountEmpty']>('DELETE', `/api/accounts/passkeys/${encodeURIComponent(id)}`, undefined, signal),
+  accountSessions: (signal?: AbortSignal) => call<Schemas['AccountDeviceSessions']>('GET', '/api/accounts/sessions', undefined, signal).then((r) => r.sessions),
+  endAccountSession: (id: string, signal?: AbortSignal) => call<Schemas['AccountEmpty']>('DELETE', `/api/accounts/sessions/${encodeURIComponent(id)}`, undefined, signal),
+  endOtherAccountSessions: (signal?: AbortSignal) => call<Schemas['EndedSessions']>('POST', '/api/accounts/sessions/end-others', {}, signal),
   regenerateRecovery: (signal?: AbortSignal) => call<Schemas['RecoveryCodes']>('POST', '/api/accounts/recovery-codes', {}, signal),
   logout: () => call<Schemas['AccountEmpty']>('POST', '/api/accounts/logout', {}),
   enter: (secret: string, name: string) => call<Visitor>('POST', '/api/enter', { secret, name }),

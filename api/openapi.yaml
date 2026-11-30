@@ -1289,6 +1289,76 @@ paths:
         description: Base64url credential identifier.
         schema:
           type: string
+  /api/accounts/sessions:
+    get:
+      operationId: listAccountSessions
+      tags:
+      - accounts
+      summary: List the owner's signed-in browsers.
+      description: Owner-only current session cookie. Lists the account's current sessions, newest first,
+        with the device each one signed in from and which one is this browser. Device descriptions come
+        from the browser's own User-Agent and are untrusted display text. No IP addresses are returned.
+        Responses prohibit caching.
+      responses:
+        '200':
+          description: The account's current sessions.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountDeviceSessions'
+        default:
+          $ref: '#/components/responses/Error'
+  /api/accounts/sessions/{sessionId}:
+    delete:
+      operationId: endAccountSession
+      tags:
+      - accounts
+      summary: Sign another browser out of the account.
+      description: Owner-only current session cookie and recent verified passkey proof. Ends one other session
+        of this account and closes its live updates and voice connections like logout does. The current
+        session is refused with `current_session`; use logout for it. An unknown or foreign session is
+        `invalid_proof`. Mutations require exact configured Origin. Responses prohibit caching.
+      parameters:
+      - name: sessionId
+        in: path
+        required: true
+        description: The session identifier from listAccountSessions.
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The session ended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountEmpty'
+        default:
+          $ref: '#/components/responses/Error'
+  /api/accounts/sessions/end-others:
+    post:
+      operationId: endOtherAccountSessions
+      tags:
+      - accounts
+      summary: Sign out everywhere else.
+      description: Owner-only current session cookie and recent verified passkey proof. Ends every session
+        of this account except the current one and closes their live updates and voice connections like
+        logout does. Mutations require exact configured Origin and a JSON body. Responses prohibit caching.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountEmpty'
+        description: Empty JSON object.
+      responses:
+        '200':
+          description: How many sessions ended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EndedSessions'
+        default:
+          $ref: '#/components/responses/Error'
   /api/rooms/{id}/attachments:
     parameters:
     - $ref: '#/components/parameters/RoomId'
@@ -2905,6 +2975,103 @@ components:
         id: base64url-id
         label: Laptop
         createdAt: '2026-11-09T12:00:00Z'
+    DeviceDescription:
+      type: object
+      additionalProperties: false
+      required:
+      - browser
+      - os
+      properties:
+        browser:
+          type: string
+          description: Browser family read from the User-Agent, such as `Firefox` or `Safari`; empty when
+            unknown.
+          example: Firefox
+        os:
+          type: string
+          description: Operating system or device read from the User-Agent, such as `Windows`, `macOS`,
+            `iPhone` or `Android`; empty when unknown.
+          example: Linux
+      description: A short, untrusted description of the browser and system a request came from.
+      example:
+        browser: Firefox
+        os: Linux
+    AccountDeviceSession:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - device
+      - createdAt
+      - expiresAt
+      - current
+      properties:
+        id:
+          type: string
+          description: Opaque session identifier; it is not a credential.
+          example: session-id
+        device:
+          $ref: '#/components/schemas/DeviceDescription'
+        createdAt:
+          type: string
+          format: date-time
+          description: When this session signed in.
+          example: '2026-11-09T12:00:00Z'
+        lastActiveAt:
+          x-go-type-skip-optional-pointer: false
+          type: string
+          format: date-time
+          description: Approximate time of the session's latest request, kept to within a few minutes.
+            Absent for sessions created before it was recorded and not used since.
+          example: '2026-11-20T08:30:00Z'
+        expiresAt:
+          type: string
+          format: date-time
+          description: Absolute server-side expiry.
+          example: '2027-02-07T12:00:00Z'
+        current:
+          type: boolean
+          description: Whether this is the session of the browser asking.
+          example: true
+      description: One browser signed in to the account.
+      example:
+        id: session-id
+        device:
+          browser: Firefox
+          os: Linux
+        createdAt: '2026-11-09T12:00:00Z'
+        lastActiveAt: '2026-11-20T08:30:00Z'
+        expiresAt: '2027-02-07T12:00:00Z'
+        current: true
+    AccountDeviceSessions:
+      type: object
+      additionalProperties: false
+      required:
+      - sessions
+      properties:
+        sessions:
+          type: array
+          items:
+            $ref: '#/components/schemas/AccountDeviceSession'
+          description: The account's current sessions, newest first.
+          example: []
+      description: Every browser currently signed in to the account.
+      example:
+        sessions: []
+    EndedSessions:
+      type: object
+      additionalProperties: false
+      required:
+      - ended
+      properties:
+        ended:
+          type: integer
+          minimum: 0
+          description: How many other sessions were signed out.
+          example: 2
+      description: The result of signing out everywhere else.
+      example:
+        ended: 2
     AccountPasskeys:
       type: object
       additionalProperties: false
