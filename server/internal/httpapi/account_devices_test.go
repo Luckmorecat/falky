@@ -1,0 +1,146 @@
+package httpapi
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/coder/websocket"
+	"github.com/go-webauthn/webauthn/protocol"
+
+	"github.com/kisshot/falky/server/internal/api"
+	"github.com/kisshot/falky/server/internal/identity/passkeytest"
+	"github.com/kisshot/falky/server/internal/realtime"
+)
+
+const testFirefoxLinux = "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0"
+
+// userAgent sends every request of a test browser with ua.
+type userAgent struct {
+	base http.RoundTripper
+	ua   string
+}
+
+func (u userAgent) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	r.Header.Set("User-Agent", u.ua)
+	return u.base.RoundTrip(r)
+}
+
+func withOrigin(_ context.Context, r *http.Request) error {
+	r.Header.Set("Origin", testOrigin)
+	return nil
+}
+
+// accountBrowser registers an account in a new browser and returns it with
+// the passkey that signs in.
+func accountBrowser(t *testing.T, p publicServer, name string) (*api.ClientWithResponses, *http.Client, *passkeytest.Authenticator) {
+	t.Helper()
+	b, hc := p.browserWithHTTP(t)
+	invite, err := p.identity.CreateInvitation(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	begin := beginAccount(t, p, hc, "/api/accounts/registration/begin", map[string]any{"invitation": invite.Token, "name": name})
+	var options protocol.CredentialCreation
+	if err := json.Unmarshal(begin.Options, &options); err != nil {
+		t.Fatal(err)
+	}
+	key := passkeytest.New(t)
+	accountRequest(t, p, hc, "POST", "/api/accounts/registration/finish", map[string]any{"ceremonyId": begin.ID, "credential": json.RawMessage(key.Registration(t, &options, testOrigin)), "label": "Laptop"}, testOrigin, 200)
+	return b, hc, key
+}
+
+// signInBrowser signs key's account in from a new browser that says it is ua.
+func signInBrowser(t *testing.T, p publicServer, key *passkeytest.Authenticator, ua string) (*api.ClientWithResponses, *http.Client) {
+	t.Helper()
+	_, hc := p.browserWithHTTP(t)
+	hc.Transport = userAgent{base: hc.Transport, ua: ua}
+	b, err := api.NewClientWithResponses(p.srv.URL, api.WithHTTPClient(hc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	login := beginAccount(t, p, hc, "/api/accounts/authentication/begin", map[string]any{})
+	var assertion protocol.CredentialAssertion
+	if err := json.Unmarshal(login.Options, &assertion); err != nil {
+		t.Fatal(err)
+	}
+	accountRequest(t, p, hc, "POST", "/api/accounts/authentication/finish", map[string]any{"ceremonyId": login.ID, "credential": json.RawMessage(key.Assertion(t, &assertion, testOrigin))}, testOrigin, 200)
+	return b, hc
+}
+
+func TestAccountSessionsListDevicesAndEndOthersWithLiveEnforcement(t *testing.T) {
+	p := startPublic(t, 100)
+	alice, _, key := accountBrowser(t, p, "Alice")
+	p.clock.Advance(time.Minute)
+	laptop, laptopHTTP := signInBrowser(t, p, key, testFirefoxLinux)
+
+	res, err := alice.ListAccountSessionsWithResponse(t.Context())
+	if err != nil || res.JSON200 == nil {
+		t.Fatalf("list = %v %v", res, err)
+	}
+	if strings.Contains(string(res.Body), "127.0.0.1") || strings.Contains(strings.ToLower(string(res.Body)), `"ip`) {
+		t.Fatalf("sessions reveal an address: %s", res.Body)
+	}
+	sessions := res.JSON200.Sessions
+	if len(sessions) != 2 || sessions[0].Current || !sessions[1].Current || sessions[0].Device != (api.DeviceDescription{Browser: "Firefox", Os: "Linux"}) || sessions[0].LastActiveAt == nil {
+		t.Fatalf("sessions = %+v", sessions)
+	}
+	other := sessions[0].Id
+
+	ws := p.connectLive(t, laptopHTTP)
+	ended, err := alice.EndAccountSessionWithResponse(t.Context(), other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ended.StatusCode() != http.StatusForbidden {
+		t.Fatalf("end without Origin = %d %s", ended.StatusCode(), ended.Body)
+	}
+	ended, err = alice.EndAccountSessionWithResponse(t.Context(), sessions[1].Id, withOrigin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantError(t, "end current", ended.StatusCode(), ended.Body, http.StatusConflict, "current_session")
+	ended, err = alice.EndAccountSessionWithResponse(t.Context(), other, withOrigin)
+	if err != nil || ended.StatusCode() != http.StatusOK {
+		t.Fatalf("end other = %v %v", ended, err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	for {
+		if _, _, err := ws.Read(ctx); err != nil {
+			if status := websocket.CloseStatus(err); status != realtime.StatusRevoked {
+				t.Fatalf("ended browser's live connection closed with %v, want %d", err, realtime.StatusRevoked)
+			}
+			break
+		}
+	}
+	if me, err := laptop.GetMeWithResponse(t.Context()); err != nil || me.StatusCode() != http.StatusUnauthorized {
+		t.Fatalf("ended browser = %v %v", me, err)
+	}
+
+	signInBrowser(t, p, key, testFirefoxLinux)
+	signInBrowser(t, p, key, "")
+	all, err := alice.EndOtherAccountSessionsWithResponse(t.Context(), api.AccountEmpty{}, withOrigin)
+	if err != nil || all.JSON200 == nil || all.JSON200.Ended != 2 {
+		t.Fatalf("end others = %v %v", all, err)
+	}
+	if res, err := alice.ListAccountSessionsWithResponse(t.Context()); err != nil || res.JSON200 == nil || len(res.JSON200.Sessions) != 1 {
+		t.Fatalf("after ending others = %v %v", res, err)
+	}
+}
+
+func TestEndingSessionsNeedsRecentProof(t *testing.T) {
+	p := startPublic(t, 100)
+	alice, _, key := accountBrowser(t, p, "Alice")
+	signInBrowser(t, p, key, testFirefoxLinux)
+	p.clock.Advance(6 * time.Minute)
+	all, err := alice.EndOtherAccountSessionsWithResponse(t.Context(), api.AccountEmpty{}, withOrigin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantError(t, "end others without proof", all.StatusCode(), all.Body, http.StatusForbidden, "recent_proof_required")
+}

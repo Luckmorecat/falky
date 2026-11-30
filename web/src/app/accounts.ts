@@ -163,10 +163,6 @@ async function withProof<T>(context: AccountFlowContext, action: () => Promise<T
   return result;
 }
 
-export function listPasskeys(signal?: AbortSignal) {
-  if (getState().sessionPaused) return Promise.reject(new AccountFlowError('busy'));
-  return flow(signal, async (context) => { await confirmAccount(context); const result = await api.passkeys(context.signal); await confirmAccount(context); return result; });
-}
 export function addPasskey(label?: string, signal?: AbortSignal) {
   return flow(signal, (context) => withProof(context, async () => {
     context.check();
@@ -190,6 +186,30 @@ export function removePasskey(id: string, signal?: AbortSignal): Promise<void> {
     try { await api.removePasskey(id); }
     catch (error) { if (unknownOutcome(error)) throw new AccountFlowError('outcome_unknown', error); throw error; }
     context.check();
+  }));
+}
+/** Everything Settings → Account lists, read in one flow so it never finds another flow busy. */
+export function accountOverview(signal?: AbortSignal) {
+  if (getState().sessionPaused) return Promise.reject(new AccountFlowError('busy'));
+  return runAccountSessionAction(async (abort) => {
+    const [passkeys, sessions] = await Promise.all([api.passkeys(abort), api.accountSessions(abort)]);
+    return { passkeys, sessions };
+  }, signal);
+}
+/** Signs another browser out; the server asks for a fresh passkey check first. */
+export function endAccountSession(id: string, signal?: AbortSignal): Promise<void> {
+  return flow(signal, (context) => withProof(context, async () => {
+    context.check();
+    try { await api.endAccountSession(id); }
+    catch (error) { if (unknownOutcome(error)) throw new AccountFlowError('outcome_unknown', error); throw error; }
+    context.check();
+  }));
+}
+export function endOtherAccountSessions(signal?: AbortSignal): Promise<number> {
+  return flow(signal, (context) => withProof(context, async () => {
+    context.check();
+    try { return (await api.endOtherAccountSessions()).ended; }
+    catch (error) { if (unknownOutcome(error)) throw new AccountFlowError('outcome_unknown', error); throw error; }
   }));
 }
 export function regenerateRecovery(signal?: AbortSignal): Promise<string> {

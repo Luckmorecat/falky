@@ -106,6 +106,8 @@ func (s *server) accountError(ctx context.Context, err error) bool {
 		writeError(w, 409, "name_taken", "an account already reserves this name")
 	case errors.Is(err, identity.ErrRecentProof):
 		writeError(w, 403, "recent_proof_required", "verify a passkey in this session first")
+	case errors.Is(err, identity.ErrCurrentSession):
+		writeError(w, 409, "current_session", "sign this browser out with logout")
 	case errors.Is(err, identity.ErrLastPasskey):
 		writeError(w, 409, "last_passkey", "the last passkey cannot be removed")
 	case errors.Is(err, identity.ErrCredentialExists):

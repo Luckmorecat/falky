@@ -1,13 +1,14 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Schema } from './protocol.ts';
 
 export class FixtureError extends Error {
   constructor(readonly status: number, readonly code: string) { super(code); }
 }
-interface Session { visitor: Schema['Visitor']; kind: 'guest' | 'account'; expiresAt: string; proofAt: number; proofKey?: string }
+interface Session { visitor: Schema['Visitor']; kind: 'guest' | 'account'; expiresAt: string; proofAt: number; proofKey?: string; createdAt?: string; device?: Schema['DeviceDescription'] }
 interface Account { visitor: Schema['Visitor']; keys: Schema['AccountPasskey'][]; phrase: string }
 interface Ceremony { kind: string; token: string; visitor?: Schema['Visitor']; account?: Account; challenge: string; proof?: string; invitation?: string }
+const sessionId = (token: string) => createHash('sha256').update(token).digest('base64url');
 const fixtureWords = 'acid acorn acre acts afar affix aged agent agile aging agony yo-yo'.split(' ');
 
 /** Disposable contract fixtures; credential structure is checked, signatures are not verified. */
@@ -24,10 +25,13 @@ export class AccountFixture {
   seedAccount(token: string, visitor: Schema['Visitor']) {
     let account = this.accounts.get(visitor.id);
     if (!account) {
+      const day = 86_400_000;
       account = { visitor, phrase: this.phrase(), keys: ['Laptop', 'Security key'].map(label => ({ id: randomBytes(32).toString('base64url'), label, createdAt: new Date().toISOString() })) };
       this.accounts.set(visitor.id, account);
+      // Another browser signed in to the same account, to list and sign out.
+      this.sessions.set(randomBytes(24).toString('hex'), { visitor, kind: 'account', expiresAt: new Date(Date.now() + 80 * day).toISOString(), proofAt: 0, createdAt: new Date(Date.now() - 2 * day).toISOString(), device: { browser: 'Safari', os: 'iPhone' } });
     }
-    this.sessions.set(token, { visitor: account.visitor, kind: 'account', expiresAt: new Date(Date.now() + 90 * 86400_000).toISOString(), proofAt: Date.now(), proofKey: account.keys[0]!.id });
+    this.sessions.set(token, { visitor: account.visitor, kind: 'account', expiresAt: new Date(Date.now() + 90 * 86400_000).toISOString(), proofAt: Date.now(), proofKey: account.keys[0]!.id, createdAt: new Date().toISOString(), device: { browser: 'Chrome', os: 'macOS' } });
   }
   resolve(req: IncomingMessage) { return this.sessions.get(this.hooks.token(req)); }
   private require(req: IncomingMessage, account = false) {
@@ -72,6 +76,29 @@ export class AccountFixture {
     if (path === '/api/accounts/passkeys' && req.method === 'GET') {
       const session = this.require(req, true);
       return { status: 200, value: { passkeys: this.accounts.get(session.visitor.id)!.keys } };
+    }
+    if (path === '/api/accounts/sessions' && req.method === 'GET') {
+      const current = this.require(req, true);
+      const sessions = [...this.sessions].filter(([, s]) => s.kind === 'account' && s.visitor.id === current.visitor.id).map(([token, s]) => ({
+        id: sessionId(token), device: s.device ?? { browser: '', os: '' }, createdAt: s.createdAt ?? new Date().toISOString(),
+        lastActiveAt: s.createdAt ?? new Date().toISOString(), expiresAt: s.expiresAt, current: s === current,
+      }));
+      return { status: 200, value: { sessions: sessions.sort((a, b) => b.createdAt.localeCompare(a.createdAt)) } };
+    }
+    if (path === '/api/accounts/sessions/end-others' && req.method === 'POST') {
+      const current = this.require(req, true); this.proof(current);
+      let ended = 0;
+      for (const [token, s] of this.sessions) if (s !== current && s.kind === 'account' && s.visitor.id === current.visitor.id) { this.sessions.delete(token); ended++; }
+      return { status: 200, value: { ended } };
+    }
+    if (path.startsWith('/api/accounts/sessions/') && req.method === 'DELETE') {
+      const current = this.require(req, true); this.proof(current);
+      const id = decodeURIComponent(path.slice('/api/accounts/sessions/'.length));
+      const found = [...this.sessions].find(([token, s]) => sessionId(token) === id && s.kind === 'account' && s.visitor.id === current.visitor.id);
+      if (!found) throw new FixtureError(403, 'invalid_proof');
+      if (found[1] === current) throw new FixtureError(409, 'current_session');
+      this.sessions.delete(found[0]);
+      return { status: 200, value: {} };
     }
     if (path.startsWith('/api/accounts/passkeys/') && req.method === 'DELETE') {
       const session = this.require(req, true); this.proof(session);

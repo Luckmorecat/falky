@@ -125,7 +125,7 @@ func benchmarkSignInDB(b *testing.B, accounts, perAccount int) *platform.DB {
 			fmt.Sprintf(`WITH RECURSIVE n(x) AS (VALUES(0) UNION ALL SELECT x+1 FROM n WHERE x+1<%d) INSERT INTO identities SELECT 'account-'||x,'Account '||x,'2026-11-11' FROM n`, accounts),
 			`INSERT INTO accounts SELECT id,id,0,1,1000 FROM identities`,
 			`WITH keys(k) AS (VALUES(0),(1),(2),(3)) INSERT INTO passkeys SELECT CAST(id||'-key-'||k AS BLOB),id,'Key','{}',1000 FROM identities CROSS JOIN keys`,
-			fmt.Sprintf(`WITH RECURSIVE n(x) AS (VALUES(0) UNION ALL SELECT x+1 FROM n WHERE x+1<%d) INSERT INTO sessions SELECT 'session-'||x,randomblob(32),'account-'||(x/%d),'account-'||(x/%d),1,1000,7777000 FROM n`, accounts*perAccount, perAccount, perAccount),
+			fmt.Sprintf(`WITH RECURSIVE n(x) AS (VALUES(0) UNION ALL SELECT x+1 FROM n WHERE x+1<%d) INSERT INTO sessions(id,token_hash,identity_id,account_id,generation,created_at,expires_at) SELECT 'session-'||x,randomblob(32),'account-'||(x/%d),'account-'||(x/%d),1,1000,7777000 FROM n`, accounts*perAccount, perAccount, perAccount),
 			`INSERT INTO account_signin_requests(id,type,state,requester_user_agent,approved_by_session_id,origin_passkey_credential_id,created_at,expires_at,approved_at,consumed_at,created_session_id)
  SELECT 'request-'||id,'qr','consumed','',NULL,CAST(identity_id||'-key-'||((CAST(substr(id,9) AS INTEGER)/2)%4) AS BLOB),1000,1300,1000,1000,id FROM sessions WHERE CAST(substr(id,9) AS INTEGER)%2=1`,
 			`INSERT INTO session_authentications(session_id,method,purpose,authenticated_at,passkey_credential_id,device_approval_request_id,origin_passkey_credential_id,recent_proof)
@@ -135,7 +135,7 @@ func benchmarkSignInDB(b *testing.B, accounts, perAccount int) *platform.DB {
  CASE WHEN CAST(substr(id,9) AS INTEGER)%2=1 THEN CAST(identity_id||'-key-'||((CAST(substr(id,9) AS INTEGER)/2)%4) AS BLOB) END,
  CASE WHEN CAST(substr(id,9) AS INTEGER)%2=0 THEN 1 ELSE 0 END FROM sessions`,
 			`WITH events(n) AS (VALUES(1),(2),(3)) INSERT INTO session_authentications(session_id,method,purpose,authenticated_at,passkey_credential_id,recent_proof) SELECT id,'passkey','reauthentication',1000+n,CAST(identity_id||'-key-'||n AS BLOB),1 FROM sessions CROSS JOIN events`,
-			`INSERT INTO sessions VALUES('insert-bench',randomblob(32),'account-0','account-0',1,1000,7777000)`,
+			`INSERT INTO sessions(id,token_hash,identity_id,account_id,generation,created_at,expires_at) VALUES('insert-bench',randomblob(32),'account-0','account-0',1,1000,7777000)`,
 		}
 		for _, query := range queries {
 			if _, err := tx.ExecContext(b.Context(), query); err != nil {

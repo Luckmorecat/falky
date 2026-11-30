@@ -53,6 +53,7 @@ type visitorResolver struct {
 func (v visitorResolver) middleware(next api.StrictHandlerFunc, operationID string) api.StrictHandlerFunc {
 	return func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		ctx = context.WithValue(ctx, clientIPKey{}, clientIP(r))
+		ctx = identity.WithUserAgent(ctx, r.UserAgent())
 		ctx = context.WithValue(ctx, requestKey{}, r)
 		ctx = context.WithValue(ctx, writerKey{}, w)
 		if openOperations[operationID] {
@@ -83,6 +84,9 @@ func (v visitorResolver) session(w http.ResponseWriter, r *http.Request) (identi
 	if err != nil {
 		v.errs.internal(w, r, err)
 		return identity.Session{}, false
+	}
+	if err := v.identity.TouchSession(r.Context(), session); err != nil && r.Context().Err() == nil {
+		v.errs.logger.WarnContext(r.Context(), "session activity not recorded", "error", err)
 	}
 	return session, true
 }

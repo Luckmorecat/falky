@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import type { AccountPasskey } from '../api/client';
-import { addPasskey, listPasskeys, regenerateRecovery, removePasskey } from '../app/accounts';
+import type { AccountDeviceSession, AccountPasskey } from '../api/client';
+import { accountOverview, addPasskey, endAccountSession, endOtherAccountSessions, regenerateRecovery, removePasskey } from '../app/accounts';
 import { logout } from '../app/controller';
 import { useApp } from '../app/store';
 import { t } from '../strings';
 import { accountError, useAccountUI } from './AccountFlow';
 import { DeviceIssuer } from './DeviceSignIn';
 import { Button } from './Button';
+import { deviceName } from './deviceName';
 import { Icon } from './Icon';
 import { Orb } from './Orb';
 import { SettingsGroup } from './SettingsParts';
@@ -14,10 +15,17 @@ import './AccountFlow.css';
 import './AccountPanel.css';
 import './Forms.css';
 
+const when = (at: string) => new Date(at).toLocaleString(t.locale, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+type Overview = Awaited<ReturnType<typeof accountOverview>>;
+
 export function AccountPanel({ active, onScan, scanFocusRequested, onScanFocused }: { active: boolean; onScan(): void; scanFocusRequested: boolean; onScanFocused(): void }) {
   const session = useApp(s => s.accountSession);
   const ui = useAccountUI();
   const [keys, setKeys] = useState<AccountPasskey[] | null>(null);
+  const [sessions, setSessions] = useState<AccountDeviceSession[]>([]);
+  const [notice, setNotice] = useState('');
+  const show = (overview: Overview) => { setKeys(overview.passkeys); setSessions(overview.sessions); };
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [label, setLabel] = useState('');
@@ -26,7 +34,7 @@ export function AccountPanel({ active, onScan, scanFocusRequested, onScanFocused
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const refresh = async () => {
     setLoading(true);
-    try { const result = await listPasskeys(); if (alive.current) setKeys(result); }
+    try { const result = await accountOverview(); if (alive.current) show(result); }
     catch (err) { if (alive.current) setError(accountError(err)); }
     finally { if (alive.current) setLoading(false); }
   };
@@ -35,14 +43,24 @@ export function AccountPanel({ active, onScan, scanFocusRequested, onScanFocused
     let cancelled = false;
     const abort = new AbortController();
     setLoading(true);
-    void listPasskeys(abort.signal).then(result => { if (!cancelled) setKeys(result); }, err => { if (!cancelled) setError(accountError(err)); }).finally(() => { if (!cancelled) setLoading(false); });
+    void accountOverview(abort.signal).then(result => { if (!cancelled) show(result); }, err => { if (!cancelled) setError(accountError(err)); }).finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; abort.abort(); };
   }, [active, ui.locked, ui.entryOpen, session?.kind, session?.visitor.id]);
   const mutate = async (action: () => Promise<unknown>) => {
     setError('');
+    setNotice('');
     try { await ui.run(action); }
     catch (err) {
       if (alive.current) setError(err && typeof err === 'object' && 'code' in err && err.code === 'outcome_unknown' ? t.account.mutationUnknown : accountError(err));
+      return false;
+    }
+    return true;
+  };
+  /** Runs a change, then lists everything again so every group shows its result. */
+  const change = async (action: () => Promise<unknown>, done?: string) => {
+    if (await mutate(action) && alive.current) {
+      if (done) setNotice(done);
+      await refresh();
     }
   };
   const disabled = loading || ui.locked;
@@ -70,7 +88,7 @@ export function AccountPanel({ active, onScan, scanFocusRequested, onScanFocused
       <SettingsGroup title={t.account.passkeys} note={keys?.length === 1 ? `${t.account.lastKey} ${t.account.verifyHint}` : t.account.verifyHint}>
         {keys?.map(key => <div className="account-row" key={key.id}>
           <div><strong>{key.label}</strong><p className="set-note">{t.account.created} <time dateTime={key.createdAt}>{day(key.createdAt)}</time></p></div>
-          <Button disabled={disabled || keys.length < 2} title={keys.length < 2 ? t.account.lastKey : undefined} aria-label={`${t.account.removeKey}: ${key.label}`} onClick={() => void mutate(() => removePasskey(key.id))}>{t.account.removeKey}</Button>
+          <Button disabled={disabled || keys.length < 2} title={keys.length < 2 ? t.account.lastKey : undefined} aria-label={`${t.account.removeKey}: ${key.label}`} onClick={() => void change(() => removePasskey(key.id))}>{t.account.removeKey}</Button>
         </div>)}
         {adding
           ? <form className="account-add" onSubmit={e => { e.preventDefault(); if (disabled) return; void mutate(async () => { await addPasskey(label || undefined); if (alive.current) { setLabel(''); setAdding(false); } }); }}>
@@ -80,6 +98,16 @@ export function AccountPanel({ active, onScan, scanFocusRequested, onScanFocused
               <div className="account-actions"><Button variant="primary" type="submit" disabled={disabled}>{t.account.createKey}</Button><Button disabled={disabled} onClick={() => { setAdding(false); setLabel(''); }}>{t.account.cancel}</Button></div>
             </form>
           : <div className="account-row"><span /><Button disabled={disabled} onClick={() => { setError(''); setAdding(true); }}><Icon name="plus" /><span className="tx">{t.account.addKey}</span></Button></div>}
+      </SettingsGroup>
+      <SettingsGroup title={t.account.sessions} note={t.account.sessionsHint}>
+        {sessions.map(device => <div className="account-row" key={device.id}>
+          <div>
+            <strong>{deviceName(device.device)}</strong>
+            <p className="set-note">{device.current ? `${t.account.thisBrowser} · ` : ''}{t.account.signedIn} <time dateTime={device.createdAt}>{when(device.createdAt)}</time>{device.lastActiveAt && !device.current && <>{' · '}{t.account.lastActive} <time dateTime={device.lastActiveAt}>{when(device.lastActiveAt)}</time></>}</p>
+          </div>
+          {!device.current && <Button disabled={disabled} aria-label={`${t.account.signOutDevice}: ${deviceName(device.device)}`} onClick={() => void change(() => endAccountSession(device.id))}>{t.account.signOutDevice}</Button>}
+        </div>)}
+        {sessions.some(device => !device.current) && <div className="account-row"><span /><Button disabled={disabled} onClick={() => void change(() => endOtherAccountSessions(), t.account.signedOutOthers)}>{t.account.signOutOthers}</Button></div>}
       </SettingsGroup>
       <DeviceIssuer active={active} disabled={disabled} onScan={onScan} scanFocusRequested={scanFocusRequested} onScanFocused={onScanFocused} />
       <SettingsGroup title={t.account.phrase}>
@@ -93,6 +121,7 @@ export function AccountPanel({ active, onScan, scanFocusRequested, onScanFocused
         </div>
       </SettingsGroup>
     </>}
+    {notice && <p className="set-note" role="status">{notice}</p>}
     {error && <div className="account-error"><p className="auth-error" role="alert">{error}</p>{session?.kind === 'account' && <Button disabled={disabled} onClick={() => { setError(''); void refresh(); }}>{t.account.refresh}</Button>}</div>}
     <div className="account-signout">
       <Button variant="danger" disabled={disabled} onClick={() => {

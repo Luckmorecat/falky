@@ -404,8 +404,8 @@ func (s *Service) issueAuthenticatedSession(ctx context.Context, tx *sql.Tx, id 
 		return Session{}, "", err
 	}
 	token, sessionID := opaque(), opaque()
-	_, err = tx.ExecContext(ctx, `INSERT INTO sessions(id,token_hash,identity_id,account_id,generation,created_at,expires_at)
-        VALUES(?,?,?,?,?,?,?)`, sessionID, hashToken(token), id, accountID, generation, now, now+int64(ttl/time.Second))
+	_, err = tx.ExecContext(ctx, `INSERT INTO sessions(id,token_hash,identity_id,account_id,generation,created_at,expires_at,user_agent,last_active_at)
+        VALUES(?,?,?,?,?,?,?,?,?)`, sessionID, hashToken(token), id, accountID, generation, now, now+int64(ttl/time.Second), UserAgent(ctx), now)
 	if err != nil {
 		return Session{}, "", err
 	}
