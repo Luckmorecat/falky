@@ -112,6 +112,12 @@ export class AccountFixture {
       this.sessions.delete(found[0]);
       return { status: 200, value: {} };
     }
+    if (path === '/api/accounts/signin-history' && req.method === 'GET') {
+      const session = this.require(req, true);
+      const other = [...this.sessions.values()].find((s) => s !== session && s.visitor.id === session.visitor.id && s.device);
+      const signIns: Schema['SignInHistoryEntry'][] = other ? [{ id: 'mock-signin', type: 'qr', outcome: 'approved', device: other.device!, createdAt: other.createdAt!, approvedAt: other.createdAt!, signedInAt: other.createdAt! }] : [];
+      return { status: 200, value: { signIns } };
+    }
     if (path.startsWith('/api/accounts/passkeys/') && req.method === 'DELETE') {
       const session = this.require(req, true); this.proof(session);
       const account = this.accounts.get(session.visitor.id)!;

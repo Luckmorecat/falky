@@ -26,6 +26,7 @@ export type MessageReply = Schemas['MessageReply'];
 export type MessageReaction = Schemas['MessageReaction'];
 export type DeviceDescription = Schemas['DeviceDescription'];
 export type AccountDeviceSession = Schemas['AccountDeviceSession'];
+export type SignInHistoryEntry = Schemas['SignInHistoryEntry'];
 
 /** A live update, narrowed by its type. Unknown types are ignored by callers. */
 export type LiveEvent = { eventId: string; timestamp: string; roomId?: string } & (
@@ -160,6 +161,7 @@ export const api = {
   accountSessions: (signal?: AbortSignal) => call<Schemas['AccountDeviceSessions']>('GET', '/api/accounts/sessions', undefined, signal).then((r) => r.sessions),
   endAccountSession: (id: string, signal?: AbortSignal) => call<Schemas['AccountEmpty']>('DELETE', `/api/accounts/sessions/${encodeURIComponent(id)}`, undefined, signal),
   endOtherAccountSessions: (signal?: AbortSignal) => call<Schemas['EndedSessions']>('POST', '/api/accounts/sessions/end-others', {}, signal),
+  signInHistory: (signal?: AbortSignal) => call<Schemas['SignInHistory']>('GET', '/api/accounts/signin-history', undefined, signal).then((r) => r.signIns),
   regenerateRecovery: (signal?: AbortSignal) => call<Schemas['RecoveryCodes']>('POST', '/api/accounts/recovery-codes', {}, signal),
   logout: () => call<Schemas['AccountEmpty']>('POST', '/api/accounts/logout', {}),
   enter: (secret: string, name: string) => call<Visitor>('POST', '/api/enter', { secret, name }),

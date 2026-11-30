@@ -166,7 +166,13 @@ export const es: Strings = {
     signOutDevice: 'Cerrar sesión',
     signOutOthers: 'Cerrar sesión en todos los demás',
     signedOutOthers: 'Las demás sesiones se han cerrado.',
+    signIns: 'Inicios de sesión recientes',
+    signInsHint: 'Inicios con enlace o código QR de los últimos 30 días. ¿No reconoces alguno? Cierra esa sesión y cambia tu frase de recuperación.',
+    signInsEmpty: 'No hay inicios recientes desde otros dispositivos.',
+    viaLink: 'con enlace',
+    viaQR: 'con código QR',
     deviceName: (browser: string, os: string) => (browser && os ? `${browser} en ${os}` : browser || os),
+    outcomes: { pending: 'Pendiente', approved: 'Aprobado', denied: 'Rechazado', expired: 'Caducado', cancelled: 'Cancelado' },
     returnApp: 'Volver a Falky',
     chooseAccess: 'Elegir otra forma de entrar',
     errors: {

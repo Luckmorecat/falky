@@ -166,7 +166,13 @@ export const pl: Strings = {
     signOutDevice: 'Wyloguj',
     signOutOthers: 'Wyloguj wszędzie indziej',
     signedOutOthers: 'Pozostałe sesje są wylogowane.',
+    signIns: 'Ostatnie logowania',
+    signInsHint: 'Logowania linkiem lub kodem QR z ostatnich 30 dni. Nie rozpoznajesz któregoś? Wyloguj tę sesję i zmień frazę odzyskiwania.',
+    signInsEmpty: 'Brak ostatnich logowań z innych urządzeń.',
+    viaLink: 'linkiem',
+    viaQR: 'kodem QR',
     deviceName: (browser: string, os: string) => (browser && os ? `${browser} na ${os}` : browser || os),
+    outcomes: { pending: 'Oczekuje', approved: 'Zatwierdzono', denied: 'Odrzucono', expired: 'Wygasło', cancelled: 'Anulowano' },
     returnApp: 'Wróć do Falky',
     chooseAccess: 'Wybierz inny sposób wejścia',
     errors: {

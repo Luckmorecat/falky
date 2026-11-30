@@ -327,3 +327,106 @@ func TestPasskeyLastUseMigrationTakesEachPasskeysLatestRecordedUse(t *testing.T)
 		t.Fatalf("last use = %v / %v", used, unused)
 	}
 }
+
+func TestSignInHistoryShowsTheAccountsRecentRequestsAndOutcomes(t *testing.T) {
+	f := newFixture(t, filepath.Join(t.TempDir(), "falky.db"))
+	account, _ := enroll(t, f, "Alice")
+	bob, _ := enroll(t, f, "Bob")
+
+	// Approved and signed in through a link, which cancels its other candidate.
+	link, _, err := f.ident.CreateSignInLink(t.Context(), account.Token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	approved, _, err := f.ident.BeginSignInRequest(t.Context(), link.Token, "", "", safariIPhone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.clock.Advance(time.Second)
+	withdrawn, _, err := f.ident.BeginSignInRequest(t.Context(), link.Token, "", "", chromeWindows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := f.ident.ApproveSignInLink(t.Context(), account.Token, link.Link.ID, approved.Code); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.ident.FinishSignInRequest(t.Context(), approved.Request.ID, approved.BrowserSecret, link.Token, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	// Denied through a second link.
+	f.clock.Advance(time.Minute)
+	link2, _, err := f.ident.CreateSignInLink(t.Context(), account.Token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	denied, _, err := f.ident.BeginSignInRequest(t.Context(), link2.Token, "", "", chromeWindows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.ident.DenySignInRequest(t.Context(), account.Token, link2.Link.ID, denied.Request.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	// Left to expire on a third link.
+	f.clock.Advance(time.Minute)
+	link3, _, err := f.ident.CreateSignInLink(t.Context(), account.Token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expired, _, err := f.ident.BeginSignInRequest(t.Context(), link3.Token, "", "", firefoxLinux)
+	if err != nil {
+		t.Fatal(err)
+	}
+	history, err := f.ident.SignInHistory(t.Context(), account.Token)
+	if err != nil || len(history) != 4 || history[0].ID != expired.Request.ID || history[0].Outcome != "pending" {
+		t.Fatalf("history while pending = %+v, %v", history, err)
+	}
+	f.clock.Advance(identity.SignInTTL)
+	if _, err := f.ident.MaintainSignIns(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	// A QR request Bob approves is his, not Alice's.
+	qr, _, err := f.ident.BeginQRSignIn(t.Context(), "", "", firefoxLinux, false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := f.ident.ApproveQRSignIn(t.Context(), bob.Token, qr.QRToken); err != nil {
+		t.Fatal(err)
+	}
+
+	history, err = f.ident.SignInHistory(t.Context(), account.Token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(history) != 4 {
+		t.Fatalf("history = %+v", history)
+	}
+	want := []struct {
+		id, outcome string
+		device      identity.Device
+	}{
+		{expired.Request.ID, "expired", identity.Device{Browser: "Firefox", OS: "Linux"}},
+		{denied.Request.ID, "denied", identity.Device{Browser: "Chrome", OS: "Windows"}},
+		{withdrawn.Request.ID, "cancelled", identity.Device{Browser: "Chrome", OS: "Windows"}},
+		{approved.Request.ID, "approved", identity.Device{Browser: "Safari", OS: "iPhone"}},
+	}
+	for i, w := range want {
+		if history[i].ID != w.id || history[i].Outcome != w.outcome || history[i].Device != w.device || history[i].Type != "link" {
+			t.Errorf("history[%d] = %+v, want %+v", i, history[i], w)
+		}
+	}
+	if history[3].ApprovedAt == nil || history[3].SignedInAt == nil || history[1].ApprovedAt != nil {
+		t.Fatalf("times = %+v / %+v", history[3], history[1])
+	}
+	bobs, err := f.ident.SignInHistory(t.Context(), bob.Token)
+	if err != nil || len(bobs) != 1 || bobs[0].ID != qr.Request.ID || bobs[0].Type != "qr" || bobs[0].Outcome != "approved" {
+		t.Fatalf("bob's history = %+v, %v", bobs, err)
+	}
+
+	f.clock.Advance(identity.SignInHistoryWindow)
+	if history, err := f.ident.SignInHistory(t.Context(), account.Token); err != nil || len(history) != 0 {
+		t.Fatalf("history older than the window = %+v, %v", history, err)
+	}
+}

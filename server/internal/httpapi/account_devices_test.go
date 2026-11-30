@@ -169,3 +169,12 @@ func TestPasskeyRenameAndDetailsOverHTTP(t *testing.T) {
 	}
 	wantError(t, "foreign rename", foreign.StatusCode(), foreign.Body, http.StatusForbidden, "invalid_proof")
 }
+
+func TestSignInHistoryOverHTTPListsNothingBeforeAnyLinkOrQRSignIn(t *testing.T) {
+	p := startPublic(t, 100)
+	alice, _, _ := accountBrowser(t, p, "Alice")
+	history, err := alice.ListSignInHistoryWithResponse(t.Context())
+	if err != nil || history.JSON200 == nil || len(history.JSON200.SignIns) != 0 {
+		t.Fatalf("history = %v %v", history, err)
+	}
+}

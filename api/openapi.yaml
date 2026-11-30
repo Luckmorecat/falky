@@ -1390,6 +1390,27 @@ paths:
                 $ref: '#/components/schemas/EndedSessions'
         default:
           $ref: '#/components/responses/Error'
+  /api/accounts/signin-history:
+    get:
+      operationId: listSignInHistory
+      tags:
+      - accounts
+      summary: List recent device sign-ins to the account.
+      description: Owner-only current session cookie. Returns at most the 20 newest link and QR sign-in
+        requests of the last 30 days that belong to this account, newest first. History never outlives
+        the existing retention rules - a consumed request disappears with the session it created, and
+        ended requests are purged after their deadline - so the list can be shorter. Denied QR requests
+        are not tied to an account and are not listed. No IP addresses are returned. Responses prohibit
+        caching.
+      responses:
+        '200':
+          description: Recent sign-ins.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignInHistory'
+        default:
+          $ref: '#/components/responses/Error'
   /api/rooms/{id}/attachments:
     parameters:
     - $ref: '#/components/parameters/RoomId'
@@ -3131,6 +3152,84 @@ components:
       description: The result of signing out everywhere else.
       example:
         ended: 2
+    SignInHistoryEntry:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - type
+      - outcome
+      - device
+      - createdAt
+      properties:
+        id:
+          type: string
+          description: Opaque request identifier.
+          example: request-id
+        type:
+          type: string
+          enum:
+          - link
+          - qr
+          description: Whether the browser asked through a sign-in link or a QR code.
+          example: qr
+        outcome:
+          type: string
+          enum:
+          - pending
+          - approved
+          - denied
+          - expired
+          - cancelled
+          description: '`approved` once a session approved it, whether or not the browser has finished signing
+            in; `expired` when its deadline passed first; `cancelled` when either side withdrew it.'
+          example: approved
+        device:
+          $ref: '#/components/schemas/DeviceDescription'
+        createdAt:
+          type: string
+          format: date-time
+          description: When the browser asked to sign in.
+          example: '2026-11-10T12:00:00Z'
+        approvedAt:
+          x-go-type-skip-optional-pointer: false
+          type: string
+          format: date-time
+          description: When the request was approved.
+          example: '2026-11-10T12:01:00Z'
+        signedInAt:
+          x-go-type-skip-optional-pointer: false
+          type: string
+          format: date-time
+          description: When the approved browser received its session.
+          example: '2026-11-10T12:01:05Z'
+      description: One recent attempt to bring another browser into the account.
+      example:
+        id: request-id
+        type: qr
+        outcome: approved
+        device:
+          browser: Safari
+          os: iPhone
+        createdAt: '2026-11-10T12:00:00Z'
+        approvedAt: '2026-11-10T12:01:00Z'
+        signedInAt: '2026-11-10T12:01:05Z'
+    SignInHistory:
+      type: object
+      additionalProperties: false
+      required:
+      - signIns
+      properties:
+        signIns:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/SignInHistoryEntry'
+          description: Newest first.
+          example: []
+      description: Recent device sign-ins of the account.
+      example:
+        signIns: []
     AccountPasskeys:
       type: object
       additionalProperties: false

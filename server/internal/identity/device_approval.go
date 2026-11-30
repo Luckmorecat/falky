@@ -300,7 +300,7 @@ func (s *Service) appendRequestChange(ctx context.Context, tx *sql.Tx, e *Effect
 }
 
 func (s *Service) cancelRequest(ctx context.Context, tx *sql.Tx, effects *Effects, id string, notify bool) error {
-	result, err := tx.ExecContext(ctx, "UPDATE account_signin_requests SET state='cancelled',version=version+1 WHERE id=? AND state IN ('pending','approved')", id)
+	result, err := tx.ExecContext(ctx, "UPDATE account_signin_requests SET state='cancelled',version=version+1,ended_at=? WHERE id=? AND state IN ('pending','approved')", s.now().Unix(), id)
 	if err != nil {
 		return err
 	}
@@ -592,7 +592,7 @@ func (s *Service) ApproveSignInLink(ctx context.Context, token, id, code string)
 		if err != nil {
 			return err
 		}
-		if _, err = tx.ExecContext(ctx, "UPDATE account_signin_requests SET state='cancelled',version=version+1 WHERE link_id=? AND state='pending' AND id<>?", id, r.ID); err != nil {
+		if _, err = tx.ExecContext(ctx, "UPDATE account_signin_requests SET state='cancelled',version=version+1,ended_at=? WHERE link_id=? AND state='pending' AND id<>?", s.now().Unix(), id, r.ID); err != nil {
 			return err
 		}
 		if err = s.approveRequest(ctx, tx, r, issuer, &e); err != nil {
@@ -630,7 +630,7 @@ func (s *Service) DenySignInRequest(ctx context.Context, token, linkID, requestI
 		if err != nil {
 			return err
 		}
-		if _, err = tx.ExecContext(ctx, "UPDATE account_signin_requests SET state='denied',version=version+1 WHERE id=?", r.ID); err != nil {
+		if _, err = tx.ExecContext(ctx, "UPDATE account_signin_requests SET state='denied',version=version+1,ended_at=? WHERE id=?", s.now().Unix(), r.ID); err != nil {
 			return err
 		}
 		return s.appendRequestChange(ctx, tx, &e, r.ID, true)
@@ -971,7 +971,7 @@ func (s *Service) DenyQRSignIn(ctx context.Context, token, qr string) (Effects, 
 		if err != nil {
 			return err
 		}
-		if _, err = tx.ExecContext(ctx, "UPDATE account_signin_requests SET state='denied',version=version+1 WHERE id=? AND state='pending'", r.ID); err != nil {
+		if _, err = tx.ExecContext(ctx, "UPDATE account_signin_requests SET state='denied',version=version+1,ended_at=? WHERE id=? AND state='pending'", s.now().Unix(), r.ID); err != nil {
 			return err
 		}
 		return s.appendRequestChange(ctx, tx, &e, r.ID, false)

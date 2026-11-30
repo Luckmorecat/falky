@@ -61,3 +61,18 @@ func (s *server) EndOtherAccountSessions(ctx context.Context, _ api.EndOtherAcco
 	}
 	return api.EndOtherAccountSessions200JSONResponse{Ended: len(effects.RevokedSessions)}, nil
 }
+
+func (s *server) ListSignInHistory(ctx context.Context, _ api.ListSignInHistoryRequestObject) (api.ListSignInHistoryResponseObject, error) {
+	entries, err := s.identity.SignInHistory(ctx, accountToken(ctx))
+	if s.accountError(ctx, err) {
+		return nil, nil
+	}
+	result := make([]api.SignInHistoryEntry, 0, len(entries))
+	for _, e := range entries {
+		result = append(result, api.SignInHistoryEntry{
+			Id: e.ID, Type: api.SignInHistoryEntryType(e.Type), Outcome: api.SignInHistoryEntryOutcome(e.Outcome),
+			Device: deviceBody(e.Device), CreatedAt: e.CreatedAt, ApprovedAt: e.ApprovedAt, SignedInAt: e.SignedInAt,
+		})
+	}
+	return api.ListSignInHistory200JSONResponse{SignIns: result}, nil
+}

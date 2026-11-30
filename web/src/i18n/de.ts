@@ -166,7 +166,13 @@ export const de: Strings = {
     signOutDevice: 'Abmelden',
     signOutOthers: 'Überall sonst abmelden',
     signedOutOthers: 'Deine anderen Sitzungen sind abgemeldet.',
+    signIns: 'Letzte Anmeldungen',
+    signInsHint: 'Anmeldungen per Link oder QR-Code der letzten 30 Tage. Erkennst du eine nicht? Melde diese Sitzung ab und ändere deine Wiederherstellungsphrase.',
+    signInsEmpty: 'Keine neuen Anmeldungen von anderen Geräten.',
+    viaLink: 'per Link',
+    viaQR: 'per QR-Code',
     deviceName: (browser: string, os: string) => (browser && os ? `${browser} auf ${os}` : browser || os),
+    outcomes: { pending: 'Wartet', approved: 'Bestätigt', denied: 'Abgelehnt', expired: 'Abgelaufen', cancelled: 'Abgebrochen' },
     returnApp: 'Zurück zu Falky',
     chooseAccess: 'Anderen Weg wählen',
     errors: {
