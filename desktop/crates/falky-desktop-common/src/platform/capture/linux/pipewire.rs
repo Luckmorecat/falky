@@ -93,7 +93,7 @@ fn run(
     stop_signal: UnixStream,
     signal_ready: oneshot::Sender<()>,
 ) -> Result<(), CaptureError> {
-    pw::init();
+    initialize_pipewire()?;
     let loop_ = pw::main_loop::MainLoopRc::new(None).map_err(|_| CaptureError::Failed)?;
     let context = pw::context::ContextRc::new(&loop_, None).map_err(|_| CaptureError::Failed)?;
     let core = context
@@ -320,6 +320,20 @@ fn update_buffers(
         .map_err(|_| CaptureError::Failed)
 }
 
+fn initialize_pipewire() -> Result<(), CaptureError> {
+    unsafe extern "C" {
+        fn falky_initialize_pipewire() -> bool;
+    }
+    static LOADED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    // WebRTC's archive defines PipeWire entry points backed by initially null
+    // function pointers. Its loader must resolve them before even pw_init runs.
+    if !LOADED.get_or_init(|| unsafe { falky_initialize_pipewire() }) {
+        return Err(CaptureError::Unavailable);
+    }
+    pw::init();
+    Ok(())
+}
+
 fn buffer_request() -> Result<Vec<u8>, CaptureError> {
     // MAP_BUFFERS does not import or synchronize DMA-BUF. Negotiate the
     // compositor's shared-memory alternative and accept only mapped CPU data.
@@ -429,4 +443,16 @@ fn encode(parameter: Object) -> Result<Vec<u8>, CaptureError> {
     PodSerializer::serialize(Cursor::new(Vec::new()), &Value::Object(parameter))
         .map(|(cursor, _)| cursor.into_inner())
         .map_err(|_| CaptureError::Failed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn webrtc_and_the_native_capture_can_initialize_pipewire_together() {
+        initialize_pipewire().unwrap();
+        let _main_loop = pw::main_loop::MainLoopRc::new(None).unwrap();
+        initialize_pipewire().unwrap();
+    }
 }

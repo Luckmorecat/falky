@@ -1542,6 +1542,7 @@ dependencies = [
  "block2 0.6.2",
  "bytemuck",
  "bytes",
+ "cc",
  "chrono",
  "directories",
  "dispatch2",
