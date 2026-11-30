@@ -15,7 +15,7 @@ The original release at `0adfcfe` and the standalone lean release signed into th
 | In voice, window hidden | 112.6 | 124.1 | 41.1 |
 | Restored after five cycles | 130.4 | 124.2 | 43.4 |
 
-The lean process used 61.4% less PSS in the visible call than classic and 65.7% less than classic with simplified orbs. Its shared-memory PSS fell from 1.05 MiB to zero on hide. Classic retained 27.0 MiB of shared-memory PSS. All three clients stayed in voice. A second run with the final roster layout measured 42.7 MiB visible, 41.1 MiB hidden and 43.4 MiB after the fifth restore. The lean client also restored its window after the tray host disappeared, in 0.33 seconds when signaled and 1.67 seconds when detected by the fallback check. The raw samples include PSS by region, peak RSS, driver mappings, scheduling counters and each hide cycle. [Native measurements](lean/native-tray.json)
+The lean process used 61.4% less PSS in the visible call than classic and 65.7% less than classic with simplified orbs. Its shared-memory PSS fell from 1.03 MiB to zero on hide. Classic retained 27.0 MiB of shared-memory PSS. All three clients stayed in voice. A second run with the final roster layout measured 42.7 MiB visible, 41.1 MiB hidden and 43.4 MiB after the fifth restore. The lean client also restored its window after the tray host disappeared, in 0.33 seconds when signaled and 1.67 seconds when detected by the fallback check. The raw samples include PSS by region, peak RSS, driver mappings, scheduling counters and each hide cycle. [Native measurements](lean/native-tray.json)
 
 ## Measured release scenes
 
