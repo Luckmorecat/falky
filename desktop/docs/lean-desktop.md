@@ -10,20 +10,20 @@ The original release at `0adfcfe` and the standalone lean release signed into th
 
 | Live state | Classic | Classic with simplified orbs | Lean |
 | --- | ---: | ---: | ---: |
-| Signed in, outside voice | 83.8 | 101.5 | 29.9 |
-| In voice, window visible | 110.5 | 124.1 | 42.6 |
-| In voice, window hidden | 112.6 | 124.1 | 41.1 |
-| Restored after five cycles | 130.4 | 124.2 | 43.4 |
+| Signed in, outside voice | 83.8 | 101.5 | 30.4 |
+| In voice, window visible | 110.5 | 124.1 | 43.4 |
+| In voice, window hidden | 112.6 | 124.1 | 41.9 |
+| Restored after five cycles | 130.4 | 124.2 | 44.2 |
 
-The lean process used 61.4% less PSS in the visible call than classic and 65.7% less than classic with simplified orbs. Its shared-memory PSS fell from 1.03 MiB to zero on hide. Classic retained 27.0 MiB of shared-memory PSS. All three clients stayed in voice. A second run with the final roster layout measured 42.7 MiB visible, 41.1 MiB hidden and 43.4 MiB after the fifth restore. The lean client also restored its window after the tray host disappeared, in 0.33 seconds when signaled and 1.67 seconds when detected by the fallback check. The raw samples include PSS by region, peak RSS, driver mappings, scheduling counters and each hide cycle. [Native measurements](lean/native-tray.json)
+The lean process used 60.7% less PSS in the visible call than classic and 65.0% less than classic with simplified orbs. Its shared-memory PSS fell from 1.03 MiB to zero on hide. Classic retained 27.0 MiB of shared-memory PSS. All three clients stayed in voice. Earlier lean builds measured 42.6–42.7 MiB visible and 41.1 MiB hidden. The lean client also restored its window after the tray host disappeared, in 0.27 seconds in both the signaled and fallback checks. The raw samples include PSS by region, peak RSS, driver mappings, scheduling counters and each hide cycle. [Native measurements](lean/native-tray.json)
 
 ## Measured release scenes
 
-Three fresh processes per scene rendered the same fixture state with the selected renderer. Separate instrumented runs counted successful Vulkan device allocations. In the six-participant speaking scene, classic used 125.93 MiB PSS, simplified orbs used 121.71 MiB and lean used 18.88 MiB. The two classic modes each held 78.09 MiB of Vulkan allocations. Lean recorded zero across all scenes.
+Three fresh processes per scene rendered the same fixture state with the selected renderer. Separate instrumented runs counted successful Vulkan device allocations. In the six-participant speaking scene, classic used 125.93 MiB PSS, simplified orbs used 121.71 MiB and lean used 19.27 MiB. The two classic modes each held 78.09 MiB of Vulkan allocations. Lean recorded zero across all scenes.
 
-After 50 screen-share open/close cycles, the lean heap was 0.02 MiB above its initial value. Process PSS was 10.17 MiB above its initial value at both cycle 5 and cycle 50. Cached allocator and renderer pages can remain resident after the decoded frame and converted image are dropped. Chat retained 0.15 MiB on the Rust heap after 50 closes. The settled room, silent voice, speaking stage and chat installed zero lean shell subscriptions. Watching a share installed one event subscription and scheduled zero animation ticks.
+After 50 screen-share open/close cycles, the lean heap was 0.02 MiB above its initial value. Process PSS was 10.03 MiB above its initial value at both cycle 5 and cycle 50. Cached allocator and renderer pages can remain resident after the decoded frame and converted image are dropped. Chat retained 0.15 MiB on the Rust heap after 50 closes. The settled room, silent voice, speaking stage and chat installed zero lean shell subscriptions. Watching a share installed one event subscription and scheduled zero animation ticks.
 
-At native sign-in the median lean process used 21.64 MiB PSS, compared with 100.17 MiB for classic and 100.45 MiB with simplified orbs. The lean process recorded zero voluntary context switches per second during those intervals. The host kernel did not expose per-thread wakeup counts or a hardware VRAM counter. Audio, transport and desktop services can wake the full application independently of the renderer. [Scene, cycle and sign-in tables](lean/summary.md) · [Individual samples and binary checksums](lean/measurements.json)
+At native sign-in the median lean process used 21.81 MiB PSS, compared with 100.17 MiB for classic and 100.45 MiB with simplified orbs. The lean process recorded zero voluntary context switches per second during those intervals. The host kernel did not expose per-thread wakeup counts or a hardware VRAM counter. Audio, transport and desktop services can wake the full application independently of the renderer. [Scene, cycle and sign-in tables](lean/summary.md) · [Individual samples and binary checksums](lean/measurements.json)
 
 ## Release screenshots
 
@@ -60,11 +60,12 @@ A separate font probe counted 445 system font files opened at startup. Restricti
 The Linux release connected to a disposable Falky server and LiveKit room over loopback. The real-client tests exercised the following flows.
 
 - A QR was decoded from the native window and approved from a signed-in account. Room occupancy updated as the client joined voice. The release restored the same account on restart through the Linux credential store.
-- A second participant published a screen share from the web client. The native stage displayed the offer, showed decoded frames after selection, and returned to the roster on close. Mute and deafen changed their controls and participant status. Participant volume and leave confirmation opened from the stage. Pressing and releasing Space in the app and Ctrl+Shift+F9 with another window focused changed the local microphone state.
+- A second participant published a screen share from the web client. The native stage displayed the offer, showed decoded frames after selection, and returned to the roster on close. The native client then published an 800 × 600 virtual Wayland display through the desktop portal and PipeWire. An independent web client decoded two successive colors from that display. Stopping the share returned the native client to the voice controls. [Web participant receiving the release client’s share](lean/live-screen-share.png)
+- Mute and deafen changed their controls and participant status. Participant volume and leave confirmation opened from the stage. Pressing and releasing Space in the app and Ctrl+Shift+F9 with another window focused changed the local microphone state.
 - Chat accepted a native file chooser selection, a clipboard image and a file dragged from a GTK drag source. The server transcript confirmed all three uploads. The pasted image opened in the lightbox. A saved text attachment matched the uploaded bytes. An enabled message notification opened the originating room from the desktop notification service. Changing the theme and language in Settings produced the light Ukrainian room layout and persisted both choices.
-- The QR decoded at each of the three capture sizes. The standalone Linux release passed 82 regular desktop tests. The combined workspace passed 96 desktop tests and 78 core tests, including explicit share selection, visible-frame retention, bounded attachment reads, the Send icon and releasing a lost push-to-talk contact.
+- The QR decoded at each of the three capture sizes. The standalone Linux release passed 83 regular desktop tests. The combined workspace passed 97 desktop tests and 78 core tests, including explicit share selection, visible-frame retention, bounded attachment reads, the Send icon and releasing a lost push-to-talk contact.
 
-Linux source capture reached the desktop portal, which denied the capture request in this sandbox. The client reported the error and stayed in voice. Physical microphone and speaker quality, hardware VRAM, and interactive macOS and Windows screen capture require those devices and desktops.
+The Linux checks used virtual display and audio devices. Physical microphone and speaker quality, hardware VRAM, and interactive macOS and Windows screen capture remain unmeasured.
 
 ## Reproduction
 

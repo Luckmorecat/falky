@@ -610,5 +610,142 @@
     ],
     "tray_loss_restored_via_signal": 0.279,
     "tray_loss_restored_via_fallback": 1.812
+  },
+  "lean_final_release": {
+    "renderer": "lean",
+    "binary_sha256": "9fc0784e5ad1c9e76fe44c01c8b875650b666646935588bb1c6ca2ea47f0d99a",
+    "window_size_requested": [
+      900,
+      600
+    ],
+    "screens": {
+      "idle": {
+        "pss_bytes": 31828992,
+        "pss_anon_bytes": 6094848,
+        "pss_file_bytes": 24652800,
+        "pss_shmem_bytes": 1081344,
+        "rss_bytes": 35442688,
+        "vm_hwm_bytes": 35442688,
+        "driver_mappings_pss_bytes": 0,
+        "driver_mappings_pss_by_file": {},
+        "drm_resident_bytes_by_region": null,
+        "sample_seconds": 3.0024370970004384,
+        "voluntary_context_switches_per_sec": 0.0,
+        "scheduler_wakeups_per_sec": null,
+        "occupancy": 0,
+        "mapped_window": true,
+        "x11_controlled_pixmap_bytes": 0
+      },
+      "voice-visible": {
+        "pss_bytes": 45509632,
+        "pss_anon_bytes": 9973760,
+        "pss_file_bytes": 34454528,
+        "pss_shmem_bytes": 1081344,
+        "rss_bytes": 49217536,
+        "vm_hwm_bytes": 49217536,
+        "driver_mappings_pss_bytes": 0,
+        "driver_mappings_pss_by_file": {},
+        "drm_resident_bytes_by_region": null,
+        "sample_seconds": 3.0019982590001746,
+        "voluntary_context_switches_per_sec": null,
+        "scheduler_wakeups_per_sec": null,
+        "occupancy": 1,
+        "mapped_window": true,
+        "x11_controlled_pixmap_bytes": 0
+      },
+      "hidden-in-voice": {
+        "pss_bytes": 43957248,
+        "pss_anon_bytes": 9437184,
+        "pss_file_bytes": 34520064,
+        "pss_shmem_bytes": 0,
+        "rss_bytes": 46583808,
+        "vm_hwm_bytes": 48541696,
+        "driver_mappings_pss_bytes": 0,
+        "driver_mappings_pss_by_file": {},
+        "drm_resident_bytes_by_region": null,
+        "sample_seconds": 3.002098144000229,
+        "voluntary_context_switches_per_sec": null,
+        "scheduler_wakeups_per_sec": null,
+        "occupancy": 1,
+        "mapped_window": false
+      },
+      "restored-after-five": {
+        "pss_bytes": 46361600,
+        "pss_anon_bytes": 10694656,
+        "pss_file_bytes": 34585600,
+        "pss_shmem_bytes": 1081344,
+        "rss_bytes": 50069504,
+        "vm_hwm_bytes": 50069504,
+        "driver_mappings_pss_bytes": 0,
+        "driver_mappings_pss_by_file": {},
+        "drm_resident_bytes_by_region": null,
+        "sample_seconds": 3.0047893130004013,
+        "voluntary_context_switches_per_sec": 269.5696488587358,
+        "scheduler_wakeups_per_sec": null,
+        "occupancy": 1,
+        "mapped_window": true,
+        "x11_controlled_pixmap_bytes": 0
+      }
+    },
+    "hidden_cycles": [
+      {
+        "pss_bytes": 43957248,
+        "pss_anon_bytes": 9437184,
+        "pss_file_bytes": 34520064,
+        "pss_shmem_bytes": 0,
+        "rss_bytes": 46583808,
+        "vm_hwm_bytes": 48541696,
+        "driver_mappings_pss_bytes": 0,
+        "driver_mappings_pss_by_file": {},
+        "drm_resident_bytes_by_region": null
+      },
+      {
+        "pss_bytes": 44739584,
+        "pss_anon_bytes": 10153984,
+        "pss_file_bytes": 34585600,
+        "pss_shmem_bytes": 0,
+        "rss_bytes": 47366144,
+        "vm_hwm_bytes": 48816128,
+        "driver_mappings_pss_bytes": 0,
+        "driver_mappings_pss_by_file": {},
+        "drm_resident_bytes_by_region": null
+      },
+      {
+        "pss_bytes": 45193216,
+        "pss_anon_bytes": 10608640,
+        "pss_file_bytes": 34584576,
+        "pss_shmem_bytes": 0,
+        "rss_bytes": 47820800,
+        "vm_hwm_bytes": 49209344,
+        "driver_mappings_pss_bytes": 0,
+        "driver_mappings_pss_by_file": {},
+        "drm_resident_bytes_by_region": null
+      },
+      {
+        "pss_bytes": 45210624,
+        "pss_anon_bytes": 10625024,
+        "pss_file_bytes": 34585600,
+        "pss_shmem_bytes": 0,
+        "rss_bytes": 47837184,
+        "vm_hwm_bytes": 49340416,
+        "driver_mappings_pss_bytes": 0,
+        "driver_mappings_pss_by_file": {},
+        "drm_resident_bytes_by_region": null
+      },
+      {
+        "pss_bytes": 45235200,
+        "pss_anon_bytes": 10649600,
+        "pss_file_bytes": 34585600,
+        "pss_shmem_bytes": 0,
+        "rss_bytes": 47861760,
+        "vm_hwm_bytes": 49340416,
+        "driver_mappings_pss_bytes": 0,
+        "driver_mappings_pss_by_file": {},
+        "drm_resident_bytes_by_region": null
+      }
+    ],
+    "tray_loss_restored_via_signal": 0.273,
+    "tray_loss_restored_via_fallback": 0.27,
+    "source_revision": "d86a15fd84bff7699d20837411c6765ba51c708e"
   }
 }

@@ -14,11 +14,11 @@ Each row uses a fresh release test process, a synthetic session and the headless
 | stage | simplified | 121.71 | 141.68 | 3.11 | 78.09 | 2.0 |
 | chat | simplified | 125.87 | 146.09 | 3.23 | 78.09 | 2.0 |
 | share | simplified | 134.99 | 151.95 | 6.19 | 86.09 | 58.8 |
-| idle | lean | 18.95 | 28.58 | 0.62 | 0.00 | 0.0 |
-| voice_silent | lean | 19.17 | 28.63 | 0.73 | 0.00 | 0.0 |
-| stage | lean | 18.88 | 28.40 | 0.73 | 0.00 | 0.0 |
-| chat | lean | 27.78 | 29.70 | 0.93 | 0.00 | 0.0 |
-| share | lean | 45.66 | 47.57 | 19.48 | 0.00 | 0.0 |
+| idle | lean | 19.15 | 29.25 | 0.62 | 0.00 | 0.0 |
+| voice_silent | lean | 19.43 | 29.42 | 0.73 | 0.00 | 0.0 |
+| stage | lean | 19.27 | 29.21 | 0.73 | 0.00 | 0.0 |
+| chat | lean | 28.25 | 30.59 | 0.93 | 0.00 | 0.0 |
+| share | lean | 45.90 | 48.29 | 19.48 | 0.00 | 0.0 |
 
 ## Memory after closing chat or a screen share
 
@@ -30,8 +30,8 @@ Values show the change in MiB from the same process before opening the view.
 | share | classic | 19.00 | 20.04 | 20.16 | 0.11 | 0.12 | 0.12 |
 | chat | simplified | 4.51 | 4.54 | 4.54 | 0.07 | 0.07 | 0.07 |
 | share | simplified | 18.14 | 21.17 | 21.22 | 0.11 | 0.11 | 0.11 |
-| chat | lean | 9.07 | 9.95 | 9.94 | 0.15 | 0.15 | 0.15 |
-| share | lean | 11.04 | 10.17 | 10.17 | 0.02 | 0.02 | 0.02 |
+| chat | lean | 8.88 | 9.76 | 9.76 | 0.15 | 0.15 | 0.15 |
+| share | lean | 10.91 | 10.03 | 10.03 | 0.02 | 0.02 | 0.02 |
 
 ## Native application at sign-in
 
@@ -39,4 +39,4 @@ Values show the change in MiB from the same process before opening the view.
 |---|---:|---:|---:|---:|
 | classic | 100.17 | 119.46 | — | 0.0 |
 | simplified | 100.45 | 119.75 | — | 0.0 |
-| lean | 21.64 | 24.84 | — | 0.0 |
+| lean | 21.81 | 24.77 | — | 0.0 |
