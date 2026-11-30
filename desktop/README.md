@@ -6,7 +6,7 @@ Falky is a native Rust client for an existing Falky server. Enter the server ori
 
 Install the current stable Rust toolchain with Cargo. The locked workspace was verified with Rust 1.100.0 on Linux x86-64. The workspace and its Linux dependency metadata declare Rust 1.90 or later.
 
-- **Linux** needs Clang 21 or newer, the corresponding libclang, pkg-config, and the GLib, ALSA, D-Bus, Wayland, X11, XCB, XKB, and PipeWire development libraries. Ubuntu 24.04 package names and the Clang setup appear in the [desktop workflow](../.github/workflows/desktop.yml). Enable a Secret Service provider such as GNOME Keyring to retain sign-in across restarts. A StatusNotifier host supplies the tray. A notification daemon and, on Wayland, a GlobalShortcuts portal supply the corresponding system features.
+- **Linux** needs Clang 21 or newer, the corresponding libclang, pkg-config, and the GLib, ALSA, D-Bus, Wayland, X11, Xext, XCB, XKB, and PipeWire development libraries. Ubuntu 24.04 package names and the Clang setup appear in the [desktop workflow](../.github/workflows/desktop.yml). Enable a Secret Service provider such as GNOME Keyring to retain sign-in across restarts. A StatusNotifier host supplies the tray. A notification daemon and, on Wayland, a GlobalShortcuts portal supply the corresponding system features.
 - **macOS** needs Xcode command line tools. Global push-to-talk needs the app's Accessibility permission.
 - **Windows** needs a Rust MSVC toolchain and the Visual Studio C++ Build Tools with a Windows SDK.
 

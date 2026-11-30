@@ -12,6 +12,7 @@ fn main() {
         let file = match std::env::var("CARGO_CFG_TARGET_OS").as_deref() {
             Ok("linux") => {
                 println!("cargo::rustc-link-lib=X11");
+                println!("cargo::rustc-link-lib=Xext");
                 println!("cargo::rustc-link-lib=wayland-client");
                 "linux.c"
             }

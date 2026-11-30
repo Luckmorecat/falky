@@ -1,4 +1,5 @@
 #include <X11/Xlib.h>
+#include <X11/extensions/shape.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -16,7 +17,7 @@ struct Canvas {
 };
 
 void falky_canvas_drop(struct Canvas *canvas) {
-    if (canvas->xwindow) XDestroyWindow(canvas->xdisplay, canvas->xwindow);
+    if (canvas->xdisplay) XCloseDisplay(canvas->xdisplay);
     if (canvas->subsurface) wl_subsurface_destroy(canvas->subsurface);
     if (canvas->surface) wl_surface_destroy(canvas->surface);
     if (canvas->subcompositor) wl_subcompositor_destroy(canvas->subcompositor);
@@ -73,14 +74,23 @@ failed:
 }
 
 struct Canvas *falky_x11_canvas(Display *display, unsigned long parent, unsigned long *child,
-                               unsigned long *visual) {
+                               unsigned long *visual, Display **connection) {
     XWindowAttributes attributes;
     if (!XGetWindowAttributes(display, parent, &attributes)) return NULL;
     struct Canvas *canvas = calloc(1, sizeof(*canvas));
     if (!canvas) return NULL;
-    canvas->xdisplay = display;
-    canvas->xwindow = XCreateSimpleWindow(display, parent, 0, 0, 1, 1, 0, 0, 0);
-    if (!canvas->xwindow) { free(canvas); return NULL; }
+    canvas->xdisplay = XOpenDisplay(DisplayString(display));
+    if (!canvas->xdisplay) { free(canvas); return NULL; }
+    canvas->xwindow = XCreateSimpleWindow(canvas->xdisplay, parent, 0, 0, 1, 1, 0, 0, 0);
+    if (!canvas->xwindow) { falky_canvas_drop(canvas); return NULL; }
+    int major, minor;
+    if (!XShapeQueryVersion(canvas->xdisplay, &major, &minor) || (major == 1 && minor < 1)) {
+        falky_canvas_drop(canvas);
+        return NULL;
+    }
+    // Let XInput2 route clicks on the picture to the parent’s fullscreen control.
+    XShapeCombineRectangles(canvas->xdisplay, canvas->xwindow, ShapeInput, 0, 0, NULL, 0, ShapeSet, Unsorted);
+    *connection = canvas->xdisplay;
     *child = canvas->xwindow;
     *visual = XVisualIDFromVisual(attributes.visual);
     return canvas;

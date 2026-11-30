@@ -79,6 +79,10 @@ mod software_widget {
                 .downcast_ref::<RefCell<SoftwareFrame>>()
                 .borrow_mut();
             #[cfg(feature = "lean")]
+            if super::super::gl_video::opening() {
+                return;
+            }
+            #[cfg(feature = "lean")]
             if super::super::gl_video::draw(&self.frame, bounds, clip) {
                 #[cfg(feature = "share-benchmark")]
                 super::super::viewer_benchmark::drawn(&self.frame, true);

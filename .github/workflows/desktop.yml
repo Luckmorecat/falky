@@ -50,8 +50,9 @@ jobs:
             sudo tee /etc/apt/sources.list.d/falky-ci-llvm.list
           sudo apt-get update
           sudo apt-get install --no-install-recommends -y clang-21 libclang-21-dev pkg-config libglib2.0-dev \
-            libasound2-dev libdbus-1-dev libwayland-dev libx11-dev libxcb1-dev \
-            libxkbcommon-dev libxkbcommon-x11-dev libpipewire-0.3-dev
+            libasound2-dev libdbus-1-dev libwayland-dev libx11-dev libxext-dev libxcb1-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev libpipewire-0.3-dev \
+            libegl1 libegl-mesa0 libgl1-mesa-dri xvfb xauth
           echo 'CC=clang-21' >> "$GITHUB_ENV"
           echo 'CXX=clang++-21' >> "$GITHUB_ENV"
           echo 'LIBCLANG_PATH=/usr/lib/llvm-21/lib' >> "$GITHUB_ENV"
@@ -108,7 +109,7 @@ jobs:
           if [[ "$RUNNER_OS" == Windows ]]; then viewer+=.exe; fi
           command=(python3 scoreboard/share_viewer.py "$viewer" --trials 1 --seconds 4)
           if [[ "$RUNNER_OS" == Linux ]]; then
-            xvfb-run -a "${command[@]}" --require-gl
+            LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a "${command[@]}" --require-gl
           else
             "${command[@]}"
           fi

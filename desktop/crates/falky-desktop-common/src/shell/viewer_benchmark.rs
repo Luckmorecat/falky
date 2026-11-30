@@ -28,7 +28,9 @@ impl Pattern {
             for (row, y) in bytes.chunks_exact_mut(stride).zip(0..) {
                 for (x, pixel) in row[..width as usize].iter_mut().enumerate() {
                     let bar = x * 4 / width as usize;
-                    *pixel = if (y + variant * 8) % 100 < 8 {
+                    *pixel = if y >= height as usize * 3 / 4 {
+                        [32, 128, 128][i]
+                    } else if y > height as usize / 2 && (y + variant * 8) % 100 < 8 {
                         [48, 128, 128][i]
                     } else {
                         bars[bar]
@@ -63,6 +65,47 @@ struct Draws {
 }
 thread_local! { static DRAWS: RefCell<Option<Draws>> = const { RefCell::new(None) }; }
 
+thread_local! { static CHECK_PIXELS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+
+pub(super) fn verify_back_buffer(gl: &glow::Context) {
+    use glow::HasContext;
+    if !CHECK_PIXELS.replace(false) {
+        return;
+    }
+    let mut viewport = [0; 4];
+    unsafe {
+        gl.get_parameter_i32_slice(glow::VIEWPORT, &mut viewport);
+    }
+    for (x, y, expected) in [
+        (0.125, 0.75, [255, 0, 0]),
+        (0.375, 0.75, [0, 255, 0]),
+        (0.625, 0.75, [0, 0, 255]),
+        (0.875, 0.75, [255, 255, 255]),
+        (0.125, 0.1, [19, 19, 19]),
+    ] {
+        let mut rgba = [0u8; 4];
+        unsafe {
+            gl.read_pixels(
+                (viewport[2] as f32 * x) as i32,
+                (viewport[3] as f32 * y) as i32,
+                1,
+                1,
+                glow::RGBA,
+                glow::UNSIGNED_BYTE,
+                glow::PixelPackData::Slice(Some(&mut rgba)),
+            );
+        }
+        assert!(
+            rgba[..3]
+                .iter()
+                .zip(expected)
+                .all(|(a, b)| a.abs_diff(b) <= 4),
+            "Unexpected share pixel at ({x}, {y}): {rgba:?}, expected {expected:?}"
+        );
+    }
+    println!("OpenGL back buffer matched all five color probes");
+}
+
 pub(super) fn drawn(frame: &Arc<dyn PlanarFrame>, gl: bool) {
     DRAWS.with_borrow_mut(|record| {
         let Some(record) = record else { return };
@@ -86,6 +129,7 @@ enum Message {
     Baseline,
     Closed,
     Start,
+    Verify,
     Sample,
     End,
     Close,
@@ -162,8 +206,12 @@ impl Benchmark {
                     self.viewer
                         .sync(Some((self.id, &target)))
                         .map(|()| Message::Ready),
-                    delay(2.0, Message::Sample),
+                    delay(1.0, Message::Verify),
                 ])
+            }
+            Message::Verify => {
+                CHECK_PIXELS.set(true);
+                delay(1.0, Message::Sample)
             }
             Message::Sample => {
                 DRAWS.set(Some(Draws::default()));

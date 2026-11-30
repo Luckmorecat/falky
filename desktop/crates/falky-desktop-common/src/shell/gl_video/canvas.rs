@@ -9,6 +9,7 @@ unsafe extern "C" {
         parent: std::ffi::c_ulong,
         child: *mut std::ffi::c_ulong,
         visual: *mut std::ffi::c_ulong,
+        connection: *mut *mut c_void,
     ) -> *mut c_void;
     #[cfg(target_os = "linux")]
     fn falky_wayland_canvas(
@@ -27,21 +28,33 @@ unsafe extern "C" {
 pub(super) struct Canvas {
     child: NonNull<c_void>,
     pub handle: RawWindowHandle,
+    pub display: RawDisplayHandle,
 }
 
 impl Canvas {
     pub fn new(display: RawDisplayHandle, parent: RawWindowHandle) -> Result<Self, String> {
-        let (child, handle) = match (display, parent) {
+        let (child, handle, native_display) = match (display, parent) {
             #[cfg(target_os = "linux")]
             (RawDisplayHandle::Xlib(display), RawWindowHandle::Xlib(parent)) => {
-                let display = display.display.ok_or("missing X11 display")?;
+                let dpy = display.display.ok_or("missing X11 display")?;
+                let mut connection = std::ptr::null_mut();
                 let (mut window, mut visual) = (0, 0);
                 let child = unsafe {
-                    falky_x11_canvas(display.as_ptr(), parent.window, &mut window, &mut visual)
+                    falky_x11_canvas(
+                        dpy.as_ptr(),
+                        parent.window,
+                        &mut window,
+                        &mut visual,
+                        &mut connection,
+                    )
                 };
                 let mut handle = raw_window_handle::XlibWindowHandle::new(window);
                 handle.visual_id = visual;
-                (child, handle.into())
+                let private =
+                    NonNull::new(connection).ok_or("could not open a private X11 connection")?;
+                let native =
+                    raw_window_handle::XlibDisplayHandle::new(Some(private), display.screen);
+                (child, handle.into(), native.into())
             }
             #[cfg(target_os = "linux")]
             (RawDisplayHandle::Wayland(display), RawWindowHandle::Wayland(parent)) => {
@@ -58,6 +71,7 @@ impl Canvas {
                 (
                     child,
                     raw_window_handle::WaylandWindowHandle::new(surface).into(),
+                    display.into(),
                 )
             }
             #[cfg(target_os = "macos")]
@@ -67,6 +81,7 @@ impl Canvas {
                 (
                     child,
                     raw_window_handle::AppKitWindowHandle::new(view).into(),
+                    display,
                 )
             }
             #[cfg(target_os = "windows")]
@@ -76,13 +91,14 @@ impl Canvas {
                     .ok_or("could not create Win32 child")?;
                 let mut handle = raw_window_handle::Win32WindowHandle::new(hwnd);
                 handle.hinstance = parent.hinstance;
-                (child, handle.into())
+                (child, handle.into(), display)
             }
             _ => return Err("unsupported native share surface".into()),
         };
         Ok(Self {
             child: NonNull::new(child).ok_or("could not create share surface")?,
             handle,
+            display: native_display,
         })
     }
 

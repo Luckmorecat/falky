@@ -9,7 +9,6 @@ publish.workspace = true
 default = ["lean"]
 classic = ["iced/default", "iced/canvas", "dep:bytemuck", "dep:wgpu"]
 lean = ["dep:glow", "dep:glutin"]
-
 share-benchmark = ["lean"]
 
 [[example]]

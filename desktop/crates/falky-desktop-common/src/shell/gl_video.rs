@@ -16,6 +16,7 @@ use std::{
 thread_local! {
     // Iced dispatches window callbacks and draws widgets on the native UI thread.
     static SURFACE: RefCell<Option<Presenter>> = const { RefCell::new(None) };
+    static OPENING: Cell<bool> = const { Cell::new(false) };
     static SCALE: Cell<f32> = const { Cell::new(1.0) };
 }
 
@@ -42,17 +43,21 @@ impl Viewer {
         let force = mode == "opengl";
         #[cfg(target_os = "linux")]
         if !force
-            && !std::path::Path::new("/dev/dri").exists()
+            && !["/dev/dri", "/dev/nvidiactl", "/dev/dxg"]
+                .iter()
+                .any(|node| std::path::Path::new(node).exists())
             && std::env::var_os("DISPLAY").is_none_or(|d| d.as_encoded_bytes().starts_with(b":"))
         {
             return Task::none();
         }
+        OPENING.set(true);
         window::scale_factor(id).then(move |scale| {
             let live = live.clone();
             window::run(id, move |window| {
                 if !live.load(Ordering::Acquire) {
                     return;
                 }
+                OPENING.set(false);
                 set_scale(scale);
                 match Presenter::new(window, force) {
                     Ok(viewer) => {
@@ -68,6 +73,7 @@ impl Viewer {
     pub fn close(&mut self) {
         if let Some((_, _, live)) = self.active.take() {
             live.store(false, Ordering::Release);
+            OPENING.set(false);
             SURFACE.with_borrow_mut(|surface| {
                 surface.take();
             });
@@ -83,6 +89,10 @@ impl Drop for Viewer {
 
 pub(crate) fn set_scale(scale: f32) {
     SCALE.set(scale);
+}
+
+pub(super) fn opening() -> bool {
+    OPENING.get()
 }
 
 pub(super) fn draw(frame: &Arc<dyn PlanarFrame>, bounds: Rectangle, clip: Rectangle) -> bool {

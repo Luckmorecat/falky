@@ -74,8 +74,9 @@ def run(args, mode):
                 samples[stage] = (time.monotonic(), *observe(proc.pid))
                 if stage == "measured":
                     frames, gl_frames, p95 = int(parts[2]), int(parts[3]), float(parts[4])
-        if proc.wait() or set(samples) != {"idle", "sampling", "measured", "closed"}:
-            raise RuntimeError("\n".join(log[-30:]) or "Viewer exited before sampling")
+        code = proc.wait()
+        if code or set(samples) != {"idle", "sampling", "measured", "closed"}:
+            raise RuntimeError(f"Viewer exited with code {code} after {list(samples)}\n" + "\n".join(log[-30:]))
     start, end = samples["sampling"], samples["measured"]
     elapsed = end[0] - start[0]
     if frames <= 0:

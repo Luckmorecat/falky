@@ -25,10 +25,28 @@ impl Drop for Current {
     }
 }
 
+struct ViewerDisplay {
+    inner: Display,
+    #[cfg(target_os = "linux")]
+    private_x11: bool,
+}
+
+impl Drop for ViewerDisplay {
+    fn drop(&mut self) {
+        #[cfg(target_os = "linux")]
+        if self.private_x11 {
+            let Display::Egl(egl) = &self.inner;
+            // No other toolkit can own EGL resources on our private X connection.
+            unsafe { egl.clone().terminate() };
+        }
+    }
+}
+
 pub(super) struct Presenter {
     gl: glow::Context,
     context: Current,
     surface: Surface<WindowSurface>,
+    _display: ViewerDisplay,
     canvas: Canvas,
     textures: [glow::Texture; 3],
     limit: u32,
@@ -50,7 +68,13 @@ impl Presenter {
         #[cfg(target_os = "macos")]
         let api = DisplayApiPreference::Cgl;
         // All native handles belong to the live main window or our owned child, on the UI thread.
-        let display = unsafe { Display::new(raw_display, api) }.map_err(|e| e.to_string())?;
+        let owned_display = ViewerDisplay {
+            inner: unsafe { Display::new(canvas.display, api) }
+                .map_err(|e| format!("opening OpenGL display: {e}"))?,
+            #[cfg(target_os = "linux")]
+            private_x11: matches!(canvas.handle, raw_window_handle::RawWindowHandle::Xlib(_)),
+        };
+        let display = &owned_display.inner;
         let template = ConfigTemplateBuilder::new()
             .with_api(Api::OPENGL)
             .with_alpha_size(0)
@@ -66,8 +90,8 @@ impl Presenter {
             .with_profile(GlProfile::Core)
             .with_context_api(ContextApi::OpenGl(Some(Version::new(3, 2))))
             .build(Some(canvas.handle));
-        let context =
-            unsafe { display.create_context(&config, &attrs) }.map_err(|e| e.to_string())?;
+        let context = unsafe { display.create_context(&config, &attrs) }
+            .map_err(|e| format!("creating OpenGL context: {e}"))?;
         let attrs = SurfaceAttributesBuilder::<WindowSurface>::new().build(
             canvas.handle,
             NonZeroU32::MIN,
@@ -83,6 +107,13 @@ impl Presenter {
             })
         };
         let driver = unsafe { gl.get_parameter_string(glow::RENDERER) };
+        // WGL can return the legacy 1.1 context when a machine has no OpenGL ICD.
+        let version = gl.version();
+        if version.is_embedded || (version.major, version.minor) < (3, 2) {
+            return Err(format!(
+                "{driver} supplies {version:?}; desktop OpenGL 3.2 is required"
+            ));
+        }
         let name = driver.to_ascii_lowercase();
         if !allow_software
             && [
@@ -105,6 +136,7 @@ impl Presenter {
             gl,
             context,
             surface,
+            _display: owned_display,
             canvas,
             textures,
             limit,
@@ -186,6 +218,8 @@ impl Presenter {
                 }
             }
             gl.draw_arrays(glow::TRIANGLES, 0, 3);
+            #[cfg(feature = "share-benchmark")]
+            crate::shell::viewer_benchmark::verify_back_buffer(gl);
             let error = gl.get_error();
             if error != glow::NO_ERROR {
                 return Err(format!("OpenGL error {error:#x}"));
