@@ -13,6 +13,9 @@ lean = []
 [build-dependencies]
 cc = "1"
 
+[dev-dependencies]
+spin.workspace = true
+
 [dependencies]
 arboard = { version = "3.7", features = ["wayland-data-control"] }
 bytemuck = { version = "1", features = ["derive"], optional = true }

@@ -94,25 +94,3 @@ jobs:
       - name: Test the software renderer without classic features
         if: matrix.client == 'lean'
         run: cargo +stable test --release --locked -p falky-desktop-common --no-default-features --features lean
-
-      - name: Diagnose macOS test startup failures
-        if: failure() && runner.os == 'macOS'
-        shell: bash
-        env:
-          CLIENT: ${{ matrix.client }}
-        run: |
-          if [[ "$CLIENT" == workspace ]]; then
-            profile=debug
-            harness='falky_core-*'
-          else
-            profile=release
-            harness='falky_desktop_common-*'
-          fi
-          binary=$(find "target/$profile" -type f -name "$harness" -perm -u+x | head -1)
-          if [[ -n "$binary" ]]; then
-            xcrun lldb --batch -o run -k 'thread backtrace all' -k 'image lookup -a $pc' -- "$binary" --list
-          fi
-          shopt -s nullglob
-          for report in "$HOME"/Library/Logs/DiagnosticReports/falky*.ips; do
-            jq -cs '.[] | select(has("faultingThread")) | {exception, frames: .threads[.faultingThread].frames[:12]}' "$report"
-          done

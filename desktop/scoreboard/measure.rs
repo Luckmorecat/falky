@@ -3,9 +3,10 @@ use std::{
     cell::Cell,
     hash::{DefaultHasher, Hasher},
     hint::black_box,
-    sync::{Mutex, MutexGuard, PoisonError},
     time::Instant,
 };
+
+use spin::{Mutex, MutexGuard};
 
 thread_local! {
     static ALLOCATIONS: Cell<Option<u64>> = const { Cell::new(None) };
@@ -21,13 +22,14 @@ struct Heap {
     peaks: [Option<i64>; 2],
 }
 
+// The allocator takes this lock, so initializing or acquiring it must never allocate.
 static HEAP: Mutex<Heap> = Mutex::new(Heap {
     live: 0,
     peaks: [None; 2],
 });
 
 fn heap() -> MutexGuard<'static, Heap> {
-    HEAP.lock().unwrap_or_else(PoisonError::into_inner)
+    HEAP.lock()
 }
 
 fn resize(old: usize, new: usize) {

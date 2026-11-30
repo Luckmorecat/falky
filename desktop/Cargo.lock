@@ -1517,6 +1517,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "spin",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -1572,6 +1573,7 @@ dependencies = [
  "rfd",
  "serde",
  "serde_json",
+ "spin",
  "sys-locale",
  "tempfile",
  "thiserror 2.0.21",
@@ -5657,6 +5659,12 @@ dependencies = [
  "windows-sys 0.61.2",
  "x11rb",
 ]
+
+[[package]]
+name = "spin"
+version = "0.10.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "023a211cb3138dbc438680b32560ad89f699977624c9f8dbb95a47d5b4c07dd3"
 
 [[package]]
 name = "spirv"
