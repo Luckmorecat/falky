@@ -430,3 +430,56 @@ func TestSignInHistoryShowsTheAccountsRecentRequestsAndOutcomes(t *testing.T) {
 		t.Fatalf("history older than the window = %+v, %v", history, err)
 	}
 }
+
+func TestPreferencesAreStoredWithTheIdentityAndRevisedOnEverySave(t *testing.T) {
+	f := newFixture(t, filepath.Join(t.TempDir(), "falky.db"))
+	alice, _ := f.enter(t, "Alice")
+	bob, _ := f.enter(t, "Bob")
+	if p, err := f.ident.Preferences(t.Context(), alice.ID); err != nil || p.Revision != 0 || p.Values != nil {
+		t.Fatalf("unsaved preferences = %+v, %v", p, err)
+	}
+	values := identity.PreferenceValues{
+		Theme: "light", Language: "en", OrbLight: "volume", Sounds: true, AwayMinutes: "30",
+		Shortcuts: map[string]identity.Shortcut{
+			"mute": {Code: "KeyQ", Label: "Q"}, "deafen": {Code: "KeyD", Label: "D"}, "camera": {Code: "KeyV", Label: "V"},
+			"pushToTalk": {Code: "Space", Label: "Space"}, "leave": {Code: "KeyL", Label: "L"},
+		},
+	}
+	saved, err := f.ident.SetPreferences(t.Context(), alice.ID, values)
+	if err != nil || saved.Revision != 1 {
+		t.Fatalf("first save = %+v, %v", saved, err)
+	}
+	if saved, err = f.ident.SetPreferences(t.Context(), alice.ID, values); err != nil || saved.Revision != 2 {
+		t.Fatalf("unchanged save = %+v, %v", saved, err)
+	}
+	got, err := f.ident.Preferences(t.Context(), alice.ID)
+	if err != nil || got.Revision != 2 || got.Values.Theme != "light" || got.Values.Shortcuts["mute"].Code != "KeyQ" || !got.Values.Sounds {
+		t.Fatalf("read back = %+v, %v", got, err)
+	}
+	if p, err := f.ident.Preferences(t.Context(), bob.ID); err != nil || p.Revision != 0 {
+		t.Fatalf("another identity's preferences = %+v, %v", p, err)
+	}
+
+	for name, change := range map[string]func(*identity.PreferenceValues){
+		"theme":     func(v *identity.PreferenceValues) { v.Theme = "sepia" },
+		"language":  func(v *identity.PreferenceValues) { v.Language = "ru" },
+		"orb":       func(v *identity.PreferenceValues) { v.OrbLight = "glass" },
+		"away":      func(v *identity.PreferenceValues) { v.AwayMinutes = "60" },
+		"missing":   func(v *identity.PreferenceValues) { delete(v.Shortcuts, "leave") },
+		"empty key": func(v *identity.PreferenceValues) { v.Shortcuts["leave"] = identity.Shortcut{Code: "", Label: "L"} },
+		"duplicate": func(v *identity.PreferenceValues) { v.Shortcuts["leave"] = identity.Shortcut{Code: "KeyQ", Label: "Q"} },
+	} {
+		bad := values
+		bad.Shortcuts = map[string]identity.Shortcut{}
+		for k, v := range values.Shortcuts {
+			bad.Shortcuts[k] = v
+		}
+		change(&bad)
+		if _, err := f.ident.SetPreferences(t.Context(), alice.ID, bad); !errors.Is(err, identity.ErrInvalidPreferences) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if got, _ := f.ident.Preferences(t.Context(), alice.ID); got.Revision != 2 {
+		t.Fatalf("refused save changed the revision: %d", got.Revision)
+	}
+}
