@@ -228,7 +228,7 @@ func TestVoiceMigrationUpgradesExistingGrantsWithoutSessionCascade(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n, err := db.Migrate(t.Context(), ms); err != nil || n != 2 {
+	if n, err := db.Migrate(t.Context(), ms); err != nil || n != 3 {
 		t.Fatalf("forward upgrade: %d %v", n, err)
 	}
 	if err := insert("identity.second", 0); err != nil {
@@ -406,7 +406,8 @@ func TestAccountSessionResetRejectsPersistedVoiceAndPreservesGuestGrant(t *testi
 			t.Fatal(err)
 		}
 		for _, entry := range entries {
-			if entry.Name() >= "0013" {
+			// The current voice service writes the device columns of 0022.
+			if entry.Name() >= "0013" && entry.Name() != "0022_voice_grant_devices.sql" {
 				continue
 			}
 			raw, err := fs.ReadFile(source, entry.Name())

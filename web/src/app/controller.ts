@@ -26,6 +26,9 @@ export function subscribeSessionEpoch(listener: () => void): () => void {
   sessionListeners.add(listener);
   return () => { sessionListeners.delete(listener); };
 }
+/** Every connection this tab has had: one it just left can linger in occupancy for a moment. */
+const tabConnections = new Set<string>();
+
 let colourSaveSequence = 0;
 const colourRequests = new Map<string, number>();
 let colourRetryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -97,7 +100,12 @@ async function refreshColours(all = false): Promise<void> {
 }
 
 const voiceSession: VoiceClient = new VoiceSession({
-  onChange: (snapshot) => { setState({ voice: snapshot }); if (!sessionChanging) void refreshColours(); },
+  onChange: (snapshot) => {
+    const own = snapshot.people.find((p) => p.local)?.id;
+    if (own) tabConnections.add(own);
+    setState({ voice: snapshot });
+    if (!sessionChanging) void refreshColours();
+  },
   onProblem(problem) {
     if (sessionChanging) return;
     if (problem === 'visitor_required') return endAccess();
@@ -976,6 +984,27 @@ export async function enableNotifications(): Promise<boolean> {
   const permission = notificationPermission() === 'default' ? await requestNotificationPermission() : notificationPermission();
   updateSettings({ notifications: permission === 'granted' });
   return permission === 'granted';
+}
+
+/** Disconnects one of this person's voice connections on another device or tab; answers whether it is gone. */
+export async function endVoiceConnection(connectionId: string): Promise<boolean> {
+  const epoch = session;
+  try {
+    await api.endVoiceConnection(connectionId);
+    return true;
+  } catch (err) {
+    if (epoch !== session || accessEnded(err)) return false;
+    if (err instanceof ApiError && err.code === 'voice_connection_not_found') return true;
+    showToast({ title: t.voiceDisconnectFailed });
+    return false;
+  }
+}
+
+/** This person's connections in any room's voice other than this tab's own. */
+export function otherVoiceConnections(s: { visitor: Visitor | null; rooms: Room[] }): { connectionId: string; room: Room }[] {
+  const me = s.visitor?.id;
+  if (!me) return [];
+  return s.rooms.flatMap((room) => room.occupancy.filter((p) => p.visitorId === me && !tabConnections.has(p.connectionId)).map((p) => ({ connectionId: p.connectionId, room })));
 }
 
 export function setParticipantVolume(connectionId: string, value: number): void {

@@ -204,7 +204,7 @@ func (s *Service) join(ctx context.Context, session identity.Session, roomID str
 	if err != nil {
 		return Credentials{}, err
 	}
-	g := &voiceGrant{session: session, transport: transport, room: roomID, disconnectedSince: s.now(), sockets: make(map[*signalConnection]struct{})}
+	g := &voiceGrant{session: session, transport: transport, room: roomID, disconnectedSince: s.now(), userAgent: identity.UserAgent(ctx), createdAt: s.now(), sockets: make(map[*signalConnection]struct{})}
 	if err := s.saveGrant(ctx, g); err != nil {
 		return Credentials{}, err
 	}

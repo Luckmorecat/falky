@@ -5,7 +5,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import type { AddressInfo } from 'node:net';
 import { WebSocket, WebSocketServer } from 'ws';
 import { attachmentLimits, fixtureImage, newAttachmentId, parseMultipart, sniffImage, type StoredAttachment } from './attachments.ts';
-import { scenarios, type MockState, type Scenario, type Schema } from './protocol.ts';
+import { scenarios, type MockPeer, type MockState, type Scenario, type Schema } from './protocol.ts';
 
 const palettes: Schema['PaletteName'][] = ['sky', 'apricot', 'lagoon', 'rose', 'violet', 'amber', 'moss', 'coral', 'indigo', 'plum', 'sunset', 'aurora', 'lime', 'clay', 'ocean', 'ruby'];
 const alphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
@@ -480,6 +480,29 @@ export async function startMockServer(options: { port?: number; scenario?: strin
       publish('preferences.changed', saved);
       state.revision++;
       return json(res, 200, saved);
+    }
+    if (url.pathname === '/api/me/voice-connections' && req.method === 'GET') {
+      const self = state.visitor.id;
+      const elsewhere = Object.entries(state.peers).flatMap(([roomId, peers]) => peers.filter((peer) => peer.visitorId === self).map((peer, i) => ({
+        connectionId: peer.connectionId, roomId, device: i % 2 ? { browser: 'Firefox', os: 'Linux' } : { browser: 'Safari', os: 'iPhone' },
+        since: new Date(Date.now() - (i + 1) * 1_800_000).toISOString(), connected: true, thisSession: false,
+      })));
+      const here = Object.entries(state.voiceConnections).map(([connectionId, roomId]) => ({ connectionId, roomId, device: { browser: '', os: '' }, since: new Date().toISOString(), connected: true, thisSession: true }));
+      return json(res, 200, { connections: [...elsewhere, ...here] } satisfies Schema['VoiceConnections']);
+    }
+    const ownConnection = /^\/api\/me\/voice-connections\/([^/]+)$/.exec(url.pathname);
+    if (ownConnection && req.method === 'DELETE') {
+      if (!ownOrigins.has(req.headers.origin ?? '')) throw new Refused(403, 'origin_forbidden', 'Voice changes require this origin');
+      const connectionId = decodeURIComponent(ownConnection[1]!);
+      const mine = (peer: MockPeer) => peer.connectionId === connectionId && peer.visitorId === state.visitor!.id;
+      const peerRoom = Object.keys(state.peers).find((roomId) => state.peers[roomId]!.some(mine));
+      if (peerRoom) state.peers[peerRoom] = state.peers[peerRoom]!.filter((peer) => !mine(peer));
+      else if (connectionId in state.voiceConnections) delete state.voiceConnections[connectionId];
+      else throw new Refused(404, 'voice_connection_not_found', 'No such active voice connection of yours');
+      occupancy();
+      state.revision++;
+      res.writeHead(204).end();
+      return;
     }
     if (url.pathname === '/api/me' && req.method === 'GET') return json(res, 200, state.visitor);
     if (url.pathname === '/api/me' && req.method === 'PATCH') {
