@@ -1,4 +1,5 @@
 mod controls;
+mod hold;
 mod layout;
 mod stage;
 
@@ -260,11 +261,7 @@ fn header<'a, Message: Clone + 'a>(ctx: &RoomView<'_, '_, Message>) -> Element<'
     .width(Fill)
     .clip(true);
     let open = ctx.state.room_strip_open();
-    let chevron = icon(Icon::Chevron, 15.0, c.ink).rotation(iced::Radians(if open {
-        std::f32::consts::PI
-    } else {
-        0.0
-    }));
+    let chevron = icon(Icon::Chevron, 15.0, c.ink);
     let picker = press(
         row![name, chevron].align_y(Center),
         Some(ctx.action(Action::ToggleRooms)),

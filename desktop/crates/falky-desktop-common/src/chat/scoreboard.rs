@@ -75,6 +75,7 @@ pub(crate) fn load_timeline(chat: &mut Chat, room: &RoomId) {
 
 pub(crate) fn reference_conversation(chat: &mut Chat, room: &RoomId) {
     let stamp = chat.timeline.request_stamp();
+    let day = chrono::Local::now().date_naive();
     let lines = [
         ("Mira", "Can you show us the new layout?"),
         ("Alex", "Yep, sharing my screen now."),
@@ -105,9 +106,13 @@ pub(crate) fn reference_conversation(chat: &mut Chat, room: &RoomId) {
                 author_id: format!("visitor-{index}").into(),
                 author_name: name.into(),
                 body: body.into(),
-                created_at: Utc
-                    .with_ymd_and_hms(2024, 1, 15, 16, 8 + index as u32, 0)
-                    .unwrap(),
+                created_at: day
+                    .and_hms_opt(16, 8 + index as u32, 0)
+                    .unwrap()
+                    .and_local_timezone(chrono::Local)
+                    .earliest()
+                    .unwrap()
+                    .to_utc(),
                 attachments,
                 reply_to: None,
                 edited_at: None,

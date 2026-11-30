@@ -301,7 +301,7 @@ impl App {
         };
         let visible = self.platform.visible();
         let fullscreen = self.signed_in.as_mut().is_some_and(|session| {
-            session.sync_share(visible);
+            session.sync_share(visible, self.viewport);
             session.shell.share_fullscreen()
         });
         let (watching, image_open) = self.visible_media();
@@ -940,7 +940,10 @@ impl App {
             .as_ref()
             .filter(|_| self.appearance.is_lean() && self.platform.visible())
             .map_or((false, false), |session| {
-                (session.viewing_share(), session.chat.viewing_image())
+                (
+                    session.visible_share(self.viewport).is_some(),
+                    session.chat.viewing_image(),
+                )
             })
     }
 

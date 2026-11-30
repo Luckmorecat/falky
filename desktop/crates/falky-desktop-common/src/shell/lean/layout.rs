@@ -16,7 +16,7 @@ impl Layout {
         let width = size.width.max(1.0);
         let chat = if !chat_open {
             0.0
-        } else if width < 660.0 {
+        } else if width < crate::shell::LEAN_SPLIT_MIN_WIDTH {
             width
         } else {
             (width * 5.0 / 12.0).clamp(280.0, 640.0).round()

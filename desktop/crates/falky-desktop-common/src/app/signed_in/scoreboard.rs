@@ -165,8 +165,23 @@ async fn scoreboard_wakeups() {
             VIEWPORT,
             preferences.simplified_orbs,
         );
+        let name = if scene == Scene::ReferenceChat {
+            "chat"
+        } else {
+            scene.name()
+        };
+        let recipes = into_recipes(subscription);
+        if std::env::var_os("FALKY_PERF_PROFILE").is_some() {
+            perf::metric(&format!("shell_subscriptions.{name}.count"), recipes.len());
+        }
+        if session.shell.appearance().is_lean() && !scene.has_share() {
+            assert!(
+                recipes.is_empty(),
+                "settled lean scene {name} subscribes to frame events"
+            );
+        }
         let mut ticks_per_second = 0.0;
-        for recipe in into_recipes(subscription) {
+        for recipe in recipes {
             let mut events = recipe.stream(Box::pin(stream::empty()));
             let mut previous = None;
             while let Ok(Some(event)) =
@@ -181,11 +196,6 @@ async fn scoreboard_wakeups() {
                 }
             }
         }
-        let name = if scene == Scene::ReferenceChat {
-            "chat"
-        } else {
-            scene.name()
-        };
         perf::metric(&format!("wakeups.{name}.hz"), ticks_per_second);
     }
 }
@@ -404,6 +414,18 @@ fn paint<M>(
             .as_widget_mut()
             .layout(tree, renderer, &Limits::new(Size::ZERO, size))
     });
+    if std::env::var_os("FALKY_PERF_PROFILE").is_some() {
+        widget.as_widget_mut().update(
+            tree,
+            &iced::Event::Window(window::Event::RedrawRequested(iced::time::Instant::now())),
+            Layout::new(&node),
+            mouse::Cursor::Unavailable,
+            renderer,
+            &mut iced::advanced::clipboard::Null,
+            &mut iced::advanced::Shell::new(&mut Vec::new()),
+            &bounds,
+        );
+    }
     let ((), draw) = perf::measure(|| {
         renderer.reset(bounds);
         widget.as_widget().draw(
@@ -453,6 +475,41 @@ fn save_screenshot_at(name: &str, pixels: &[u8], size: Size<u32>) {
         )
         .unwrap();
     }
+}
+
+#[cfg(feature = "lean")]
+#[tokio::test]
+async fn covered_lean_stage_pauses_video_and_resumes_the_same_share() {
+    let mut session = fixture(Scene::Share, &settings::Preferences::default());
+    session.shell = shell::State::with_appearance(shell::Appearance::Lean);
+    let narrow = Viewport {
+        width: 320.0,
+        height: 420.0,
+    };
+    session.chat_open = true;
+    session.sync_share(true, narrow);
+    assert!(session.visible_share(narrow).is_none());
+    assert!(!session.share.video_visible());
+
+    session.sync_share(true, VIEWPORT);
+    assert_eq!(
+        session.visible_share(VIEWPORT),
+        Some(&ConnectionId::from("connection-1"))
+    );
+    assert!(session.share.video_visible());
+    session.settings.open(&session.live.account.visitor);
+    session.sync_share(true, VIEWPORT);
+    assert!(!session.share.video_visible());
+    assert!(session.visible_share(VIEWPORT).is_none());
+
+    session.settings.close();
+    session.chat_open = false;
+    session.sync_share(true, narrow);
+    assert!(session.share.video_visible());
+    assert_eq!(
+        session.visible_share(narrow),
+        Some(&ConnectionId::from("connection-1"))
+    );
 }
 
 #[tokio::test]

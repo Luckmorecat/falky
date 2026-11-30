@@ -460,12 +460,21 @@ impl SignedIn {
         self.reconcile_shell();
     }
 
-    pub fn sync_share(&mut self, window_visible: bool) {
+    fn stage_visible(&self, viewport: Viewport) -> bool {
+        !self.shell.appearance().is_lean()
+            || (!self.settings.is_open()
+                && !self.chat.modal_open()
+                && (self.shell.share_fullscreen()
+                    || !self.chat_open
+                    || viewport.width >= shell::LEAN_SPLIT_MIN_WIDTH))
+    }
+
+    pub fn sync_share(&mut self, window_visible: bool, viewport: Viewport) {
         if !window_visible {
             self.share.cancel_picker();
         }
         if let Some(command) = self.share.update_video_visibility(
-            window_visible,
+            window_visible && self.stage_visible(viewport),
             self.chat.read_state().viewed_room.as_ref(),
             self.voice_status.room.as_ref(),
         ) {
@@ -476,8 +485,11 @@ impl SignedIn {
         }
     }
 
-    pub fn viewing_share(&self) -> bool {
-        self.share.watched.is_some() && self.viewing_call()
+    pub fn visible_share(&self, viewport: Viewport) -> Option<&ConnectionId> {
+        self.share
+            .watched
+            .as_ref()
+            .filter(|_| self.viewing_call() && self.stage_visible(viewport))
     }
 
     pub fn viewing_call(&self) -> bool {
@@ -623,12 +635,10 @@ impl SignedIn {
         simplified_orbs: bool,
     ) -> Subscription<Message> {
         if self.shell.appearance().is_lean() {
-            let (Some(call), Some(target)) = (&self.voice_connection, &self.share.watched) else {
+            let (Some(call), Some(target)) = (&self.voice_connection, self.visible_share(viewport))
+            else {
                 return Subscription::none();
             };
-            if !self.viewing_call() {
-                return Subscription::none();
-            }
             return Subscription::run_with(
                 FrameSubscription {
                     session: self.live.scope.clone(),
@@ -653,7 +663,7 @@ impl SignedIn {
                     viewport,
                 },
                 !simplified_orbs,
-                self.viewing_share(),
+                self.visible_share(viewport).is_some(),
             )
             .with((scope, self.viewer_scope()))
             .map(|((scope, viewer), action)| share::shell_message(scope, viewer.as_ref(), action))
@@ -732,7 +742,7 @@ impl SignedIn {
         } else {
             None
         };
-        let selected = self.share.watched.as_ref().filter(|_| self.viewing_call());
+        let selected = self.visible_share(viewport);
         let frame = selected
             .and_then(|connection| self.voice.latest_share_frame(connection))
             .map(|frame| frame as std::sync::Arc<dyn shell::PlanarFrame>);

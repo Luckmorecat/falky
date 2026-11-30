@@ -105,17 +105,27 @@ pub fn view_for<'a>(
     .height(Fill);
     let title = text(t(Key::Settings)).size(22);
     let dialog: Content<'a> = if narrow {
-        let tabs = Row::with_children(Tab::ALL.map(|item| tab_button(item).into())).spacing(4);
+        let navigation: Content<'a> = if colors.flat {
+            let choice = |item| Choice::new(item, t(tab_key(item)));
+            pick_list(Tab::ALL.map(choice), Some(choice(tab)), |choice| {
+                Message::Tab(choice.value)
+            })
+            .width(Fill)
+            .padding(9)
+            .text_size(15)
+            .into()
+        } else {
+            let tabs = Row::with_children(Tab::ALL.map(|item| tab_button(item).into())).spacing(4);
+            scrollable(tabs)
+                .direction(scrollable::Direction::Horizontal(
+                    scrollable::Scrollbar::new(),
+                ))
+                .width(Fill)
+                .into()
+        };
         iced::widget::column![
             bar(title, close, [14, 16]),
-            container(
-                scrollable(tabs)
-                    .direction(scrollable::Direction::Horizontal(
-                        scrollable::Scrollbar::new()
-                    ))
-                    .width(Fill)
-            )
-            .padding([0, 12]),
+            container(navigation).padding([0, 12]),
             content,
         ]
         .width(Fill)

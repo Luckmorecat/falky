@@ -130,6 +130,8 @@ fn tile<'a, Message: Clone + 'a>(
         ctx.word("In voice", "У голосі")
     } else if person.deafened {
         ctx.word("Deafened", "Без звуку")
+    } else if person.local && ctx.input.voice.listen_only {
+        ctx.copy.listen_only()
     } else if person.muted {
         ctx.word("Muted", "Мікрофон вимкнено")
     } else if person.gain_percent == 0 {

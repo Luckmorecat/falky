@@ -669,12 +669,15 @@ mod tests {
         let side = width as usize;
         assert_eq!(side, code.width() + 8);
         assert_eq!(width, height);
-        for (i, pixel) in pixels.chunks_exact(4).enumerate() {
+        let (rgba, remainder) = pixels.as_chunks::<4>();
+        assert!(remainder.is_empty());
+        assert_eq!(rgba.len(), side * side);
+        for (i, pixel) in rgba.iter().enumerate() {
             let (x, y) = (i % side, i / side);
             let in_code = (4..side - 4).contains(&x) && (4..side - 4).contains(&y);
             let dark = in_code && code[(x - 4, y - 4)] == qrcode::Color::Dark;
             let ink = if dark { 0 } else { 255 };
-            assert_eq!(pixel, [ink, ink, ink, 255]);
+            assert_eq!(*pixel, [ink, ink, ink, 255]);
         }
     }
 

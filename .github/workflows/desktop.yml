@@ -81,6 +81,10 @@ jobs:
         if: matrix.client == 'lean'
         run: python3 scoreboard/check_lean_backend.py
 
+      - name: Test Linux process and Vulkan accounting
+        if: matrix.client == 'lean' && runner.os == 'Linux'
+        run: python3 -m unittest discover -s scoreboard
+
       - name: Build standalone lean release
         if: matrix.client == 'lean'
         run: cargo +stable build --release --locked -p falky-desktop-lean

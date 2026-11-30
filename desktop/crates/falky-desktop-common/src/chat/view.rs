@@ -494,7 +494,7 @@ impl Chat {
         for attachment in attachments {
             let available = is_available(attachment);
             let mut file = row![
-                attachment_icon(palette.muted, false),
+                chat_icon(ChatIcon::File, palette.muted),
                 text(&attachment.filename)
                     .size(13)
                     .wrapping(text::Wrapping::WordOrGlyph)
@@ -732,7 +732,17 @@ impl Chat {
                 } else {
                     source.excerpt
                 };
-                caption = caption.push(
+                let heading = rich_text::<(), _, _, _>([
+                    span(localized(language, "Replying to ", "Відповідь для ")),
+                    span(source.author_name).color(accent),
+                ])
+                .color(palette.body)
+                .font(Font {
+                    weight: iced::font::Weight::Semibold,
+                    ..Font::DEFAULT
+                })
+                .size(12);
+                caption = column![heading].width(Fill).push(
                     container(text(excerpt).size(12).color(palette.muted))
                         .max_height(33)
                         .clip(true),
@@ -830,13 +840,18 @@ impl Chat {
                 .iter()
                 .any(|d| matches!(d.state, DraftState::Uploading(_)));
         let empty = count == 0 && !editing;
-        let editor = text_editor(&composer.content)
+        let editor = text_editor(&composer.content);
+        let editor = if palette.flat {
+            editor.size(13).padding([4, 6])
+        } else {
+            editor.padding(8)
+        };
+        let editor = editor
             .id(composer_id())
             .placeholder(localized(language, "Message", "Повідомлення"))
             .on_action(Message::EditInput)
             .height(Length::Shrink)
             .max_height(111)
-            .padding(8)
             .key_binding(move |key| {
                 use text_editor::{Binding, Status};
                 if matches!(key.status, Status::Focused { .. }) {
@@ -892,7 +907,11 @@ impl Chat {
                 container(
                     row![attach, editor, send]
                         .spacing(4)
-                        .align_y(Vertical::Bottom),
+                        .align_y(if palette.flat {
+                            Vertical::Center
+                        } else {
+                            Vertical::Bottom
+                        }),
                 )
                 .width(Fill)
                 .padding(4)
@@ -1234,7 +1253,7 @@ fn draft_badge(draft: &Draft, language: Language, palette: Colors) -> Element<'_
             .content_fit(ContentFit::Cover)
             .into()
     } else {
-        attachment_icon(palette.muted, false).into()
+        chat_icon(ChatIcon::File, palette.muted).into()
     };
     let remove = label_icon(
         Icon::X,
@@ -1618,7 +1637,14 @@ fn control(
     button(text(label).size(12))
         .on_press_maybe(message)
         .padding([5, 9])
-        .style(move |_, status| button_style(palette, status, false))
+        .style(move |_, status| {
+            let mut style = button_style(palette, status, false);
+            if palette.flat {
+                style.border.color = palette.raised_wash;
+                style.border.width = 1.0;
+            }
+            style
+        })
         .into()
 }
 
@@ -1640,15 +1666,10 @@ fn label_icon(
     } else {
         palette.muted
     };
-    let glyph = if palette.flat && name == Icon::Image {
-        attachment_icon(ink, true)
-    } else {
-        icon(name, 18.0, ink)
-    };
-    let glyph = if palette.flat && name == Icon::Send {
-        glyph.rotation(iced::Radians(std::f32::consts::FRAC_PI_2))
-    } else {
-        glyph
+    let glyph = match (palette.flat, name) {
+        (true, Icon::Image) => chat_icon(ChatIcon::Paperclip, ink),
+        (true, Icon::Send) => chat_icon(ChatIcon::Send, ink),
+        _ => icon(name, 18.0, ink),
     };
     tooltip(
         button(glyph)
@@ -1670,21 +1691,29 @@ fn label_icon(
     .into()
 }
 
-fn attachment_icon(color: Color, paperclip: bool) -> iced::widget::Svg<'static> {
+enum ChatIcon {
+    File,
+    Paperclip,
+    Send,
+}
+
+fn chat_icon(glyph: ChatIcon, color: Color) -> iced::widget::Svg<'static> {
     use iced::widget::svg::{Handle, Style, Svg};
     use std::sync::OnceLock;
 
     static FILE: OnceLock<Handle> = OnceLock::new();
     static CLIP: OnceLock<Handle> = OnceLock::new();
-    let (cache, path) = if paperclip {
-        (
+    static SEND: OnceLock<Handle> = OnceLock::new();
+    let (cache, path, fill) = match glyph {
+        ChatIcon::File => (&FILE, "M5 2h9l5 5v15H5z M14 2v6h5", "none"),
+        ChatIcon::Paperclip => (
             &CLIP,
             "m8 14 7-7a2 2 0 0 1 3 3l-8 8a4 4 0 1 1-6-6l9-9a5 5 0 0 1 7 7l-9 9",
-        )
-    } else {
-        (&FILE, "M5 2h9l5 5v15H5z M14 2v6h5")
+            "none",
+        ),
+        ChatIcon::Send => (&SEND, "m3 4 18 8-18 8 3-7 10-1-10-1z", "white"),
     };
-    let handle = cache.get_or_init(|| Handle::from_memory(format!(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="{path}"/></svg>"#).into_bytes()));
+    let handle = cache.get_or_init(|| Handle::from_memory(format!(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="{fill}" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="{path}"/></svg>"#).into_bytes()));
     Svg::new(handle.clone())
         .width(18)
         .height(18)
@@ -1879,6 +1908,60 @@ impl Operation<Measured> for Measure {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn lean_send_button_paints_its_glyph_on_the_accent_background() {
+        use iced::advanced::{
+            Shell, clipboard,
+            renderer::{Headless, Renderer as _},
+        };
+        use iced::{Event, Size, window};
+
+        let mut renderer =
+            <Renderer as Headless>::new(Font::DEFAULT, Pixels(16.0), Some("tiny-skia"))
+                .await
+                .unwrap();
+        let mut button = label_icon(
+            Icon::Send,
+            "Send",
+            Some(Message::Send),
+            Colors::flat(EffectiveTheme::Dark),
+            true,
+        );
+        let bounds = Rectangle::with_size(Size::new(30.0, 30.0));
+        let mut tree = Tree::new(button.as_widget());
+        let node = button.as_widget_mut().layout(
+            &mut tree,
+            &renderer,
+            &Limits::new(Size::ZERO, bounds.size()),
+        );
+        let cursor = mouse::Cursor::Unavailable;
+        let layout = Layout::new(&node);
+        button.as_widget_mut().update(
+            &mut tree,
+            &Event::Window(window::Event::RedrawRequested(iced::time::Instant::now())),
+            layout,
+            cursor,
+            &renderer,
+            &mut clipboard::Null,
+            &mut Shell::new(&mut Vec::new()),
+            &bounds,
+        );
+        renderer.reset(bounds);
+        button.as_widget().draw(
+            &tree,
+            &mut renderer,
+            &Theme::Dark,
+            &renderer::Style::default(),
+            layout,
+            cursor,
+            &bounds,
+        );
+        let pixels = renderer.screenshot(Size::new(30, 30), 1.0, Color::WHITE);
+        let (rgba, _) = pixels.as_chunks::<4>();
+        assert_eq!(rgba[15 * 30 + 3], [237, 154, 183, 255]);
+        assert!(rgba.contains(&[0, 0, 0, 255]));
+    }
 
     #[tokio::test]
     async fn message_action_matches_existing_tooltip_and_click() {

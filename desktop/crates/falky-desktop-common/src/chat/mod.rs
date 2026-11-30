@@ -1509,12 +1509,11 @@ impl Chat {
         let ids = self
             .timeline
             .room(room)
+            .filter(|_| !self.appearance.is_lean())
             .into_iter()
             .flat_map(|timeline| timeline.messages())
             .flat_map(|m| &m.attachments)
-            .filter(|a| {
-                !self.appearance.is_lean() && falky_core::attachments::is_image(&a.content_type)
-            })
+            .filter(|a| falky_core::attachments::is_image(&a.content_type))
             .map(|a| (view::image_widget_id(&a.id), a.id.clone()))
             .collect();
         let rows = self

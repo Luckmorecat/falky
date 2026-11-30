@@ -59,6 +59,7 @@ copy! {
     camera: "Camera on", "Камеру увімкнено";
     volume: "Volume", "Гучність";
     reconnecting: "Reconnecting", "Відновлюємо зв'язок";
+    listen_only: "Listening only", "Тільки слухаєш";
     reconnecting_voice: "Reconnecting voice", "Відновлюємо голос";
 }
 
@@ -75,5 +76,4 @@ copy! {
     undeafen: "Turn sound on", "Увімкнути звук";
     muted: "microphone off", "мікрофон вимкнено";
     deafened: "can't hear", "не чує";
-    listen_only: "Listening only", "Тільки слухаєш";
 }

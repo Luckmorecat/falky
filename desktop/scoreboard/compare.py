@@ -326,7 +326,19 @@ def record(args, scratch):
                 data["scenes"][scene]["vulkan_trace"] = {k: v for k, v in metrics.items() if ".vk_" in k}
         data["share_cycles"], _ = invoke(executable, "scoreboard_share_cycles", env, directory / "cycles.log")
         if args.signin:
-            data["native_signin"], _ = signin_process(binaries / ("desktop" + suffix), env, directory, lambda pid: observe(pid, 2))
+            native = []
+            for index in range(args.count):
+                output = directory / f"signin-{index + 1:02}"
+                output.mkdir()
+                sample, _ = signin_process(binaries / ("desktop" + suffix), env, output,
+                                           lambda pid: observe(pid, 2))
+                native.append(sample)
+            data["native_signin_samples"] = native
+            data["native_signin"] = {
+                key: statistics.median(run[key] for run in native)
+                if all(isinstance(run[key], (int, float)) for run in native) else None
+                for key in native[0]
+            }
         save_report(destination, report)
     save_report(destination, report)
 

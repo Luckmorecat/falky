@@ -18,6 +18,24 @@ Run these commands from the repository root. Select the installed Clang compiler
 
 For normal use or when measuring memory footprint, run the optimized build from `desktop/` with `cargo +stable run --release --locked -p falky-desktop`. Record the Cargo profile when comparing measurements.
 
+### Lean desktop client
+
+Build the standalone software-rendered client from `desktop/`:
+
+    cargo +stable run --release --locked -p falky-desktop-lean
+
+The lean client uses Iced's tiny-skia renderer and the same account, preferences, chat history, voice engine and screen capture implementations as the classic client. Use the room picker at the top left to change rooms or open Settings. Select a participant's initial to adjust their volume. Open Chat from the bottom bar to read or reply alongside the call. At narrow widths, chat fills the content area.
+
+Select **Sharing screen** beneath a participant to watch. Closing the viewer releases its decoded frame and stops watching. With a tray available, hiding the lean client closes its native window while retaining the call. Restoring from the tray creates a new window.
+
+To check the standalone renderer dependencies and reproduce the release comparison, run:
+
+    python3 scoreboard/check_lean_backend.py
+    python3 scoreboard/compare.py build .perf/compare-bin
+    python3 scoreboard/compare.py capture .perf/compare-bin .perf/compare-results --signin
+
+The `--signin` process measurement uses Xvfb, xwininfo and ImageMagick on Linux. Omit it to collect the headless scenes on other platforms. The results directory must be new. See the [lean desktop measurements](docs/lean-desktop.md) for the render path, test conditions and measured limits.
+
 When global push-to-talk is available, use Ctrl+Shift+F9 or the binding reported by the Wayland compositor. The editable in-app binding is Space by default. The dock mic button can also be held while push-to-talk is enabled. While in voice, closing the window hides it if the tray is available. Use the tray to restore the window or quit.
 
 Use `/` or Enter to open and focus chat and the left and right arrow keys to navigate rooms. These shortcuts apply when an editor or dialog does not hold keyboard focus.

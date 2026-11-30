@@ -15,12 +15,13 @@ pub(super) fn dock<'a, Message: Clone + 'a>(
     let voice = ctx.input.voice;
     let room = ctx.room;
     let moving = voice.room.is_some() && room.is_some_and(|r| Some(&r.id) != voice.room.as_ref());
-    let compact = ctx.layout.width
-        < if moving || matches!(ctx.input.language, Language::Uk) {
-            820.0
-        } else {
-            610.0
-        };
+    let compact = voice.room.is_some()
+        && ctx.layout.width
+            < if moving || matches!(ctx.input.language, Language::Uk) {
+                820.0
+            } else {
+                610.0
+            };
     let mark = |image| icon(image, 21.0, c.ink);
     let item = |image: svg::Svg<'a>, title: String, active, action| -> Element<'a, Message> {
         let contents = item_content(c, image, &title, compact);
@@ -85,17 +86,13 @@ pub(super) fn dock<'a, Message: Clone + 'a>(
                     pressed,
                 }))
             };
-            let mut hold = mouse_area(face);
-            if !voice.listen_only
+            let enabled = !voice.listen_only
                 && !voice.deafened
-                && ctx.details.notice != Some(ConnectionNotice::ReconnectingVoice)
-            {
-                hold = hold
-                    .on_press(edge(true))
-                    .on_release(edge(false))
-                    .on_exit(edge(false))
-                    .interaction(iced::mouse::Interaction::Pointer);
-            }
+                && ctx.details.notice != Some(ConnectionNotice::ReconnectingVoice);
+            let hold =
+                Stack::new()
+                    .push(face)
+                    .push(super::hold::hit(edge(true), edge(false), enabled));
             bar = bar.push(
                 container(tooltip(
                     hold,
@@ -114,7 +111,7 @@ pub(super) fn dock<'a, Message: Clone + 'a>(
                 mark(mic),
                 caption.into(),
                 muted,
-                (!voice.listen_only && !voice.deafened).then(|| ctx.voice(VoiceAction::ToggleMute)),
+                Some(ctx.voice(VoiceAction::ToggleMute)),
             ));
         }
         let (image, caption) = if voice.deafened {

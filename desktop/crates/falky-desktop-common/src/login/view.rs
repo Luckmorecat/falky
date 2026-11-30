@@ -64,6 +64,24 @@ pub(super) fn login(
 }
 
 fn server(login: &Login, language: Language, appearance: Appearance) -> Column<'_, Message> {
+    let address = text_input("https://falky.example", &login.input)
+        .on_input(Message::OriginEdited)
+        .on_submit(Message::Connect)
+        .padding(12);
+    let address = if appearance.is_lean() {
+        address.style(|theme: &Theme, status| {
+            let mut style = text_input::default(theme, status);
+            let ink = theme.palette().text;
+            style.placeholder = ink.scale_alpha(0.64);
+            style.border.radius = 5.0.into();
+            if status == text_input::Status::Active {
+                style.border.color = ink.scale_alpha(0.38);
+            }
+            style
+        })
+    } else {
+        address
+    };
     let mut body = column![
         title(copy(language, "Falky server", "Сервер Falky")),
         note(copy(
@@ -71,10 +89,7 @@ fn server(login: &Login, language: Language, appearance: Appearance) -> Column<'
             "Enter the server address to sign in.",
             "Введи адресу сервера, щоб увійти."
         )),
-        text_input("https://falky.example", &login.input)
-            .on_input(Message::OriginEdited)
-            .on_submit(Message::Connect)
-            .padding(12),
+        address,
         action(
             copy(language, "Continue", "Далі"),
             Some(Message::Connect),

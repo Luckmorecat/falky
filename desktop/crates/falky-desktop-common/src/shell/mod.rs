@@ -30,6 +30,8 @@ pub use share_contract::{ShareAction, ShareCaptureStatus, ShareView};
 pub use software_video::{PlanarFrame, Plane};
 pub use style::theme;
 
+pub(crate) const LEAN_SPLIT_MIN_WIDTH: f32 = 660.0;
+
 pub fn theme_for(
     selected: crate::ui_contract::EffectiveTheme,
     appearance: Appearance,
