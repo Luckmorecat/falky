@@ -20,7 +20,12 @@
 .chat-open .chat { opacity: 1; transform: none; visibility: visible; pointer-events: auto; transition: opacity 180ms ease, transform 320ms var(--ease-drawer), visibility 0s; }
 /* Newest at the bottom, with few messages too: the free space stays above them.
    The insets are also in chat/place via the feed component, so a virtual row lands where padding used to. */
-.feed { --feed-top: 20px; --feed-bottom: 16px; flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; overflow-y: auto; overflow-anchor: none; padding: 0 20px; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--fill-2) transparent; }
+/* Closed from its own corner like the settings: the 44px button sits 14px in, so its curve follows the card's (22 + 14 = 12 + the field's 24). */
+.chat-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 14px 2px 20px; }
+.chat-title { font-size: 17px; font-weight: 500; letter-spacing: -.01em; }
+.chat-head .ib { width: 44px; height: 44px; background: var(--fill); }
+@media (hover:hover) and (pointer:fine) { .chat-head .ib:hover { background: var(--fill-2); } }
+.feed { --feed-top: 8px; --feed-bottom: 16px; flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; overflow-y: auto; overflow-anchor: none; padding: 0 20px; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--fill-2) transparent; }
 .feed > * { flex: none; }
 .feed:not(:has([data-row]))::before { content: ""; margin-top: auto; }
 .feed-gap { pointer-events: none; transition-property: none; }
@@ -99,6 +104,8 @@
 .msg-menu-list button.danger, .msg-menu-list button.danger svg.i { color: var(--danger); }
 .msg-menu-list button:focus-visible { outline-offset: -2px; }
 @media (hover:hover) and (pointer:fine) { .msg-menu-list button:hover { background: var(--fill); } }
+/* A finger gets the same plate the instant it lands, not when it lifts. */
+.msg-menu-list button:active { background: var(--fill); }
 
 .msg-quote { display: grid; gap: 1px; width: fit-content; max-width: 100%; margin: 2px 0 4px; padding: 4px 10px; border-left: 2px solid color-mix(in oklch, var(--pal-name) 70%, transparent); font-size: 13px; line-height: 1.35; text-align: left; }
 .msg.own .msg-quote { margin-left: auto; }
@@ -153,8 +160,20 @@
 
 @media (max-width: 1180px), (hover: none) {
   /* The same card, as wide as the screen and standing on the dock, so the button that opened it closes it. */
-  .chat-strip { top: max(12px, env(safe-area-inset-top)); left: 12px; right: 12px; bottom: calc(var(--edge) + 96px); width: auto; height: auto; }
+  .chat-strip { top: max(12px, env(safe-area-inset-top)); left: 12px; right: 12px; bottom: calc(var(--edge) + 76px); width: auto; height: auto; }
   @supports (anchor-name: --dock) { .chat-strip { position-anchor: --dock; left: 12px; right: 12px; bottom: calc(anchor(top) + 10px); } }
+}
+
+/* Typing on a phone: the dock steps down out of the way and the card stands on the keyboard, as in any messenger.
+   Dragging the messages puts the keyboard away again, and the dock comes back. */
+@media (hover: none) {
+  .dock { transition: translate 280ms var(--ease-drawer), opacity 180ms ease; }
+  .room-screen:has(.composer textarea:focus) .dock { translate: -50% calc(100% + var(--edge) + 24px); opacity: 0; pointer-events: none; }
+  .room-screen:has(.composer textarea:focus) .chat-strip { bottom: calc(var(--kb, 0px) + 8px); left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); }
+}
+/* A phone on its side: a readable column in the middle, clear of the notch, rather than lines the width of the screen. */
+@media (hover: none) and (orientation: landscape) and (max-height: 600px) {
+  .chat-strip, .room-screen:has(.composer textarea:focus) .chat-strip { left: max(12px, env(safe-area-inset-left), calc(50% - 300px)); right: max(12px, env(safe-area-inset-right), calc(50% - 300px)); }
 }
 
 @supports not (corner-shape: superellipse(2)) {

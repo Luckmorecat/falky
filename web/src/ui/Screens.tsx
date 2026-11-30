@@ -27,7 +27,7 @@ export function NameConflict() {
       <h2>{t.nameConflictTitle(current)}</h2>
       <p>{t.nameConflictBody}</p>
       <div className="namerow">
-        <input ref={input} type="text" maxLength={32} placeholder={t.name} aria-label={t.name} value={name} onChange={(e) => { setName(e.target.value); setError(''); }} />
+        <input ref={input} type="text" enterKeyHint="go" autoComplete="nickname" maxLength={32} placeholder={t.name} aria-label={t.name} value={name} onChange={(e) => { setName(e.target.value); setError(''); }} />
         <Button type="submit" disabled={!name.trim()}>{t.changeName}</Button>
       </div>
       {error && <p className="field-err" role="alert">{error}</p>}

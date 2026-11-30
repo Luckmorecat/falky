@@ -14,7 +14,7 @@
 .knock-actions .join { height: 44px; padding: 0 18px 0 14px; }
 
 @media (max-width: 1000px) {
-  .float-top { top: 72px; }
+  .float-top { top: calc(max(18px, env(safe-area-inset-top)) + 54px); }
 }
 
 @supports not (corner-shape: superellipse(2)) {

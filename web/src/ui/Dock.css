@@ -8,10 +8,10 @@
 .mic-wrap { position: relative; width: 56px; height: 56px; flex: none; display: grid; place-items: center; }
 .dock .mic-wrap .ib:not(.off) { background: var(--invert); color: var(--on-invert); }
 .mic-ring { position: absolute; inset: 0; border-radius: var(--round); background: color-mix(in oklch, var(--invert) 30%, transparent); opacity: 0; will-change: transform, opacity; pointer-events: none; }
-.leave { display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 6px 0 20px; border-radius: calc(28px * var(--corner)); background: var(--danger-bg); color: var(--danger); transition: transform 140ms var(--ease-out), background-color 160ms ease; }
+.leave { display: flex; align-items: center; justify-content: center; gap: 8px; height: 56px; min-width: 56px; padding: 0 22px 0 18px; border-radius: calc(28px * var(--corner)); background: var(--danger); color: var(--danger-bg); font-weight: 600; transition: transform 140ms var(--ease-out), background-color 160ms ease; }
+.leave svg.i { width: 20px; height: 20px; stroke-width: 2.4; }
 .leave:active { transform: scale(.97); }
-.leave i { width: 44px; height: 44px; border-radius: var(--round); background: var(--danger); color: var(--danger-bg); display: grid; place-items: center; }
-.leave i svg.i { width: 18px; height: 18px; }
+@media (hover:hover) and (pointer:fine) { .leave:hover { background: color-mix(in oklch, var(--danger) 88%, var(--text)); } }
 
 .leave-confirm { width: min(360px, calc(100vw - 32px)); margin: auto; padding: 24px; border: 0; border-radius: calc(32px * var(--corner)); background: var(--surface); color: var(--text); box-shadow: 0 24px 60px var(--shadow);
   opacity: 0; transform: scale(.97) translateY(8px); transition: opacity 140ms ease, transform 200ms var(--ease-out), overlay 200ms allow-discrete, display 200ms allow-discrete; }
@@ -39,25 +39,28 @@
 
 .dock-move[disabled] { opacity: .6; cursor: default; }
 
+/* A phone keeps only the voice controls here, at full size: settings and the chat are up in the corners. */
 @media (max-width: 1000px) {
-  /* Leave a line below the controls for the build version on narrow screens. */
-  .dock { bottom: calc(var(--edge) + 20px); gap: 6px; padding: 8px; }
-  .dock .ib, .dock .mic-wrap { width: 48px; height: 48px; }
-  .leave { height: 48px; }
-  .leave { padding: 0 4px; }
-  .leave i { width: 40px; height: 40px; }
+  .dock { gap: 8px; padding: 8px; border-radius: calc(28px * var(--corner) + 8px); }
+  .leave { padding: 0; }
   .leave span { display: none; }
   .dock-sep, .dock-room { display: none; }
-  .dock-move { height: 48px; padding: 0 16px; font-size: 14px; }
+  .dock-move { padding: 0 20px; font-size: 15px; }
+  /* Moving here takes a row of its own above the controls, so nothing has to shrink for it. */
+  .dock:has(.dock-move) { flex-wrap: wrap; justify-content: center; max-width: calc(100vw - 24px); }
+  .dock-move { order: -1; flex-basis: 100%; }
   .react-pick { width: 44px; height: 44px; font-size: 24px; }
+  .dock .join { height: 56px; padding: 0 28px 0 24px; }
+
+  .corners .ib { position: absolute; top: calc(max(18px, env(safe-area-inset-top)) - 8px); z-index: 6; width: 48px; height: 48px; pointer-events: auto; }
+  .corners .ib:first-child { left: max(16px, env(safe-area-inset-left)); }
+  .corners .dock-chat { right: max(16px, env(safe-area-inset-right)); }
 }
 
-/* Seven controls across a small phone. */
-@media (max-width: 420px) {
-  .dock { gap: 4px; }
-  .dock .ib, .dock .mic-wrap { width: 44px; height: 44px; }
-  .leave { height: 44px; }
-  .leave i { width: 36px; height: 36px; }
+/* The oldest small phones still take five across. */
+@media (max-width: 350px) {
+  .dock { gap: 6px; padding: 6px; border-radius: calc(26px * var(--corner) + 6px); }
+  .dock .ib, .dock .mic-wrap, .leave { width: 52px; min-width: 52px; height: 52px; }
 }
 
 /* Too narrow for the screen-share button, and its settings mean nothing without it. */

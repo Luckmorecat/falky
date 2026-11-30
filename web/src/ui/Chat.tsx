@@ -616,8 +616,18 @@ export function Chat({ room }: { room: Room | null }) {
       aria-label={t.chat}
       {...(!open ? { inert: true } : {})}
     >
+      <header className="chat-head">
+        <h2 className="chat-title">{t.chat}</h2>
+        <IconButton aria-label={t.closeChat} data-cue="close" data-tip={`${t.closeChat} (${shortcuts.chat.label})`} data-tip-side="bottom" onClick={() => setChatOpen(false)}><Icon name="x" /></IconButton>
+      </header>
       <div className="live-msg" aria-live="polite">{live}</div>
-      <div className="feed" ref={feed} onScroll={onScroll}>
+      <div
+        className="feed"
+        ref={feed}
+        onScroll={onScroll}
+        // A finger dragging the messages puts the keyboard away, as in any messenger.
+        onTouchMove={() => { if (document.activeElement === input.current) input.current?.blur(); }}
+      >
         {chat?.loaded && !rows.length && (
           <div className="empty-chat"><strong>{t.emptyChatTitle}</strong>{t.emptyChatBody}</div>
         )}
@@ -685,6 +695,7 @@ export function Chat({ room }: { room: Room | null }) {
           <textarea
             ref={input}
             rows={1}
+            enterKeyHint="send"
             value={draft}
             placeholder={t.message}
             aria-label={t.message}

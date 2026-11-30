@@ -253,7 +253,7 @@ function ProfilePanel() {
         <form className="setrow" onSubmit={(e) => void saveName(e)}>
           <label htmlFor="set-name">{t.name}</label>
           <span className="namerow">
-            <input id="set-name" type="text" autoComplete="off" maxLength={32} value={name} onChange={(e) => { setName(e.target.value); setNameError(''); }} />
+            <input id="set-name" type="text" autoComplete="off" enterKeyHint="done" maxLength={32} value={name} onChange={(e) => { setName(e.target.value); setNameError(''); }} />
             <Button type="submit" disabled={!name.trim() || name.trim() === visitor?.name}>{t.save}</Button>
           </span>
           {nameError && <span className="field-err" role="alert">{nameError}</span>}

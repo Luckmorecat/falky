@@ -16,6 +16,7 @@
 .tabs button svg.i { width: 20px; height: 20px; }
 .tabs button:focus-visible { outline-offset: -2px; }
 @media (hover:hover) and (pointer:fine) { .tabs button:hover { color: var(--text); background: var(--fill); } }
+.tabs button:active { background: var(--fill); }
 .tabs button[aria-selected="true"] { background: var(--invert); color: var(--on-invert); font-weight: 500; }
 .settings-panel { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--fill-2) transparent; padding: 16px 32px 32px; }
 .settings-panel:focus-visible { outline-offset: -4px; border-radius: calc(32px * var(--corner)); }
@@ -94,6 +95,8 @@ kbd { min-width: 34px; height: 34px; padding: 0 10px; display: inline-grid; plac
 .theme-option { display: grid; gap: 8px; justify-items: center; font-size: 14px; color: var(--text-2); transition: color 160ms ease; }
 @media (hover:hover) and (pointer:fine) { .theme-option:hover { color: var(--text); } }
 .theme-option[aria-pressed="true"] { color: var(--text); font-weight: 500; }
+.theme-option .theme-thumb { transition: box-shadow 160ms ease, scale 140ms var(--ease-out); }
+.theme-option:active .theme-thumb { scale: .97; }
 .theme-thumb { position: relative; display: block; width: 100%; aspect-ratio: 16 / 10; overflow: hidden; container-type: inline-size; border-radius: calc(16px * var(--corner)); box-shadow: inset 0 0 0 1px var(--fill-2); transition: box-shadow 160ms ease; }
 .theme-option[aria-pressed="true"] .theme-thumb { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--invert); }
 .theme-thumb .mini-room { position: absolute; inset: 0; }
@@ -136,8 +139,11 @@ kbd { min-width: 34px; height: 34px; padding: 0 10px; display: inline-grid; plac
 
 /* One column, then the whole screen: the same window, no smaller to read or to press. */
 @media (max-width: 760px) {
-  .settings { width: 100vw; height: 100dvh; border-radius: 0; }
-  .settings[open] { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  /* A whole screen rises from below, as a phone opens one; growing from the middle is a desktop window's move. */
+  .settings { width: 100vw; height: 100dvh; border-radius: 0; transform: translateY(32px); transition: opacity 160ms ease, transform 320ms var(--ease-drawer), overlay 320ms allow-discrete, display 320ms allow-discrete; }
+  .settings[open] { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); @starting-style { opacity: 0; transform: translateY(32px); } }
+  /* The tabs run off the right edge; the fade says there are more. */
+  .tabs { -webkit-mask: linear-gradient(to left, transparent, #000 32px); mask: linear-gradient(to left, transparent, #000 32px); }
   .settings-nav { gap: 8px; padding: max(16px, env(safe-area-inset-top)) 0 10px; background: none; box-shadow: inset 0 -1px var(--fill); }
   .settings-nav h2 { padding: 10px 64px 0 20px; }
   .tabs { flex-direction: row; gap: 4px; padding: 0 16px; overflow-x: auto; scroll-padding-inline: 16px; }

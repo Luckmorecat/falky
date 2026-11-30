@@ -11,6 +11,7 @@ import { canShareScreen } from '../voice/share';
 import { Button } from './Button';
 import { IconButton } from './IconButton';
 import { Icon } from './Icon';
+import { useMediaQuery } from './useMediaQuery';
 import type { Settings as SettingsDialog } from './Settings';
 import './Dock.css';
 
@@ -32,16 +33,28 @@ export function Dock({ room, unreadRef }: { room: Room | null; unreadRef?: Ref<H
     setSettingsOpen(true);
   }
 
+  const phone = useMediaQuery(PHONE);
+  const onSettings = () => void openSettings();
+
   return (
     <>
-      <Controls room={room} unreadRef={unreadRef} onSettings={() => void openSettings()} />
+      {phone && (
+        <div className="corners">
+          <SettingsButton onOpen={onSettings} />
+          {room && <ChatButton unreadRef={unreadRef} />}
+        </div>
+      )}
+      <Controls room={room} unreadRef={unreadRef} phone={phone} onSettings={onSettings} />
       {Settings && <Settings open={settingsOpen} onClose={() => setSettingsOpen(false)} />}
     </>
   );
 }
 
+/** On a phone, settings and the chat go up to the top corners, so the voice controls below get the room to be pressed. */
+const PHONE = '(max-width: 1000px)';
+
 /** Voice for this visitor, wherever they are looking. */
-function Controls({ room, unreadRef, onSettings }: { room: Room | null; unreadRef?: Ref<HTMLSpanElement>; onSettings(): void }) {
+function Controls({ room, unreadRef, phone, onSettings }: { room: Room | null; unreadRef?: Ref<HTMLSpanElement>; phone: boolean; onSettings(): void }) {
   const v = useApp((s) => s.voice);
   const rooms = useApp((s) => s.rooms);
   const pushToTalk = useApp((s) => s.settings.pushToTalk);
@@ -74,8 +87,8 @@ function Controls({ room, unreadRef, onSettings }: { room: Room | null; unreadRe
             {joining ? t.joining : t.join}
           </Button>
         )}
-        <SettingsButton onOpen={onSettings} />
-        {room && <ChatButton unreadRef={unreadRef} />}
+        {!phone && <SettingsButton onOpen={onSettings} />}
+        {!phone && room && <ChatButton unreadRef={unreadRef} />}
       </div>
     );
   }
@@ -115,9 +128,13 @@ function Controls({ room, unreadRef, onSettings }: { room: Room | null; unreadRe
         </IconButton>
       )}
       <ReactButton />
-      <span className="dock-sep" />
-      <SettingsButton onOpen={onSettings} />
-      <ChatButton unreadRef={unreadRef} />
+      {!phone && (
+        <>
+          <span className="dock-sep" />
+          <SettingsButton onOpen={onSettings} />
+          <ChatButton unreadRef={unreadRef} />
+        </>
+      )}
       <LeaveButton />
     </div>
   );
@@ -183,8 +200,8 @@ function LeaveButton() {
   return (
     <>
       <button className="leave" data-cue="none" aria-label={t.leaveVoice} aria-haspopup="dialog" data-tip={`${t.leaveVoice} (${shortcuts.leave.label})`} onClick={() => dialog.current?.showModal()}>
+        <Icon name="x" />
         <span>{t.leave}</span>
-        <i><Icon name="x" /></i>
       </button>
       <dialog
         ref={dialog}

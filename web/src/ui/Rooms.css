@@ -1,9 +1,10 @@
 /* Rooms: the name at the top unfolds into all of them */
-.rooms { position: relative; z-index: 4; flex: none; width: 100%; min-height: 112px; padding-top: 22px; text-align: center; }
+.rooms { --top: max(22px, env(safe-area-inset-top)); position: relative; z-index: 4; flex: none; width: 100%; min-height: calc(var(--top) + 90px); padding-top: var(--top); text-align: center; }
 .rooms h1 { font: inherit; }
 .room-now { display: inline-flex; align-items: center; gap: 6px; max-width: min(100%, 560px); padding: 4px 10px 4px 16px; border-radius: calc(24px * var(--corner)); transition: background-color 160ms ease; }
 .room-now[disabled] { cursor: default; padding-right: 16px; }
 @media (hover:hover) and (pointer:fine) { .room-now:not([disabled]):hover { background: var(--fill); } }
+.room-now:not([disabled]):active { background: var(--fill); }
 .room-now-name { font-size: 28px; font-weight: 500; line-height: 1.15; letter-spacing: -.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* A filled circle, so a finger sees it can be pressed; a mouse opens the list by hovering. */
 /* Only the arrow turns; the plate under it stays put. */
@@ -11,7 +12,7 @@
 .room-chevron svg.i { width: 18px; height: 18px; transition: transform 240ms var(--ease-out); }
 .room-now[aria-expanded="true"] .room-chevron svg.i { transform: rotate(180deg); }
 .clock { display: flex; gap: 8px; align-items: center; justify-content: center; margin-top: 4px; color: var(--text-2); font-size: 15px; height: 20px; font-variant-numeric: tabular-nums; transition: opacity 160ms ease; }
-.room-list { position: absolute; left: 0; right: 0; top: 64px; display: flex; gap: 4px; padding: 6px 24px 24px; overflow-x: auto; justify-content: safe center; scrollbar-width: none; text-align: left;
+.room-list { position: absolute; left: 0; right: 0; top: calc(var(--top) + 42px); display: flex; gap: 4px; padding: 6px 24px 24px; overflow-x: auto; justify-content: safe center; scrollbar-width: none; text-align: left;
   opacity: 0; transform: translateY(-10px); pointer-events: none; transition: opacity 160ms ease, transform 280ms var(--ease-drawer); }
 .rooms-open .room-list { opacity: 1; transform: none; pointer-events: auto; }
 .rooms-open .clock { opacity: 0; }
@@ -32,8 +33,9 @@
 .people .talk { color: var(--text); }
 
 @media (max-width: 1000px) {
-  .rooms { min-height: 96px; padding: 18px 64px 0; }
+  .rooms { --top: max(18px, env(safe-area-inset-top)); min-height: calc(var(--top) + 78px); padding-inline: 64px; }
   .room-now-name { font-size: 22px; }
-  .room-list { top: 56px; justify-content: flex-start; padding-inline: 16px; }
+  .room-list { top: calc(var(--top) + 38px); justify-content: flex-start; padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right)); scroll-snap-type: x proximity; scroll-padding-inline: 16px; overscroll-behavior-x: contain; }
+  .room { scroll-snap-align: start; }
   .room { width: 200px; }
 }
