@@ -1,7 +1,6 @@
-use cpal::{
-    Device, DeviceId, Host,
-    traits::{DeviceTrait, HostTrait},
-};
+#[cfg(target_os = "linux")]
+use cpal::traits::DeviceTrait;
+use cpal::{Device, DeviceId, Host, traits::HostTrait};
 
 pub(super) fn saved_id(id: &DeviceId) -> Option<String> {
     // CPAL uses CoreAudio device UIDs and WASAPI endpoint IDs. ALSA IDs are PCM

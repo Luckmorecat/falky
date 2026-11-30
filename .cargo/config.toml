@@ -1,0 +1,8 @@
+# WebRTC ships the MSVC static release runtime. Its Rust/C++ bridge must match.
+[target.'cfg(all(target_os = "windows", target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]
+
+# The WebRTC archive's Objective-C categories must reach every final executable,
+# including the core and desktop test harnesses.
+[target.'cfg(target_os = "macos")']
+rustflags = ["-C", "link-arg=-Wl,-ObjC"]
