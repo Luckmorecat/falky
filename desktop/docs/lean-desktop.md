@@ -4,6 +4,35 @@ Both desktop clients use the same Falky session, voice engine, screen capture, c
 
 The lean window opens at 880 × 560 logical pixels. The room picker includes Settings. Chat uses a side pane when there is room for the participants and fills the content area at the minimum 320 × 420 window size. The operating system supplies the title bar.
 
+## The client in a live voice room
+
+The original release at `0adfcfe` and the standalone lean release signed into the same local Falky server on Linux x86-64. Each opened a 900 × 600 X11 window, joined voice, hid to a StatusNotifier tray and restored the same call five times. Each cell shows the live process PSS in MiB. Shared library PSS can change as other processes start and stop mapping the same files.
+
+| Live state | Classic | Classic with simplified orbs | Lean |
+| --- | ---: | ---: | ---: |
+| Signed in, outside voice | 83.8 | 101.5 | 29.9 |
+| In voice, window visible | 110.5 | 124.1 | 42.6 |
+| In voice, window hidden | 112.6 | 124.1 | 41.1 |
+| Restored after five cycles | 130.4 | 124.2 | 43.4 |
+
+The lean process used 61.4% less PSS in the visible call than classic and 65.7% less than classic with simplified orbs. Its shared-memory PSS fell from 1.05 MiB to zero on hide. Classic retained 27.0 MiB of shared-memory PSS. All three clients stayed in voice. A second run with the final roster layout measured 42.7 MiB visible, 41.1 MiB hidden and 43.4 MiB after the fifth restore. The lean client also restored its window after the tray host disappeared, in 0.33 seconds when signaled and 1.67 seconds when detected by the fallback check. The raw samples include PSS by region, peak RSS, driver mappings, scheduling counters and each hide cycle. [Native measurements](lean/native-tray.json)
+
+## Measured release scenes
+
+Three fresh processes per scene rendered the same fixture state with the selected renderer. Separate instrumented runs counted successful Vulkan device allocations. In the six-participant speaking scene, classic used 125.93 MiB PSS, simplified orbs used 121.71 MiB and lean used 18.88 MiB. The two classic modes each held 78.09 MiB of Vulkan allocations. Lean recorded zero across all scenes.
+
+After 50 screen-share open/close cycles, the lean heap was 0.02 MiB above its initial value. Process PSS was 10.17 MiB above its initial value at both cycle 5 and cycle 50. Cached allocator and renderer pages can remain resident after the decoded frame and converted image are dropped. Chat retained 0.15 MiB on the Rust heap after 50 closes. The settled room, silent voice, speaking stage and chat installed zero lean shell subscriptions. Watching a share installed one event subscription and scheduled zero animation ticks.
+
+At native sign-in the median lean process used 21.64 MiB PSS, compared with 100.17 MiB for classic and 100.45 MiB with simplified orbs. The lean process recorded zero voluntary context switches per second during those intervals. The host kernel did not expose per-thread wakeup counts or a hardware VRAM counter. Audio, transport and desktop services can wake the full application independently of the renderer. [Scene, cycle and sign-in tables](lean/summary.md) · [Individual samples and binary checksums](lean/measurements.json)
+
+## Release screenshots
+
+The normal-size captures use a 768 × 483 logical content area with native window decorations excluded. There are captures at 320 × 420 and 1024 × 640, plus two at 2× scale for inspecting text and the speaking outline. The room selector, attachment, QR approval, light-theme voice settings, Ukrainian chat, participant volume and leave confirmation are included. [All screenshots](lean/screenshots/)
+
+| Voice room | Room with chat |
+| --- | --- |
+| ![Four participants in Studio](lean/screenshots/voice-768x483.png) | ![Studio with chat open](lean/screenshots/chat-768x483.png) |
+
 ## Renderer selection
 
 Two release prototypes drew the same four labeled 104-pixel circles in a 1024 × 640 X11 window under Xvfb on Debian 13 x86-64. Mesa lavapipe supplied a software Vulkan device. Each of three fresh launches waited for the first drawn pixels, settled for two seconds, then sampled all threads for three seconds. The table reports medians. PSS apportions shared pages among processes.
@@ -22,9 +51,20 @@ A separate font probe counted 445 system font files opened at startup. Restricti
 ## Render and media behavior
 
 - A participant's speaking flag drives the outline. Microphone test mode continues to receive meter values. Silent and settled rooms have no scheduled shell redraw subscription.
-- Share offers are selectable. Watching subscribes to coalesced frame notifications for the visible call and draws the latest decoded frame. Closing the viewer removes that subscription. Hiding the app drops its window and backing surface. The tray and voice session keep running.
+- Share offers are selectable. Watching subscribes to coalesced frame notifications for the visible call and draws the latest decoded frame. Closing the viewer removes that subscription. Opening an opaque dialog or letting narrow chat cover the entire stage pauses the video until the stage is visible again. Hiding the app drops its window and backing surface. The tray and voice session keep running.
 - The lean shell uses the system sans-serif family and cached icon handles. It loads no bundled Falky fonts. Iced still initializes the platform font database to support fallback glyphs.
 - Timer counts refer to scheduled UI work. Audio callbacks, transport keepalives and desktop services have independent wakeups. The Linux sampler records CPU scheduling and process memory separately.
+
+## Functional verification
+
+The Linux release connected to a disposable Falky server and LiveKit room over loopback. The real-client tests exercised the following flows.
+
+- A QR was decoded from the native window and approved from a signed-in account. Room occupancy updated as the client joined voice. The release restored the same account on restart through the Linux credential store.
+- A second participant published a screen share from the web client. The native stage displayed the offer, showed decoded frames after selection, and returned to the roster on close. Mute and deafen changed their controls and participant status. Participant volume and leave confirmation opened from the stage. Pressing and releasing Space in the app and Ctrl+Shift+F9 with another window focused changed the local microphone state.
+- Chat accepted a native file chooser selection, a clipboard image and a file dragged from a GTK drag source. The server transcript confirmed all three uploads. The pasted image opened in the lightbox. A saved text attachment matched the uploaded bytes. An enabled message notification opened the originating room from the desktop notification service. Changing the theme and language in Settings produced the light Ukrainian room layout and persisted both choices.
+- The QR decoded at each of the three capture sizes. The standalone Linux release passed 82 regular desktop tests. The combined workspace passed 96 desktop tests and 78 core tests, including explicit share selection, visible-frame retention, bounded attachment reads, the Send icon and releasing a lost push-to-talk contact.
+
+Linux source capture reached the desktop portal, which denied the capture request in this sandbox. The client reported the error and stayed in voice. Physical microphone and speaker quality, hardware VRAM, and interactive macOS and Windows screen capture require those devices and desktops.
 
 ## Reproduction
 
@@ -35,3 +75,7 @@ Run these commands from `desktop/` on a machine with the native dependencies in 
     python3 scoreboard/compare.py capture .perf/compare-bin .perf/compare-results --count 3 --signin
 
 The comparison saves PNGs from the real widgets, per-scene logs and a JSON report. Each signed-in scene uses synthetic Falky state and a real renderer. The native sign-in tier launches the release executable and samples its process through procfs. For an interactive session, use `python3 scoreboard/compare.py observe PID hidden-in-voice` after hiding its window. The DRM metric is unavailable on Linux hosts without DRM accounting.
+
+Add `--vulkan-allocations` to `capture` on a machine with the Vulkan SDK’s `VK_LAYER_LUNARG_api_dump` installed to record explicit device allocations in a separate run. The process-memory samples use the uninstrumented renderer. Use the same Vulkan adapter and driver across classic runs. The lean client requires neither for rendering.
+
+To repeat the tray observations, run each release executable in turn, use the same window size, approve sign-in, and call `python3 scoreboard/compare.py observe PID SCENE --seconds 3` at each row of the live-state table. Close the window while joined to voice, check occupancy from a second client, and restore from the tray. Repeat five times. Use a fresh process for each client. Enable **Simplified orbs** in classic Settings for the middle column.
