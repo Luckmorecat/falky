@@ -59,8 +59,23 @@ export function Stage({ room, background }: { room: Room; background?: RefObject
   const [picked, setPicked] = useState<string | null>(null);
   const shown = shares.find((p) => p.id === picked) ?? shares[0] ?? null;
 
-  const width = narrow ? w - 24 : w - 48;
-  const height = h - (narrow ? 96 : 112) - (narrow ? 104 : 128) - 16;
+  // The stage's own box: it already leaves out the header, the dock and the phone's notch and home bar, which the window does not.
+  const stage = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState<{ w: number; h: number } | null>(null);
+  const hasPeople = people.length > 0;
+  useLayoutEffect(() => {
+    const el = stage.current;
+    if (!el) return;
+    const watch = new ResizeObserver(([entry]) => {
+      const { width: bw, height: bh } = entry!.contentRect;
+      setBox((prev) => (prev && prev.w === bw && prev.h === bh ? prev : { w: bw, h: bh }));
+    });
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [hasPeople]);
+  // On a phone the blocks may reach into the stage's side padding, half of it on each side.
+  const width = box ? box.w + (narrow ? 24 : 0) : narrow ? w - 24 : w - 48;
+  const height = box ? box.h - 16 : h - (narrow ? 96 : 112) - (narrow ? 104 : 128) - 16;
   const gap = people.length > 4 ? 12 : 16;
   const miniSize = narrow ? 76 : 104;
   const fit = fitBlocks(people.length, width, height, gap, 460);
@@ -138,7 +153,7 @@ export function Stage({ room, background }: { room: Room; background?: RefObject
   }
 
   return (
-    <div className={`stage${shown ? ' with-share' : ''}`} onTransitionEnd={(event) => {
+    <div ref={stage} className={`stage${shown ? ' with-share' : ''}`} onTransitionEnd={(event) => {
       if (event.target === event.currentTarget && event.propertyName === 'transform') background?.current?.invalidateLayout();
     }}>
       {shown && (
