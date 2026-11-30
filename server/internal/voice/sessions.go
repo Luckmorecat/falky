@@ -18,9 +18,12 @@ type voiceGrant struct {
 	transport, room   string
 	revoked           bool
 	disconnectedSince time.Time
-	revision          uint64
-	pending           int
-	sockets           map[*signalConnection]struct{}
+	// userAgent and createdAt describe the connection to its owner only.
+	userAgent string
+	createdAt time.Time
+	revision  uint64
+	pending   int
+	sockets   map[*signalConnection]struct{}
 }
 
 // ConfigureAdmission must run before serving. One gate protects identity

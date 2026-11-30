@@ -29,6 +29,7 @@ export type AccountDeviceSession = Schemas['AccountDeviceSession'];
 export type SignInHistoryEntry = Schemas['SignInHistoryEntry'];
 export type Preferences = Schemas['Preferences'];
 export type PreferenceValues = Schemas['PreferenceValues'];
+export type VoiceConnection = Schemas['VoiceConnection'];
 
 /** A live update, narrowed by its type. Unknown types are ignored by callers. */
 export type LiveEvent = { eventId: string; timestamp: string; roomId?: string } & (
@@ -172,6 +173,8 @@ export const api = {
   rename: (name: string) => call<Visitor>('PATCH', '/api/me', { name }),
   preferences: () => call<Preferences>('GET', '/api/me/preferences'),
   setPreferences: (values: PreferenceValues) => call<Preferences>('PUT', '/api/me/preferences', values),
+  voiceConnections: (signal?: AbortSignal) => call<Schemas['VoiceConnections']>('GET', '/api/me/voice-connections', undefined, signal).then((r) => r.connections),
+  endVoiceConnection: (connectionId: string) => call<void>('DELETE', `/api/me/voice-connections/${encodeURIComponent(connectionId)}`),
   setColour: (palette: Schemas['PaletteName']) => call<VisitorColour>('PUT', '/api/me/colour', { palette }),
   colours: (visitorIds: string[]) => call<Schemas['VisitorColourList']>('POST', '/api/visitor-colours', { visitorIds }).then((r) => r.colours),
   rooms: () => call<Schemas['RoomList']>('GET', '/api/rooms').then((r) => r.rooms),

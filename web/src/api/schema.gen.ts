@@ -850,6 +850,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/voice-connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List this identity's voice connections on every device.
+         * @description Returns every voice connection of the current identity that is still authorized, including ones briefly disconnected within the reconnect grace. Each says its room, the device that joined, since when, and whether it belongs to this browser session.
+         */
+        get: operations["listMyVoiceConnections"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/voice-connections/{connectionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Disconnect one of this identity's voice connections.
+         * @description Revokes the connection's grant immediately, as leaving plus idle expiry would: its signalling closes, it is removed from the room's voice and cannot reconnect. Requires this server's exact Origin. A connection that is not the current identity's, or no longer active, is `voice_connection_not_found`.
+         */
+        delete: operations["endMyVoiceConnection"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/visitor-colours": {
         parameters: {
             query?: never;
@@ -2175,6 +2215,43 @@ export interface components {
             code: string;
             /** @example M */
             label: string;
+        };
+        /** @description One voice connection of the current identity. */
+        VoiceConnection: {
+            /**
+             * @description The connection's ID, as `grantId` and occupancy show it.
+             * @example 01JBX6Z8Q3M5W2K7R9T4V1C0DE.01JBX8C4N2F6H8K0P3R5T7W9YZ
+             */
+            connectionId: string;
+            /** @example 01JBX7A2K9D4F6H8M0P3R5T7VW */
+            roomId: string;
+            device: components["schemas"]["DeviceDescription"];
+            /**
+             * Format: date-time
+             * @description When the connection was granted.
+             * @example 2026-11-20T08:30:00Z
+             */
+            since: string;
+            /**
+             * @description False while it is briefly gone and may still reconnect.
+             * @example true
+             */
+            connected: boolean;
+            /**
+             * @description Whether this browser session joined it, in this or another tab.
+             * @example false
+             */
+            thisSession: boolean;
+        };
+        /**
+         * @description The current identity's voice connections.
+         * @example {
+         *       "connections": []
+         *     }
+         */
+        VoiceConnections: {
+            /** @example [] */
+            connections: components["schemas"]["VoiceConnection"][];
         };
         /** @description An explicit palette choice for the cookie owner. */
         ColourRequest: {
@@ -4431,6 +4508,69 @@ export interface operations {
                 };
             };
             401: components["responses"]["VisitorRequired"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listMyVoiceConnections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The identity's voice connections, oldest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoiceConnections"];
+                };
+            };
+            401: components["responses"]["VisitorRequired"];
+            default: components["responses"]["Error"];
+        };
+    };
+    endMyVoiceConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The connection's ID, as `grantId` and occupancy show it. */
+                connectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The connection was disconnected. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["VisitorRequired"];
+            /** @description The request did not come from this server's origin (`origin_forbidden`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such active connection of this identity (`voice_connection_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             default: components["responses"]["Error"];
         };
     };

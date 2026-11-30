@@ -1834,6 +1834,65 @@ paths:
           $ref: "#/components/responses/VisitorRequired"
         default:
           $ref: "#/components/responses/Error"
+  /api/me/voice-connections:
+    get:
+      operationId: listMyVoiceConnections
+      tags: [visitors]
+      summary: List this identity's voice connections on every device.
+      description: >-
+        Returns every voice connection of the current identity that is still
+        authorized, including ones briefly disconnected within the reconnect
+        grace. Each says its room, the device that joined, since when, and
+        whether it belongs to this browser session.
+      responses:
+        "200":
+          description: The identity's voice connections, oldest first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VoiceConnections"
+        "401":
+          $ref: "#/components/responses/VisitorRequired"
+        default:
+          $ref: "#/components/responses/Error"
+  /api/me/voice-connections/{connectionId}:
+    delete:
+      operationId: endMyVoiceConnection
+      tags: [visitors]
+      summary: Disconnect one of this identity's voice connections.
+      description: >-
+        Revokes the connection's grant immediately, as leaving plus idle expiry
+        would: its signalling closes, it is removed from the room's voice and
+        cannot reconnect. Requires this server's exact Origin. A connection that
+        is not the current identity's, or no longer active, is
+        `voice_connection_not_found`.
+      parameters:
+        - name: connectionId
+          in: path
+          required: true
+          description: The connection's ID, as `grantId` and occupancy show it.
+          schema:
+            type: string
+            example: 01JBX6Z8Q3M5W2K7R9T4V1C0DE.01JBX8C4N2F6H8K0P3R5T7W9YZ
+      responses:
+        "204":
+          description: The connection was disconnected.
+        "401":
+          $ref: "#/components/responses/VisitorRequired"
+        "403":
+          description: The request did not come from this server's origin (`origin_forbidden`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such active connection of this identity (`voice_connection_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Error"
   /api/visitor-colours:
     post:
       operationId: lookupVisitorColours
@@ -3716,6 +3775,45 @@ components:
           minLength: 1
           maxLength: 32
           example: M
+    VoiceConnection:
+      type: object
+      description: One voice connection of the current identity.
+      required: [connectionId, roomId, device, since, connected, thisSession]
+      properties:
+        connectionId:
+          type: string
+          description: The connection's ID, as `grantId` and occupancy show it.
+          example: 01JBX6Z8Q3M5W2K7R9T4V1C0DE.01JBX8C4N2F6H8K0P3R5T7W9YZ
+        roomId:
+          type: string
+          example: 01JBX7A2K9D4F6H8M0P3R5T7VW
+        device:
+          $ref: "#/components/schemas/DeviceDescription"
+        since:
+          type: string
+          format: date-time
+          description: When the connection was granted.
+          example: "2026-11-20T08:30:00Z"
+        connected:
+          type: boolean
+          description: False while it is briefly gone and may still reconnect.
+          example: true
+        thisSession:
+          type: boolean
+          description: Whether this browser session joined it, in this or another tab.
+          example: false
+    VoiceConnections:
+      type: object
+      description: The current identity's voice connections.
+      required: [connections]
+      properties:
+        connections:
+          type: array
+          items:
+            $ref: "#/components/schemas/VoiceConnection"
+          example: []
+      example:
+        connections: []
     ColourRequest:
       type: object
       description: An explicit palette choice for the cookie owner.

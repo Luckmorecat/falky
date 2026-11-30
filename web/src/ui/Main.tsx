@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { answerKnock, dismissKnock, voice } from '../app/controller';
+import { answerKnock, dismissKnock, endVoiceConnection, otherVoiceConnections, voice } from '../app/controller';
 import { useApp } from '../app/store';
 import { t } from '../strings';
 import { Button } from './Button';
@@ -44,6 +44,11 @@ export function Main() {
   const knockCall = useApp((s) => s.knock);
   const rooms = useApp((s) => s.rooms);
   const nameTaken = useApp((s) => s.visitor?.nameTaken);
+  // Beside Join: this person is already in a room's voice from another device or tab.
+  const elsewhereId = useApp((s) => (s.voice.status === 'idle' ? otherVoiceConnections(s)[0]?.connectionId ?? null : null));
+  const elsewhereRoom = useApp((s) => (elsewhereId ? otherVoiceConnections(s).find((c) => c.connectionId === elsewhereId)?.room.name ?? null : null));
+  const [dismissedElsewhere, setDismissedElsewhere] = useState<string | null>(null);
+  const [disconnecting, setDisconnecting] = useState(false);
 
   useEffect(() => {
     document.body.classList.toggle('chat-open', chatOpen);
@@ -97,6 +102,20 @@ export function Main() {
           title={t.knockFrom(knockCall.fromName, rooms.find((r) => r.id === knockCall.roomId)?.name ?? '')}
           action={<Button variant="join" data-cue="none" onClick={() => answerKnock(knockCall.id)}><Icon name="mic" /><span className="tx">{t.join}</span></Button>}
           onDismiss={() => dismissKnock(knockCall.id)}
+        />
+      )}
+      {elsewhereId && elsewhereRoom !== null && (
+        <Toast
+          key={elsewhereId}
+          open={dismissedElsewhere !== elsewhereId}
+          position="before"
+          className="voice-elsewhere"
+          title={t.voiceElsewhere(elsewhereRoom)}
+          action={<Button disabled={disconnecting} onClick={() => {
+            setDisconnecting(true);
+            void endVoiceConnection(elsewhereId).finally(() => setDisconnecting(false));
+          }}>{t.voiceDisconnect}</Button>}
+          onDismiss={() => setDismissedElsewhere(elsewhereId)}
         />
       )}
       <TopNoticeSlot position="form">
