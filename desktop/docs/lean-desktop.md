@@ -4,6 +4,8 @@ Both desktop clients use the same Falky session, voice engine, screen capture, c
 
 The lean window opens at 880 × 560 logical pixels. The room picker includes Settings. Chat uses a side pane when there is room for the participants and fills the content area at the minimum 320 × 420 window size. The operating system supplies the title bar.
 
+The following measurements cover the original tiny-skia release and its CPU share viewer. The current client can also open a native OpenGL surface while watching a share. [OpenGL and CPU share measurements](share-viewer.md)
+
 ## The client in a live voice room
 
 The original release at `0adfcfe` and the standalone lean release signed into the same local Falky server on Linux x86-64. Each opened a 900 × 600 X11 window, joined voice, hid to a StatusNotifier tray and restored the same call five times. Each cell shows the live process PSS in MiB. Shared library PSS can change as other processes start and stop mapping the same files.

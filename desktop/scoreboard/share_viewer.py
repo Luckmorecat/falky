@@ -68,6 +68,8 @@ def run(args, mode):
             if line.startswith("Falky screen share"):
                 print(line, flush=True)
                 driver = line
+            if line.startswith("OpenGL back buffer matched"):
+                print(line, flush=True)
             if line.startswith("viewer "):
                 parts = line.split()
                 stage = parts[1]

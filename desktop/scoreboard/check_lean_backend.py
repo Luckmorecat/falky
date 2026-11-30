@@ -33,7 +33,9 @@ def main():
             raise SystemExit(f"Unexpected {name} features: {', '.join(sorted(features))}")
     if "tiny-skia" not in packages["iced_renderer"] or "iced_tiny_skia" not in packages:
         raise SystemExit("The lean client must use the tiny-skia compositor")
-    print("Lean renderer: tiny-skia")
+    if not {"glutin", "glow"}.issubset(packages):
+        raise SystemExit("The lean share viewer must include its OpenGL backend")
+    print("Lean UI uses tiny-skia with an on-demand OpenGL share viewer")
 
 
 if __name__ == "__main__":

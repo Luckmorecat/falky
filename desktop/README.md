@@ -20,13 +20,13 @@ For normal use or when measuring memory footprint, run the optimized build from 
 
 ### Lean desktop client
 
-Build the standalone software-rendered client from `desktop/`:
+Build the standalone lean client from `desktop/`:
 
     cargo +stable run --release --locked -p falky-desktop-lean
 
 The lean client uses Iced's tiny-skia renderer and the same account, preferences, chat history, voice engine and screen capture implementations as the classic client. Use the room picker at the top left to change rooms or open Settings. Select a participant's initial to adjust their volume. Open Chat from the bottom bar to read or reply alongside the call. At narrow widths, chat fills the content area.
 
-Select **Sharing screen** beneath a participant to watch. Closing the viewer releases its decoded frame and stops watching. With a tray available, hiding the lean client closes its native window while retaining the call. Restoring from the tray creates a new window.
+Select **Sharing screen** beneath a participant to watch. The room and chat stay on tiny-skia. A watched share uses an inline OpenGL 3.2 surface when a hardware driver is available. Closing the viewer releases the surface, context, textures and decoded frame. The CPU viewer takes over if OpenGL is unavailable. To select a backend explicitly, see the [screen-share renderer comparison](docs/share-viewer.md). With a tray available, hiding the lean client closes its native window while retaining the call. Restoring from the tray creates a new window.
 
 To check the standalone renderer dependencies and reproduce the release comparison, run:
 
