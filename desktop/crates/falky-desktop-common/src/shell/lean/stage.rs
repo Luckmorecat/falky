@@ -44,11 +44,12 @@ pub(super) fn participants<'a, Message: Clone + 'a>(
         }
         rows = rows.push(cards);
     }
-    center(scrollable(container(rows).padding([8, 0]).center_x(Fill)).width(Fill))
-        .padding(Padding {
-            bottom: HEADER / 2.0,
-            ..Default::default()
-        })
+    let roster = container(rows).center_x(Fill).padding(Padding {
+        top: 8.0,
+        bottom: 8.0 + HEADER / 2.0,
+        ..Default::default()
+    });
+    center(scrollable(roster).width(Fill))
         .width(Fill)
         .height(Fill)
         .into()
