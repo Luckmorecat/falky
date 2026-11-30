@@ -1,0 +1,243 @@
+{
+  "source_revision": "cf8e5c17e0b1b37da37e4ebc60675adfa3064b1d",
+  "executable_sha256": "1fb3debe8d4a0861afeb35781d0bfb929c5e444bb9a0ff349f8cd58f285a7c50",
+  "driver_threads": 4,
+  "cpu_quota_cores": 4,
+  "display": "Xvfb 2048x1200x24",
+  "comparisons": [
+    {
+      "platform": "Linux-6.18.57-x86_64-with-glibc2.41",
+      "source": [
+        1920,
+        1080
+      ],
+      "view": [
+        960,
+        540
+      ],
+      "target_fps": 60,
+      "memory": "PSS",
+      "medians": {
+        "cpu": {
+          "actual": [
+            "cpu"
+          ],
+          "fps": 47.02,
+          "cpu_percent": 100.69,
+          "p95_frame_interval_ms": 25.8,
+          "idle_mib": 12.73,
+          "watching_mib": 56.35,
+          "closed_mib": 12.9
+        },
+        "opengl": {
+          "actual": [
+            "opengl"
+          ],
+          "fps": 59.3,
+          "cpu_percent": 78.81,
+          "p95_frame_interval_ms": 20.62,
+          "idle_mib": 12.45,
+          "watching_mib": 72.03,
+          "closed_mib": 55.12
+        }
+      },
+      "trials": [
+        {
+          "requested": "cpu",
+          "actual": "cpu",
+          "driver": null,
+          "frames": 234,
+          "seconds": 6.021315431999028,
+          "fps": 38.86194015952987,
+          "cpu_percent": 101.14069041518673,
+          "p95_frame_interval_ms": 71.34,
+          "idle_mib": 12.7275390625,
+          "watching_mib": 56.3525390625,
+          "closed_mib": 12.8974609375
+        },
+        {
+          "requested": "opengl",
+          "actual": "opengl",
+          "driver": "Falky screen share uses OpenGL (llvmpipe (LLVM 19.1.7, 256 bits))",
+          "frames": 316,
+          "seconds": 6.001445957999749,
+          "fps": 52.65397742668688,
+          "cpu_percent": 90.81144840995049,
+          "p95_frame_interval_ms": 26.95,
+          "idle_mib": 12.4501953125,
+          "watching_mib": 80.673828125,
+          "closed_mib": 63.154296875
+        },
+        {
+          "requested": "opengl",
+          "actual": "opengl",
+          "driver": "Falky screen share uses OpenGL (llvmpipe (LLVM 19.1.7, 256 bits))",
+          "frames": 356,
+          "seconds": 6.003391348998775,
+          "fps": 59.29981560495343,
+          "cpu_percent": 77.12307478958832,
+          "p95_frame_interval_ms": 20.62,
+          "idle_mib": 12.1728515625,
+          "watching_mib": 71.4541015625,
+          "closed_mib": 54.5556640625
+        },
+        {
+          "requested": "cpu",
+          "actual": "cpu",
+          "driver": null,
+          "frames": 300,
+          "seconds": 6.029511225999158,
+          "fps": 49.75527679696568,
+          "cpu_percent": 100.17395728455755,
+          "p95_frame_interval_ms": 22.02,
+          "idle_mib": 12.1533203125,
+          "watching_mib": 55.7783203125,
+          "closed_mib": 12.3310546875
+        },
+        {
+          "requested": "cpu",
+          "actual": "cpu",
+          "driver": null,
+          "frames": 283,
+          "seconds": 6.018740604000413,
+          "fps": 47.0198034140068,
+          "cpu_percent": 100.6855154377672,
+          "p95_frame_interval_ms": 25.8,
+          "idle_mib": 12.7587890625,
+          "watching_mib": 56.3837890625,
+          "closed_mib": 12.9287109375
+        },
+        {
+          "requested": "opengl",
+          "actual": "opengl",
+          "driver": "Falky screen share uses OpenGL (llvmpipe (LLVM 19.1.7, 256 bits))",
+          "frames": 361,
+          "seconds": 6.001857450999523,
+          "fps": 60.14804632520565,
+          "cpu_percent": 78.808936043829,
+          "p95_frame_interval_ms": 19.58,
+          "idle_mib": 12.7666015625,
+          "watching_mib": 72.0322265625,
+          "closed_mib": 55.1220703125
+        }
+      ]
+    },
+    {
+      "platform": "Linux-6.18.57-x86_64-with-glibc2.41",
+      "source": [
+        1920,
+        1080
+      ],
+      "view": [
+        1920,
+        1080
+      ],
+      "target_fps": 60,
+      "memory": "PSS",
+      "medians": {
+        "cpu": {
+          "actual": [
+            "cpu"
+          ],
+          "fps": 33.7,
+          "cpu_percent": 100.65,
+          "p95_frame_interval_ms": 37.66,
+          "idle_mib": 17.04,
+          "watching_mib": 60.67,
+          "closed_mib": 17.2
+        },
+        "opengl": {
+          "actual": [
+            "opengl"
+          ],
+          "fps": 59.99,
+          "cpu_percent": 273.3,
+          "p95_frame_interval_ms": 20.68,
+          "idle_mib": 16.92,
+          "watching_mib": 81.11,
+          "closed_mib": 59.16
+        }
+      },
+      "trials": [
+        {
+          "requested": "cpu",
+          "actual": "cpu",
+          "driver": null,
+          "frames": 214,
+          "seconds": 6.010943105000479,
+          "fps": 35.601734413685314,
+          "cpu_percent": 100.64976317887673,
+          "p95_frame_interval_ms": 32.0,
+          "idle_mib": 17.0400390625,
+          "watching_mib": 60.6650390625,
+          "closed_mib": 17.2021484375
+        },
+        {
+          "requested": "opengl",
+          "actual": "opengl",
+          "driver": "Falky screen share uses OpenGL (llvmpipe (LLVM 19.1.7, 256 bits))",
+          "frames": 360,
+          "seconds": 6.000989284999378,
+          "fps": 59.99010878087867,
+          "cpu_percent": 292.78505868889954,
+          "p95_frame_interval_ms": 20.68,
+          "idle_mib": 16.9150390625,
+          "watching_mib": 81.0087890625,
+          "closed_mib": 59.1552734375
+        },
+        {
+          "requested": "opengl",
+          "actual": "opengl",
+          "driver": "Falky screen share uses OpenGL (llvmpipe (LLVM 19.1.7, 256 bits))",
+          "frames": 361,
+          "seconds": 6.000902004001546,
+          "fps": 60.15762293056552,
+          "cpu_percent": 262.46054325662243,
+          "p95_frame_interval_ms": 18.97,
+          "idle_mib": 16.7197265625,
+          "watching_mib": 81.1083984375,
+          "closed_mib": 59.1357421875
+        },
+        {
+          "requested": "cpu",
+          "actual": "cpu",
+          "driver": null,
+          "frames": 204,
+          "seconds": 6.0534058600005665,
+          "fps": 33.70003675913792,
+          "cpu_percent": 100.27412898429765,
+          "p95_frame_interval_ms": 37.66,
+          "idle_mib": 17.0751953125,
+          "watching_mib": 60.7001953125,
+          "closed_mib": 17.2529296875
+        },
+        {
+          "requested": "cpu",
+          "actual": "cpu",
+          "driver": null,
+          "frames": 200,
+          "seconds": 6.0320935740001005,
+          "fps": 33.15598432724125,
+          "cpu_percent": 100.7941923548134,
+          "p95_frame_interval_ms": 52.12,
+          "idle_mib": 16.8603515625,
+          "watching_mib": 60.4853515625,
+          "closed_mib": 17.0224609375
+        },
+        {
+          "requested": "opengl",
+          "actual": "opengl",
+          "driver": "Falky screen share uses OpenGL (llvmpipe (LLVM 19.1.7, 256 bits))",
+          "frames": 359,
+          "seconds": 6.000673218999509,
+          "fps": 59.82662059705628,
+          "cpu_percent": 273.30266790855785,
+          "p95_frame_interval_ms": 21.75,
+          "idle_mib": 17.0400390625,
+          "watching_mib": 83.080078125,
+          "closed_mib": 59.236328125
+        }
+      ]
+    }
+  ]
+}

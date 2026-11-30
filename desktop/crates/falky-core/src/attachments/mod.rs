@@ -90,7 +90,7 @@ impl AttachmentsApi {
         filename: String,
         bytes: Bytes,
     ) -> Result<Attachment, ApiError> {
-        if bytes.is_empty() || bytes.len() > MAX_FILE_BYTES {
+        if bytes.len() > MAX_FILE_BYTES {
             return Err(ApiError::InvalidRequest);
         }
         let form = Form::new().part(
@@ -109,50 +109,62 @@ impl AttachmentsApi {
             .await
     }
 
+    fn content_request(&self, id: &AttachmentId) -> crate::transport::RequestBuilder {
+        self.0
+            .request(Method::GET, &["api", "attachments", id.as_str(), "content"])
+    }
+
+    pub async fn download(&self, id: &AttachmentId, maximum: usize) -> Result<Bytes, ApiError> {
+        read_content(self.0.send(self.content_request(id)).await?, maximum).await
+    }
+
     pub async fn image(
         &self,
         id: &AttachmentId,
         etag: Option<HeaderValue>,
         maximum: usize,
     ) -> Result<Content, ApiError> {
-        let mut request = self
-            .0
-            .request(Method::GET, &["api", "attachments", id.as_str(), "content"]);
+        let mut request = self.content_request(id);
         let conditional = etag.is_some();
         if let Some(etag) = etag {
             request = request.if_none_match(etag);
         }
-        let mut response = self.0.send(request).await?;
+        let response = self.0.send(request).await?;
         if response.status() == StatusCode::NOT_MODIFIED && conditional {
             return Ok(Content::Unchanged);
         }
 
-        let maximum = maximum.min(MAX_OUTPUT_BYTES);
-        if response.status() != StatusCode::OK
-            || response
-                .content_length()
-                .is_some_and(|length| length > maximum as u64)
-            || !response
-                .headers()
-                .get(CONTENT_TYPE)
-                .and_then(|value| value.to_str().ok())
-                .is_some_and(is_image)
+        if !response
+            .headers()
+            .get(CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .is_some_and(is_image)
         {
             return Err(ApiError::InvalidResponse);
         }
         let etag = response.headers().get(ETAG).cloned();
-        let mut bytes = BytesMut::new();
-        while let Some(chunk) = response.chunk().await.map_err(|_| ApiError::Transport)? {
-            if bytes.len().saturating_add(chunk.len()) > maximum {
-                return Err(ApiError::InvalidResponse);
-            }
-            bytes.extend_from_slice(&chunk);
-        }
-        Ok(Content::Image {
-            bytes: bytes.freeze(),
-            etag,
-        })
+        let bytes = read_content(response, maximum).await?;
+        Ok(Content::Image { bytes, etag })
     }
+}
+
+async fn read_content(mut response: reqwest::Response, maximum: usize) -> Result<Bytes, ApiError> {
+    let maximum = maximum.min(MAX_OUTPUT_BYTES);
+    if response.status() != StatusCode::OK
+        || response
+            .content_length()
+            .is_some_and(|length| length > maximum as u64)
+    {
+        return Err(ApiError::InvalidResponse);
+    }
+    let mut bytes = BytesMut::new();
+    while let Some(chunk) = response.chunk().await.map_err(|_| ApiError::Transport)? {
+        if bytes.len().saturating_add(chunk.len()) > maximum {
+            return Err(ApiError::InvalidResponse);
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    Ok(bytes.freeze())
 }
 
 pub fn is_image(content_type: &str) -> bool {

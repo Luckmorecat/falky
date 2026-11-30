@@ -9,6 +9,7 @@ mod share_receive;
 mod transport;
 
 pub use screen_capture::{ScreenCapture, ScreenCaptureSink, ShareFrame, screen_capture};
+pub use share_policy::ShareSelection;
 pub use share_publish::{ShareCodec, ShareFocus, SharePublishSettings, supported_share_codecs};
 
 use crate::{
@@ -222,6 +223,16 @@ impl Voice {
         settings: VoiceSettings,
         gains: BTreeMap<ConnectionId, u16>,
     ) -> Self {
+        Self::start_with_share_policy(scope, api, settings, gains, ShareSelection::Automatic)
+    }
+
+    pub fn start_with_share_policy(
+        scope: SessionScope,
+        api: ApiClient,
+        settings: VoiceSettings,
+        gains: BTreeMap<ConnectionId, u16>,
+        selection: ShareSelection,
+    ) -> Self {
         let (commands, receiver) = mpsc::unbounded_channel();
         let state = VoiceSnapshot::new(scope, gains);
         let (updates, snapshots) = watch::channel(state.clone());
@@ -233,6 +244,7 @@ impl Voice {
             updates,
             notices.clone(),
             AudioIo::new(),
+            selection,
         );
         let share_frames = actor.share_frames.clone();
         tokio::spawn(actor.run(receiver));
@@ -271,6 +283,12 @@ impl Voice {
 
     pub fn latest_share_frame(&self, connection: &ConnectionId) -> Option<Arc<ShareFrame>> {
         self.share_frames.get(connection)
+    }
+
+    /// Coalesced notifications for a new frame or a cleared viewer. Read the latest
+    /// frame by connection after subscribing, then again on each change.
+    pub fn share_frame_changes(&self) -> watch::Receiver<()> {
+        self.share_frames.changes()
     }
 
     pub fn snapshots(&self) -> watch::Receiver<VoiceSnapshot> {
@@ -329,6 +347,7 @@ struct Actor {
     last_capture: Option<Instant>,
     share_frames: ShareFrames,
     share_video_visible: bool,
+    share_selection: ShareSelection,
 }
 
 impl Actor {
@@ -339,6 +358,7 @@ impl Actor {
         updates: watch::Sender<VoiceSnapshot>,
         notices: broadcast::Sender<VoiceNotice>,
         audio: AudioIo,
+        share_selection: ShareSelection,
     ) -> Self {
         Self {
             api,
@@ -358,6 +378,7 @@ impl Actor {
             last_capture: None,
             share_frames: ShareFrames::default(),
             share_video_visible: true,
+            share_selection,
         }
     }
 
@@ -625,7 +646,7 @@ impl Actor {
         self.state.connection = Some(connection);
         self.state.reconnecting = false;
         self.active = Some(Call {
-            media: MediaRoom::new(room, events),
+            media: MediaRoom::new(room, events, self.share_selection),
             policy,
         });
         self.chime_if_enabled(Cue::Join);
@@ -1085,6 +1106,7 @@ mod tests {
             updates,
             notices,
             audio,
+            ShareSelection::Automatic,
         );
         (actor, snapshots)
     }

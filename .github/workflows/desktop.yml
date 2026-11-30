@@ -3,11 +3,13 @@ name: Desktop
 on:
   pull_request:
     paths:
+      - '.cargo/config.toml'
       - 'desktop/**'
       - '.github/workflows/desktop.yml'
   push:
     branches: [master]
     paths:
+      - '.cargo/config.toml'
       - 'desktop/**'
       - '.github/workflows/desktop.yml'
   workflow_dispatch:
@@ -24,11 +26,12 @@ defaults:
 
 jobs:
   native:
-    name: Native (${{ matrix.os }})
+    name: ${{ matrix.client }} (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, macos-15, windows-2025]
+        client: [workspace, lean]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -47,8 +50,9 @@ jobs:
             sudo tee /etc/apt/sources.list.d/falky-ci-llvm.list
           sudo apt-get update
           sudo apt-get install --no-install-recommends -y clang-21 libclang-21-dev pkg-config libglib2.0-dev \
-            libasound2-dev libdbus-1-dev libwayland-dev libx11-dev libxcb1-dev \
-            libxkbcommon-dev libxkbcommon-x11-dev libpipewire-0.3-dev
+            libasound2-dev libdbus-1-dev libwayland-dev libx11-dev libxext-dev libxcb1-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev libpipewire-0.3-dev \
+            libegl1 libegl-mesa0 libgl1-mesa-dri xvfb xauth
           echo 'CC=clang-21' >> "$GITHUB_ENV"
           echo 'CXX=clang++-21' >> "$GITHUB_ENV"
           echo 'LIBCLANG_PATH=/usr/lib/llvm-21/lib' >> "$GITHUB_ENV"
@@ -57,18 +61,55 @@ jobs:
         run: rustup toolchain install stable --profile minimal --component clippy,rustfmt --no-self-update
 
       - name: Check formatting
-        if: runner.os == 'Linux'
+        if: matrix.client == 'workspace' && runner.os == 'Linux'
         run: cargo +stable fmt --all -- --check
 
       - name: Check the workspace
+        if: matrix.client == 'workspace'
         run: cargo +stable check --locked --workspace --all-targets
 
-      - name: Link the native application
+      - name: Link the native applications together
+        if: matrix.client == 'workspace'
         run: cargo +stable build --locked --workspace
 
       - name: Run desktop workspace tests
+        if: matrix.client == 'workspace'
         run: cargo +stable test --locked --workspace
 
       - name: Lint the workspace
-        if: runner.os == 'Linux'
+        if: matrix.client == 'workspace' && runner.os == 'Linux'
         run: cargo +stable clippy --locked --workspace --all-targets -- -D warnings
+
+      - name: Verify lean renderer dependencies
+        if: matrix.client == 'lean'
+        run: python3 scoreboard/check_lean_backend.py
+
+      - name: Test Linux process and Vulkan accounting
+        if: matrix.client == 'lean' && runner.os == 'Linux'
+        run: python3 -m unittest discover -s scoreboard
+
+      - name: Build standalone lean release
+        if: matrix.client == 'lean'
+        run: cargo +stable build --release --locked -p falky-desktop-lean
+
+      - name: Test the software renderer without classic features
+        if: matrix.client == 'lean'
+        run: cargo +stable test --release --locked -p falky-desktop-common --no-default-features --features lean
+
+      - name: Build the windowed screen-share fixture
+        if: matrix.client == 'lean'
+        run: cargo +stable build --release --locked -p falky-desktop-common --no-default-features --features share-benchmark --example share_viewer
+
+      - name: Compare CPU and OpenGL share presentation
+        if: matrix.client == 'lean'
+        shell: bash
+        timeout-minutes: 3
+        run: |
+          viewer=target/release/examples/share_viewer
+          if [[ "$RUNNER_OS" == Windows ]]; then viewer+=.exe; fi
+          command=(python3 scoreboard/share_viewer.py "$viewer" --trials 1 --seconds 4)
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a "${command[@]}" --require-gl
+          else
+            "${command[@]}"
+          fi

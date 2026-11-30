@@ -1,8 +1,16 @@
 use crate::model::ConnectionId;
 use std::collections::BTreeSet;
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum ShareSelection {
+    #[default]
+    Automatic,
+    Manual,
+}
+
 #[derive(Default)]
 pub(super) struct WatchPolicy {
+    selection: ShareSelection,
     remote: BTreeSet<ConnectionId>,
     local: Option<ConnectionId>,
     watched: Option<ConnectionId>,
@@ -10,6 +18,13 @@ pub(super) struct WatchPolicy {
 }
 
 impl WatchPolicy {
+    pub fn new(selection: ShareSelection) -> Self {
+        Self {
+            selection,
+            ..Self::default()
+        }
+    }
+
     pub fn update(&mut self, remote: BTreeSet<ConnectionId>, local: Option<ConnectionId>) -> bool {
         let started = remote.difference(&self.remote).next().is_some();
         self.remote = remote;
@@ -22,8 +37,13 @@ impl WatchPolicy {
         if self.remote.is_empty() && self.local.is_none() {
             self.dismissed = false;
         }
-        if !self.dismissed && self.watched.as_ref().is_none_or(|id| !self.contains(id)) {
-            self.watched = self.remote.first().or(self.local.as_ref()).cloned();
+        if self.watched.as_ref().is_none_or(|id| !self.contains(id)) {
+            self.watched = match self.selection {
+                ShareSelection::Automatic if !self.dismissed => {
+                    self.remote.first().or(self.local.as_ref()).cloned()
+                }
+                _ => None,
+            };
         }
     }
 
@@ -109,6 +129,24 @@ mod tests {
         policy.update(remotes(&["a"]), None);
         policy.dismiss();
         assert!(!policy.update(remotes(&["a"]), None));
+        assert_eq!(policy.target(), None);
+    }
+
+    #[test]
+    fn manual_selection_only_watches_the_requested_publication() {
+        let mut policy = WatchPolicy::new(ShareSelection::Manual);
+        assert!(policy.update(remotes(&["a", "b"]), Some(id("me"))));
+        assert_eq!(policy.target(), None);
+        policy.watch(id("b"));
+        policy.update(remotes(&["a", "b"]), Some(id("me")));
+        assert_eq!(policy.remote_target(), Some(&id("b")));
+        policy.update(remotes(&["a"]), Some(id("me")));
+        assert_eq!(policy.target(), None);
+        policy.watch(id("me"));
+        assert!(policy.local_selected());
+        policy.dismiss();
+        policy.update(remotes(&[]), None);
+        policy.update(remotes(&["a"]), Some(id("me")));
         assert_eq!(policy.target(), None);
     }
 }

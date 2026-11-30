@@ -1,4 +1,4 @@
-use super::{ShareFrame, share_policy::WatchPolicy};
+use super::{ShareFrame, ShareSelection, share_policy::WatchPolicy};
 use crate::{
     audio::{BLOCK_LEN, Mix, RATE, StereoBlock},
     model::ConnectionId,
@@ -18,9 +18,22 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     sync::{Arc, Mutex},
 };
+use tokio::sync::watch;
 
-#[derive(Clone, Default)]
-pub(super) struct ShareFrames(Arc<Mutex<Option<DisplayedFrame>>>);
+#[derive(Clone)]
+pub(super) struct ShareFrames {
+    current: Arc<Mutex<Option<DisplayedFrame>>>,
+    changes: watch::Sender<()>,
+}
+
+impl Default for ShareFrames {
+    fn default() -> Self {
+        Self {
+            current: Arc::default(),
+            changes: watch::channel(()).0,
+        }
+    }
+}
 
 struct DisplayedFrame {
     connection: ConnectionId,
@@ -29,7 +42,7 @@ struct DisplayedFrame {
 
 impl ShareFrames {
     pub fn get(&self, id: &ConnectionId) -> Option<Arc<ShareFrame>> {
-        self.0
+        self.current
             .lock()
             .expect("screen frame lock")
             .as_ref()
@@ -38,14 +51,39 @@ impl ShareFrames {
     }
 
     pub fn set(&self, id: &ConnectionId, frame: Arc<ShareFrame>) {
-        *self.0.lock().expect("screen frame lock") = Some(DisplayedFrame {
-            connection: id.clone(),
-            frame,
-        });
+        let mut current = self.current.lock().expect("screen frame lock");
+        match current.as_mut() {
+            Some(previous) if &previous.connection == id => {
+                if Arc::ptr_eq(&previous.frame, &frame) {
+                    return;
+                }
+                previous.frame = frame;
+            }
+            _ => {
+                *current = Some(DisplayedFrame {
+                    connection: id.clone(),
+                    frame,
+                });
+            }
+        }
+        drop(current);
+        let _ = self.changes.send(());
     }
 
     pub fn clear(&self) {
-        *self.0.lock().expect("screen frame lock") = None;
+        if self
+            .current
+            .lock()
+            .expect("screen frame lock")
+            .take()
+            .is_some()
+        {
+            let _ = self.changes.send(());
+        }
+    }
+
+    pub fn changes(&self) -> watch::Receiver<()> {
+        self.changes.subscribe()
     }
 }
 
@@ -157,6 +195,13 @@ fn desired<'a, T>(
 }
 
 impl ShareReceiver {
+    pub fn new(selection: ShareSelection) -> Self {
+        Self {
+            policy: WatchPolicy::new(selection),
+            ..Self::default()
+        }
+    }
+
     pub fn target(&self) -> Option<&ConnectionId> {
         self.policy.target()
     }
@@ -480,6 +525,32 @@ mod tests {
         frames.set(&selected, second.clone());
         assert!(frames.get(&former).is_none());
         assert!(Arc::ptr_eq(&frames.get(&selected).unwrap(), &second));
+    }
+
+    #[test]
+    fn frame_notifications_coalesce_and_release_the_last_image_on_clear() {
+        let frames = ShareFrames::default();
+        let mut changes = frames.changes();
+        let selected = ConnectionId::from("a");
+        let (sink, capture) = super::super::screen_capture();
+        sink.rgba(2, 1, 8, &[0; 8]);
+        let first = Arc::new(capture.video().unwrap());
+        frames.set(&selected, first.clone());
+        assert!(changes.has_changed().unwrap());
+        changes.borrow_and_update();
+        frames.set(&selected, first);
+        assert!(!changes.has_changed().unwrap());
+
+        sink.rgba(3, 1, 12, &[0; 12]);
+        let next = Arc::new(capture.video().unwrap());
+        let weak = Arc::downgrade(&next);
+        frames.set(&selected, next);
+        frames.clear();
+        assert!(weak.upgrade().is_none());
+        assert!(changes.has_changed().unwrap());
+        changes.borrow_and_update();
+        frames.clear();
+        assert!(!changes.has_changed().unwrap());
     }
 
     #[test]
