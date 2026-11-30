@@ -195,8 +195,8 @@ export function renamePasskey(id: string, label: string, signal?: AbortSignal) {
 export function accountOverview(signal?: AbortSignal) {
   if (getState().sessionPaused) return Promise.reject(new AccountFlowError('busy'));
   return runAccountSessionAction(async (abort) => {
-    const [passkeys, sessions] = await Promise.all([api.passkeys(abort), api.accountSessions(abort)]);
-    return { passkeys, sessions };
+    const [passkeys, sessions, signIns] = await Promise.all([api.passkeys(abort), api.accountSessions(abort), api.signInHistory(abort)]);
+    return { passkeys, sessions, signIns };
   }, signal);
 }
 /** Signs another browser out; the server asks for a fresh passkey check first. */

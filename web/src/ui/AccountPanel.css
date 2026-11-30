@@ -23,13 +23,16 @@
 .account-add .account-actions { margin-top: 4px; }
 
 .account-row > .account-actions { flex: none; margin-top: 0; }
+.account-outcome { flex: none; font-size: 13px; color: var(--text-2); }
+.account-outcome.denied, .account-outcome.cancelled, .account-outcome.expired { color: var(--text-3); }
+.account-outcome.pending { color: var(--text); }
 
 .account-error { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .account-signout { display: grid; justify-items: start; gap: 8px; }
 
 @media (max-width: 480px) {
   .account-row { flex-direction: column; align-items: stretch; }
-  .account-row > .btn2, .account-row > .account-actions { align-self: flex-start; }
+  .account-row > .btn2, .account-row > .account-actions, .account-row > .account-outcome { align-self: flex-start; }
   .device-link-qr { flex-direction: column; align-items: flex-start; }
 }
 

@@ -652,6 +652,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/accounts/signin-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List recent device sign-ins to the account.
+         * @description Owner-only current session cookie. Returns at most the 20 newest link and QR sign-in requests of the last 30 days that belong to this account, newest first. History never outlives the existing retention rules - a consumed request disappears with the session it created, and ended requests are purged after their deadline - so the list can be shorter. Denied QR requests are not tied to an account and are not listed. No IP addresses are returned. Responses prohibit caching.
+         */
+        get: operations["listSignInHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/rooms/{id}/attachments": {
         parameters: {
             query?: never;
@@ -1602,6 +1622,72 @@ export interface components {
              * @example 2
              */
             ended: number;
+        };
+        /**
+         * @description One recent attempt to bring another browser into the account.
+         * @example {
+         *       "id": "request-id",
+         *       "type": "qr",
+         *       "outcome": "approved",
+         *       "device": {
+         *         "browser": "Safari",
+         *         "os": "iPhone"
+         *       },
+         *       "createdAt": "2026-11-10T12:00:00Z",
+         *       "approvedAt": "2026-11-10T12:01:00Z",
+         *       "signedInAt": "2026-11-10T12:01:05Z"
+         *     }
+         */
+        SignInHistoryEntry: {
+            /**
+             * @description Opaque request identifier.
+             * @example request-id
+             */
+            id: string;
+            /**
+             * @description Whether the browser asked through a sign-in link or a QR code.
+             * @example qr
+             * @enum {string}
+             */
+            type: "link" | "qr";
+            /**
+             * @description `approved` once a session approved it, whether or not the browser has finished signing in; `expired` when its deadline passed first; `cancelled` when either side withdrew it.
+             * @example approved
+             * @enum {string}
+             */
+            outcome: "pending" | "approved" | "denied" | "expired" | "cancelled";
+            device: components["schemas"]["DeviceDescription"];
+            /**
+             * Format: date-time
+             * @description When the browser asked to sign in.
+             * @example 2026-11-10T12:00:00Z
+             */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description When the request was approved.
+             * @example 2026-11-10T12:01:00Z
+             */
+            approvedAt?: string;
+            /**
+             * Format: date-time
+             * @description When the approved browser received its session.
+             * @example 2026-11-10T12:01:05Z
+             */
+            signedInAt?: string;
+        };
+        /**
+         * @description Recent device sign-ins of the account.
+         * @example {
+         *       "signIns": []
+         *     }
+         */
+        SignInHistory: {
+            /**
+             * @description Newest first.
+             * @example []
+             */
+            signIns: components["schemas"]["SignInHistoryEntry"][];
         };
         /**
          * @description The authenticated account’s passkeys.
@@ -3653,6 +3739,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EndedSessions"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listSignInHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Recent sign-ins. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignInHistory"];
                 };
             };
             default: components["responses"]["Error"];

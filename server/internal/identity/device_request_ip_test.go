@@ -54,8 +54,8 @@ func TestRequesterIPMigrationPreservesExistingRequests(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// 0016 and the two migrations after it.
-	if applied, err := db.Migrate(t.Context(), all); err != nil || applied != 3 {
+	// 0016 and the three migrations after it.
+	if applied, err := db.Migrate(t.Context(), all); err != nil || applied != 4 {
 		t.Fatalf("migration=%d, %v", applied, err)
 	}
 	var ip, agent, state string

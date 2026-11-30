@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { AccountDeviceSession, AccountPasskey } from '../api/client';
+import type { AccountDeviceSession, AccountPasskey, SignInHistoryEntry } from '../api/client';
 import { accountOverview, addPasskey, endAccountSession, endOtherAccountSessions, regenerateRecovery, removePasskey, renamePasskey } from '../app/accounts';
 import { logout } from '../app/controller';
 import { useApp } from '../app/store';
@@ -24,9 +24,10 @@ export function AccountPanel({ active, onScan, scanFocusRequested, onScanFocused
   const ui = useAccountUI();
   const [keys, setKeys] = useState<AccountPasskey[] | null>(null);
   const [sessions, setSessions] = useState<AccountDeviceSession[]>([]);
+  const [signIns, setSignIns] = useState<SignInHistoryEntry[] | null>(null);
   const [renaming, setRenaming] = useState<{ id: string; label: string } | null>(null);
   const [notice, setNotice] = useState('');
-  const show = (overview: Overview) => { setKeys(overview.passkeys); setSessions(overview.sessions); };
+  const show = (overview: Overview) => { setKeys(overview.passkeys); setSessions(overview.sessions); setSignIns(overview.signIns); };
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [label, setLabel] = useState('');
@@ -122,6 +123,16 @@ export function AccountPanel({ active, onScan, scanFocusRequested, onScanFocused
           {!device.current && <Button disabled={disabled} aria-label={`${t.account.signOutDevice}: ${deviceName(device.device)}`} onClick={() => void change(() => endAccountSession(device.id))}>{t.account.signOutDevice}</Button>}
         </div>)}
         {sessions.some(device => !device.current) && <div className="account-row"><span /><Button disabled={disabled} onClick={() => void change(() => endOtherAccountSessions(), t.account.signedOutOthers)}>{t.account.signOutOthers}</Button></div>}
+      </SettingsGroup>
+      <SettingsGroup title={t.account.signIns} note={t.account.signInsHint}>
+        {signIns?.length === 0 && <div className="account-row"><p className="set-note">{t.account.signInsEmpty}</p></div>}
+        {signIns?.map(entry => <div className="account-row" key={entry.id}>
+          <div>
+            <strong>{deviceName(entry.device)}</strong>
+            <p className="set-note"><time dateTime={entry.createdAt}>{when(entry.createdAt)}</time>{' · '}{entry.type === 'qr' ? t.account.viaQR : t.account.viaLink}</p>
+          </div>
+          <span className={`account-outcome ${entry.outcome}`}>{t.account.outcomes[entry.outcome]}</span>
+        </div>)}
       </SettingsGroup>
       <DeviceIssuer active={active} disabled={disabled} onScan={onScan} scanFocusRequested={scanFocusRequested} onScanFocused={onScanFocused} />
       <SettingsGroup title={t.account.phrase}>
