@@ -68,6 +68,24 @@ export function resetShortcut(name: Bindable): void {
 
 export const isDefault = (name: Bindable): boolean => shortcuts[name].code === DEFAULTS[name].code;
 
+/** Takes every binding another device saved; a reserved or repeated key keeps its default. */
+export function applyShortcuts(bindings: Record<Bindable, Binding>): void {
+  const used = new Set<string>();
+  for (const name of BINDABLE) {
+    const binding = bindings[name];
+    const usable = binding?.code && binding.label && !RESERVED.test(binding.code) && !used.has(binding.code);
+    const next = usable ? { code: binding.code, label: binding.label } : DEFAULTS[name];
+    used.add(next.code);
+    shortcuts[name] = { ...next };
+    try {
+      if (next.code === DEFAULTS[name].code) localStorage.removeItem(storageKey(name));
+      else localStorage.setItem(storageKey(name), `${next.code}\n${next.label}`);
+    } catch { /* Forgotten on reload. */ }
+  }
+  revision++;
+  for (const fn of listeners) fn();
+}
+
 function set(name: Bindable, binding: Binding): void {
   shortcuts[name] = { ...binding };
   try {

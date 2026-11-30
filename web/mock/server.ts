@@ -122,6 +122,7 @@ export async function startMockServer(options: { port?: number; scenario?: strin
   let accessSecret = 'mock-access-link';
   const requests = new Map<string, Schema['Message']>();
   const knocks = new Map<string, number>();
+  const savedPreferences = new Map<string, Schema['Preferences']>();
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 32 * 1024 });
   const privateSockets = new Map<WebSocket, string>();
   function publish(type: Schema['EventType'], payload: Schema['Event']['payload'], roomId?: string) {
@@ -470,6 +471,15 @@ export async function startMockServer(options: { port?: number; scenario?: strin
       state.revision++;
       if (responseDelay) await new Promise((resolve) => setTimeout(resolve, responseDelay));
       return json(res, 200, colour);
+    }
+    if (url.pathname === '/api/me/preferences' && req.method === 'GET') return json(res, 200, savedPreferences.get(state.visitor.id) ?? { revision: 0 });
+    if (url.pathname === '/api/me/preferences' && req.method === 'PUT') {
+      if (!['dark', 'light', 'system'].includes(input.theme as string) || typeof input.shortcuts !== 'object' || input.shortcuts === null) throw new Refused(400, 'invalid_preferences', 'Unknown preference value');
+      const saved: Schema['Preferences'] = { revision: (savedPreferences.get(state.visitor.id)?.revision ?? 0) + 1, preferences: input as unknown as Schema['PreferenceValues'] };
+      savedPreferences.set(state.visitor.id, saved);
+      publish('preferences.changed', saved);
+      state.revision++;
+      return json(res, 200, saved);
     }
     if (url.pathname === '/api/me' && req.method === 'GET') return json(res, 200, state.visitor);
     if (url.pathname === '/api/me' && req.method === 'PATCH') {

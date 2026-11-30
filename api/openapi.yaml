@@ -1778,6 +1778,62 @@ paths:
           $ref: "#/components/responses/VisitorRequired"
         default:
           $ref: "#/components/responses/Error"
+  /api/me/preferences:
+    get:
+      operationId: getMyPreferences
+      tags: [visitors]
+      summary: Read the current identity's synced preferences.
+      description: >-
+        Returns the person-level preferences stored with the identity. Revision 0
+        with empty preferences means nothing has been saved yet: a client then
+        uploads its local values. A higher revision is authoritative over values
+        a device has not saved since it last synced. Device-level settings such as
+        microphone, speakers and camera are never stored here.
+      responses:
+        "200":
+          description: The stored preferences.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Preferences"
+        "401":
+          $ref: "#/components/responses/VisitorRequired"
+        default:
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: setMyPreferences
+      tags: [visitors]
+      summary: Replace the current identity's synced preferences.
+      description: >-
+        Replaces the whole stored document. Every accepted save advances the
+        persistent revision, including an unchanged document, and sends a private
+        `preferences.changed` event to every live connection of this identity, on
+        all of its devices. Clients merge by revision because responses and events
+        may arrive out of order. Unknown fields are refused.
+      requestBody:
+        description: The complete preference document.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PreferenceValues"
+      responses:
+        "200":
+          description: The saved preferences with their new revision.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Preferences"
+        "400":
+          description: A value outside the allowed set (`invalid_preferences`); nothing is changed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/VisitorRequired"
+        default:
+          $ref: "#/components/responses/Error"
   /api/visitor-colours:
     post:
       operationId: lookupVisitorColours
@@ -3553,6 +3609,113 @@ components:
           minimum: 1
           description: The monotonically increasing per-visitor assignment revision.
           example: 1
+    Preferences:
+      type: object
+      description: >-
+        The person-level preferences stored with an identity. Revisions increase on
+        every accepted save and survive restart; clients keep the highest they have
+        seen.
+      required: [revision]
+      properties:
+        revision:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 0 until the first save.
+          example: 3
+        preferences:
+          x-go-type-skip-optional-pointer: false
+          allOf:
+            - $ref: "#/components/schemas/PreferenceValues"
+          description: Absent until the first save.
+          example: {theme: dark, language: system, orbLight: flat, liveBackground: false, fewerEffects: false, sounds: true, uiSounds: true, knockAlerts: true, pushToTalk: false, awayMute: true, awayMinutes: "10", shortcuts: {mute: {code: KeyM, label: M}, deafen: {code: KeyD, label: D}, camera: {code: KeyV, label: V}, pushToTalk: {code: Space, label: Space}, leave: {code: KeyL, label: L}}}
+      example:
+        revision: 3
+        preferences: {theme: dark, language: system, orbLight: flat, liveBackground: false, fewerEffects: false, sounds: true, uiSounds: true, knockAlerts: true, pushToTalk: false, awayMute: true, awayMinutes: "10", shortcuts: {mute: {code: KeyM, label: M}, deafen: {code: KeyD, label: D}, camera: {code: KeyV, label: V}, pushToTalk: {code: Space, label: Space}, leave: {code: KeyL, label: L}}}
+    PreferenceValues:
+      type: object
+      additionalProperties: false
+      description: >-
+        Settings that follow the person to every device. Microphone, speakers,
+        camera, camera quality and screen-share settings stay on each device.
+      required: [theme, language, orbLight, liveBackground, fewerEffects, sounds, uiSounds, knockAlerts, pushToTalk, awayMute, awayMinutes, shortcuts]
+      properties:
+        theme:
+          type: string
+          enum: [dark, light, system]
+          example: dark
+        language:
+          type: string
+          enum: [system, uk, en, de, es, fr, pl]
+          example: system
+        orbLight:
+          type: string
+          description: The avatar look.
+          enum: [flat, volume]
+          example: flat
+        liveBackground:
+          type: boolean
+          example: false
+        fewerEffects:
+          type: boolean
+          example: false
+        sounds:
+          type: boolean
+          description: Event sounds.
+          example: true
+        uiSounds:
+          type: boolean
+          description: Interface sounds.
+          example: true
+        knockAlerts:
+          type: boolean
+          description: Call alerts.
+          example: true
+        pushToTalk:
+          type: boolean
+          example: false
+        awayMute:
+          type: boolean
+          example: true
+        awayMinutes:
+          type: string
+          enum: ["5", "10", "30"]
+          example: "10"
+        shortcuts:
+          $ref: "#/components/schemas/Shortcuts"
+      example: {theme: dark, language: system, orbLight: flat, liveBackground: false, fewerEffects: false, sounds: true, uiSounds: true, knockAlerts: true, pushToTalk: false, awayMute: true, awayMinutes: "10", shortcuts: {mute: {code: KeyM, label: M}, deafen: {code: KeyD, label: D}, camera: {code: KeyV, label: V}, pushToTalk: {code: Space, label: Space}, leave: {code: KeyL, label: L}}}
+    Shortcuts:
+      type: object
+      additionalProperties: false
+      description: The keys of the movable shortcuts.
+      required: [mute, deafen, camera, pushToTalk, leave]
+      properties:
+        mute:
+          $ref: "#/components/schemas/Shortcut"
+        deafen:
+          $ref: "#/components/schemas/Shortcut"
+        camera:
+          $ref: "#/components/schemas/Shortcut"
+        pushToTalk:
+          $ref: "#/components/schemas/Shortcut"
+        leave:
+          $ref: "#/components/schemas/Shortcut"
+    Shortcut:
+      type: object
+      additionalProperties: false
+      description: One key, as KeyboardEvent.code and the label its cap shows.
+      required: [code, label]
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 32
+          example: KeyM
+        label:
+          type: string
+          minLength: 1
+          maxLength: 32
+          example: M
     ColourRequest:
       type: object
       description: An explicit palette choice for the cookie owner.
@@ -3872,7 +4035,8 @@ components:
         session; `account.signin.state_changed` reaches only its bound candidate. Both carry
         a sanitized `SignInRequest` with durable version. Issuer reconnect snapshots repeat
         its links requests in stable creation/identifier order. Private `knock` reaches only the
-        connections of the knocked identity and carries a `Knock`. Clients ignore
+        connections of the knocked identity and carries a `Knock`. Private `preferences.changed`
+        reaches every connection of its identity and carries `Preferences`. Clients ignore
         event types they do not know.
       required: [v, type, eventId, payload, timestamp]
       properties:
@@ -3905,6 +4069,7 @@ components:
             - $ref: "#/components/schemas/AttachmentsExpired"
             - $ref: "#/components/schemas/SignInRequest"
             - $ref: "#/components/schemas/Knock"
+            - $ref: "#/components/schemas/Preferences"
         timestamp:
           type: string
           format: date-time
@@ -3941,8 +4106,9 @@ components:
         `attachments.expired`, posted files expired in this room (its payload is
         `AttachmentsExpired`); private `account.signin.requested` and
         `account.signin.state_changed` carry `SignInRequest`. Private `knock` reaches only the
-        knocked identity's connections and carries a `Knock`. Private drafts are never broadcast.
-      enum: [message.created, room.changed, occupancy.changed, access.revoked, visitor.colour.changed, attachments.expired, account.signin.requested, account.signin.state_changed, knock, message.updated]
+        knocked identity's connections and carries a `Knock`. Private `preferences.changed` reaches
+        every connection of its identity and carries `Preferences`. Private drafts are never broadcast.
+      enum: [message.created, room.changed, occupancy.changed, access.revoked, visitor.colour.changed, attachments.expired, account.signin.requested, account.signin.state_changed, knock, message.updated, preferences.changed]
       example: message.created
     KnockRequest:
       type: object

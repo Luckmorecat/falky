@@ -27,6 +27,8 @@ export type MessageReaction = Schemas['MessageReaction'];
 export type DeviceDescription = Schemas['DeviceDescription'];
 export type AccountDeviceSession = Schemas['AccountDeviceSession'];
 export type SignInHistoryEntry = Schemas['SignInHistoryEntry'];
+export type Preferences = Schemas['Preferences'];
+export type PreferenceValues = Schemas['PreferenceValues'];
 
 /** A live update, narrowed by its type. Unknown types are ignored by callers. */
 export type LiveEvent = { eventId: string; timestamp: string; roomId?: string } & (
@@ -38,6 +40,7 @@ export type LiveEvent = { eventId: string; timestamp: string; roomId?: string } 
   | { type: 'access.revoked'; payload: AccessRevoked }
   | { type: 'visitor.colour.changed'; payload: VisitorColour }
   | { type: 'knock'; payload: Knock }
+  | { type: 'preferences.changed'; payload: Preferences }
 );
 
 /** A refused or failed request. `code` is the contract's error code, or `network`. */
@@ -167,6 +170,8 @@ export const api = {
   enter: (secret: string, name: string) => call<Visitor>('POST', '/api/enter', { secret, name }),
   me: () => call<Visitor>('GET', '/api/me'),
   rename: (name: string) => call<Visitor>('PATCH', '/api/me', { name }),
+  preferences: () => call<Preferences>('GET', '/api/me/preferences'),
+  setPreferences: (values: PreferenceValues) => call<Preferences>('PUT', '/api/me/preferences', values),
   setColour: (palette: Schemas['PaletteName']) => call<VisitorColour>('PUT', '/api/me/colour', { palette }),
   colours: (visitorIds: string[]) => call<Schemas['VisitorColourList']>('POST', '/api/visitor-colours', { visitorIds }).then((r) => r.colours),
   rooms: () => call<Schemas['RoomList']>('GET', '/api/rooms').then((r) => r.rooms),
