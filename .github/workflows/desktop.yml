@@ -94,3 +94,21 @@ jobs:
       - name: Test the software renderer without classic features
         if: matrix.client == 'lean'
         run: cargo +stable test --release --locked -p falky-desktop-common --no-default-features --features lean
+
+      - name: Build the windowed screen-share fixture
+        if: matrix.client == 'lean'
+        run: cargo +stable build --release --locked -p falky-desktop-common --no-default-features --features share-benchmark --example share_viewer
+
+      - name: Compare CPU and OpenGL share presentation
+        if: matrix.client == 'lean'
+        shell: bash
+        timeout-minutes: 3
+        run: |
+          viewer=target/release/examples/share_viewer
+          if [[ "$RUNNER_OS" == Windows ]]; then viewer+=.exe; fi
+          command=(python3 scoreboard/share_viewer.py "$viewer" --trials 1 --seconds 4)
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            xvfb-run -a "${command[@]}" --require-gl
+          else
+            "${command[@]}"
+          fi

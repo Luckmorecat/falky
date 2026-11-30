@@ -13,3 +13,6 @@ pub mod platform;
 pub mod settings;
 pub mod shell;
 pub mod ui_contract;
+
+#[cfg(feature = "share-benchmark")]
+pub use shell::viewer_benchmark::run as run_viewer_benchmark;

@@ -43,6 +43,10 @@ enum Message {
     Recoloured(SessionScope, Result<VisitorColour, ApiError>),
     VoiceSnapshot(Box<VoiceSnapshot>),
     ShareFrameReady,
+    #[cfg(feature = "lean")]
+    ViewerConfigured,
+    #[cfg(feature = "lean")]
+    Rescaled(window::Id, f32),
     PresentedAfterClose,
     VoiceNotice(SessionScope, VoiceNotice),
     CaptureReady(SessionScope, CaptureReady),
@@ -98,6 +102,8 @@ impl KeyPress {
 struct App {
     appearance: shell::Appearance,
     pending_presentations: u8,
+    #[cfg(feature = "lean")]
+    gl_viewer: shell::gl_video::Viewer,
     login: login::Login,
     platform: platform::Platform,
     signed_in: Option<SignedIn>,
@@ -162,6 +168,8 @@ impl App {
             Self {
                 appearance,
                 pending_presentations: 0,
+                #[cfg(feature = "lean")]
+                gl_viewer: Default::default(),
                 login,
                 platform,
                 signed_in: None,
@@ -263,7 +271,14 @@ impl App {
                 session.editor_focused = session.chat_open && focused && self.platform.focused();
                 Task::none()
             }
-            Message::ShareFrameReady => return Task::none(),
+            Message::ShareFrameReady => return self.sync_viewer(),
+            #[cfg(feature = "lean")]
+            Message::ViewerConfigured => return Task::none(),
+            #[cfg(feature = "lean")]
+            Message::Rescaled(id, scale) if self.platform.window() == Some(id) => {
+                shell::gl_video::set_scale(scale);
+                return Task::none();
+            }
             Message::PresentedAfterClose => {
                 self.pending_presentations = self.pending_presentations.saturating_sub(1);
                 return Task::none();
@@ -290,6 +305,8 @@ impl App {
         };
 
         if self.quitting {
+            #[cfg(feature = "lean")]
+            self.gl_viewer.close();
             return task;
         }
         let colours = if refresh_colours {
@@ -329,7 +346,7 @@ impl App {
             .map_or_else(Task::none, |(scope, flash)| self.show_flash(&scope, flash));
         let input = platform_input(&self.signed_in, &self.preferences);
         let sync = self.platform.sync(&input).map(Message::Platform);
-        Task::batch([task, colours, sync, window_mode, flash])
+        Task::batch([task, colours, sync, window_mode, flash, self.sync_viewer()])
     }
 
     fn update_login(&mut self, message: login::Message) -> Task<Message> {
@@ -935,6 +952,29 @@ impl App {
         })
     }
 
+    fn sync_viewer(&mut self) -> Task<Message> {
+        #[cfg(feature = "lean")]
+        if self.appearance.is_lean() {
+            let target = self
+                .platform
+                .window()
+                .filter(|_| self.platform.visible())
+                .and_then(|id| {
+                    let session = self.signed_in.as_ref()?;
+                    let target = session.visible_share(self.viewport)?;
+                    session
+                        .voice
+                        .latest_share_frame(target)
+                        .map(|_| (id, target))
+                });
+            return self
+                .gl_viewer
+                .sync(target)
+                .map(|()| Message::ViewerConfigured);
+        }
+        Task::none()
+    }
+
     fn visible_media(&self) -> (bool, bool) {
         self.signed_in
             .as_ref()
@@ -985,6 +1025,8 @@ impl App {
             iced::system::theme_changes().map(Message::SystemTheme),
             window::resize_events().map(|(id, size)| Message::Resized(id, size)),
             event::listen_with(|event, status, id| match event {
+                #[cfg(feature = "lean")]
+                Event::Window(window::Event::Rescaled(scale)) => Some(Message::Rescaled(id, scale)),
                 Event::Window(window::Event::Opened { size, .. }) => {
                     Some(Message::Resized(id, size))
                 }

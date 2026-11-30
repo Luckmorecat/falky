@@ -8,7 +8,13 @@ publish.workspace = true
 [features]
 default = ["lean"]
 classic = ["iced/default", "iced/canvas", "dep:bytemuck", "dep:wgpu"]
-lean = []
+lean = ["dep:glow", "dep:glutin"]
+
+share-benchmark = ["lean"]
+
+[[example]]
+name = "share_viewer"
+required-features = ["share-benchmark"]
 
 [build-dependencies]
 cc = "1"
@@ -24,6 +30,8 @@ chrono.workspace = true
 directories = "6"
 falky-core = { path = "../falky-core", features = ["native-audio"] }
 futures-util.workspace = true
+glow = { version = "0.16", optional = true }
+glutin = { version = "0.32.3", default-features = false, features = ["egl", "wayland", "x11", "wgl"], optional = true }
 iced.workspace = true
 image.workspace = true
 lru = "0.16"

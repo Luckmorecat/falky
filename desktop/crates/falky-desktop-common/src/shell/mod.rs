@@ -5,6 +5,8 @@ mod controls;
 mod copy;
 #[cfg(feature = "classic")]
 pub mod geometry;
+#[cfg(feature = "lean")]
+pub(crate) mod gl_video;
 pub mod icon;
 #[cfg(feature = "classic")]
 pub mod layout;
@@ -25,6 +27,8 @@ mod stage;
 pub mod style;
 #[cfg(feature = "classic")]
 mod ticker;
+#[cfg(feature = "share-benchmark")]
+pub(crate) mod viewer_benchmark;
 
 pub use share_contract::{ShareAction, ShareCaptureStatus, ShareView};
 pub use software_video::{PlanarFrame, Plane};

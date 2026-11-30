@@ -71,15 +71,25 @@ mod software_widget {
             viewport: &Rectangle,
         ) {
             let bounds = layout.bounds();
-            if let Some(clip) = bounds.intersection(viewport)
-                && let Some(handle) = tree
-                    .state
-                    .downcast_ref::<RefCell<SoftwareFrame>>()
-                    .borrow_mut()
-                    .handle(&self.frame)
-            {
+            let Some(clip) = bounds.intersection(viewport) else {
+                return;
+            };
+            let mut cache = tree
+                .state
+                .downcast_ref::<RefCell<SoftwareFrame>>()
+                .borrow_mut();
+            #[cfg(feature = "lean")]
+            if super::super::gl_video::draw(&self.frame, bounds, clip) {
+                #[cfg(feature = "share-benchmark")]
+                super::super::viewer_benchmark::drawn(&self.frame, true);
+                *cache = SoftwareFrame::default();
+                return;
+            }
+            if let Some(handle) = cache.handle(&self.frame) {
                 let frame = image::Image::new(handle).filter_method(image::FilterMethod::Linear);
                 image::Renderer::draw_image(renderer, frame, bounds, clip);
+                #[cfg(feature = "share-benchmark")]
+                super::super::viewer_benchmark::drawn(&self.frame, false);
             }
         }
     }

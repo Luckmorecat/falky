@@ -463,6 +463,8 @@ impl SignedIn {
     fn stage_visible(&self, viewport: Viewport) -> bool {
         !self.shell.appearance().is_lean()
             || (!self.settings.is_open()
+                && !self.shell.modal_open()
+                && !self.shell.room_strip_open()
                 && !self.chat.modal_open()
                 && (self.shell.share_fullscreen()
                     || !self.chat_open
