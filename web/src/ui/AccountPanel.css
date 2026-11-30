@@ -22,12 +22,14 @@
 .account-add input { width: 100%; height: 46px; border-radius: calc(24px * var(--corner)); background: var(--fill); border: 0; padding: 0 14px; color: var(--text); font-size: 15px; }
 .account-add .account-actions { margin-top: 4px; }
 
+.account-row > .account-actions { flex: none; margin-top: 0; }
+
 .account-error { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .account-signout { display: grid; justify-items: start; gap: 8px; }
 
 @media (max-width: 480px) {
   .account-row { flex-direction: column; align-items: stretch; }
-  .account-row > .btn2 { align-self: flex-start; }
+  .account-row > .btn2, .account-row > .account-actions { align-self: flex-start; }
   .device-link-qr { flex-direction: column; align-items: flex-start; }
 }
 

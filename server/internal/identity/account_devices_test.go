@@ -1,13 +1,20 @@
 package identity_test
 
 import (
+	"database/sql"
+	"encoding/base64"
 	"errors"
+	"io"
+	"io/fs"
 	"path/filepath"
+	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/kisshot/falky/server/internal/identity"
 	"github.com/kisshot/falky/server/internal/identity/passkeytest"
+	"github.com/kisshot/falky/server/internal/platform"
 )
 
 const (
@@ -178,5 +185,145 @@ func TestEndingOtherSessionsNeedsRecentProofAndSparesTheCurrentOne(t *testing.T)
 	sessions, err := f.ident.DeviceSessions(t.Context(), account.Token)
 	if err != nil || len(sessions) != 1 {
 		t.Fatalf("remaining = %+v, %v", sessions, err)
+	}
+}
+
+func TestPasskeysReportProviderAndLastUseAndCanBeRenamed(t *testing.T) {
+	f := newFixture(t, filepath.Join(t.TempDir(), "falky.db"))
+	i, err := f.ident.CreateInvitation(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := f.ident.BeginRegistration(t.Context(), identity.RegistrationInput{Invitation: i.Token, Name: "Alice", BrowserContext: "browser-secret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := passkeytest.New(t)
+	// Google Password Manager.
+	key.AAGUID = []byte{0xea, 0x9b, 0x8d, 0x66, 0x4d, 0x01, 0x1d, 0x21, 0x3c, 0xe4, 0xb6, 0xb4, 0x8c, 0xb5, 0x75, 0xd4}
+	account, err := f.ident.FinishRegistration(t.Context(), c.ID, "browser-secret", key.Registration(t, c.Creation, "https://falky.example"), "Laptop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	registeredAt := f.clock.Now()
+	// Passkeys list in enrollment order, so the second one is enrolled later.
+	f.clock.Advance(time.Minute)
+
+	add, err := f.ident.BeginAddPasskey(t.Context(), account.Token, "browser")
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := passkeytest.New(t)
+	added, err := f.ident.FinishAddPasskey(t.Context(), account.Token, add.ID, "browser", other.Registration(t, add.Creation, "https://falky.example"), "Key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if added.LastUsedAt != nil || added.Provider != "" || added.Label != "Key" {
+		t.Fatalf("added passkey = %+v", added)
+	}
+	keys, err := f.ident.Passkeys(t.Context(), account.Token)
+	if err != nil || len(keys) != 2 {
+		t.Fatalf("passkeys = %+v, %v", keys, err)
+	}
+	if keys[0].Provider != "Google Password Manager" || keys[0].LastUsedAt == nil || !keys[0].LastUsedAt.Equal(registeredAt) {
+		t.Fatalf("registered passkey = %+v", keys[0])
+	}
+
+	f.clock.Advance(time.Hour)
+	reauthenticate(t, f, other, account.Token)
+	keys, err = f.ident.Passkeys(t.Context(), account.Token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if keys[1].LastUsedAt == nil || !keys[1].LastUsedAt.Equal(f.clock.Now()) || !keys[0].LastUsedAt.Equal(registeredAt) {
+		t.Fatalf("after verification: %+v / %+v", keys[0], keys[1])
+	}
+	f.clock.Advance(time.Hour)
+	signIn(t, f, key, firefoxLinux)
+	keys, err = f.ident.Passkeys(t.Context(), account.Token)
+	if err != nil || !keys[0].LastUsedAt.Equal(f.clock.Now()) {
+		t.Fatalf("after sign-in: %+v, %v", keys, err)
+	}
+
+	renamed, err := f.ident.RenamePasskey(t.Context(), account.Token, keys[1].ID, "Work laptop")
+	if err != nil || renamed.Label != "Work laptop" || renamed.ID != keys[1].ID || renamed.LastUsedAt == nil {
+		t.Fatalf("rename = %+v, %v", renamed, err)
+	}
+	if renamed, err := f.ident.RenamePasskey(t.Context(), account.Token, keys[1].ID, ""); err != nil || renamed.Label != "Passkey" {
+		t.Fatalf("empty rename = %+v, %v", renamed, err)
+	}
+	if _, err := f.ident.RenamePasskey(t.Context(), account.Token, keys[1].ID, strings.Repeat("x", 129)); !errors.Is(err, identity.ErrInvalidName) {
+		t.Fatalf("long rename = %v", err)
+	}
+	bob, _ := enroll(t, f, "Bob")
+	if _, err := f.ident.RenamePasskey(t.Context(), bob.Token, keys[1].ID, "Mine"); !errors.Is(err, identity.ErrInvalidProof) {
+		t.Fatalf("foreign rename = %v", err)
+	}
+	if _, err := f.ident.RenamePasskey(t.Context(), account.Token, base64.RawURLEncoding.EncodeToString([]byte("unknown")), "X"); !errors.Is(err, identity.ErrInvalidProof) {
+		t.Fatalf("unknown rename = %v", err)
+	}
+}
+
+func TestPasskeyLastUseMigrationTakesEachPasskeysLatestRecordedUse(t *testing.T) {
+	legacy := fstest.MapFS{}
+	entries, err := fs.ReadDir(identity.Migrations(), ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if entry.Name() >= "0019" {
+			continue
+		}
+		body, err := fs.ReadFile(identity.Migrations(), entry.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		legacy[entry.Name()] = &fstest.MapFile{Data: body}
+	}
+	db, err := platform.OpenDB(t.Context(), filepath.Join(t.TempDir(), "upgrade.db"), platform.NewLogger(io.Discard, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := db.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	previous, err := platform.LoadMigrations(legacy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Migrate(t.Context(), previous); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Write(t.Context(), func(tx *sql.Tx) error {
+		for _, query := range []string{
+			`INSERT INTO identities(id,name,created_at) VALUES('alice','Alice','2026-11-01')`,
+			`INSERT INTO accounts(identity_id,name_key,created_at) VALUES('alice','alice',1000)`,
+			`INSERT INTO passkeys(credential_id,identity_id,label,credential,created_at) VALUES(X'01','alice','Used','{}',1000),(X'02','alice','Unused','{}',1000)`,
+			`INSERT INTO sessions(id,token_hash,identity_id,account_id,generation,created_at,expires_at) VALUES('session',randomblob(32),'alice','alice',1,1000,9000)`,
+			`INSERT INTO session_authentications(session_id,method,purpose,authenticated_at,passkey_credential_id,recent_proof) VALUES('session','passkey','sign_in',2000,X'01',1),('session','passkey','reauthentication',3000,X'01',1)`,
+		} {
+			if _, err := tx.ExecContext(t.Context(), query); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	all, err := platform.LoadMigrations(identity.Migrations())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Migrate(t.Context(), all); err != nil {
+		t.Fatal(err)
+	}
+	var used, unused sql.NullInt64
+	if err := db.Read().QueryRowContext(t.Context(), `SELECT (SELECT last_used_at FROM passkeys WHERE credential_id=X'01'),(SELECT last_used_at FROM passkeys WHERE credential_id=X'02')`).Scan(&used, &unused); err != nil {
+		t.Fatal(err)
+	}
+	if used.Int64 != 3000 || unused.Valid {
+		t.Fatalf("last use = %v / %v", used, unused)
 	}
 }

@@ -11,6 +11,14 @@ func deviceBody(d identity.Device) api.DeviceDescription {
 	return api.DeviceDescription{Browser: d.Browser, Os: d.OS}
 }
 
+func (s *server) RenamePasskey(ctx context.Context, req api.RenamePasskeyRequestObject) (api.RenamePasskeyResponseObject, error) {
+	p, err := s.identity.RenamePasskey(ctx, accountToken(ctx), req.CredentialId, req.Body.Label)
+	if s.accountError(ctx, err) {
+		return nil, nil
+	}
+	return api.RenamePasskey200JSONResponse(passkeyBody(p)), nil
+}
+
 func (s *server) ListAccountSessions(ctx context.Context, _ api.ListAccountSessionsRequestObject) (api.ListAccountSessionsResponseObject, error) {
 	sessions, err := s.identity.DeviceSessions(ctx, accountToken(ctx))
 	if s.accountError(ctx, err) {

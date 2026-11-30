@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AccountDeviceSession, AccountPasskey } from '../api/client';
-import { accountOverview, addPasskey, endAccountSession, endOtherAccountSessions, regenerateRecovery, removePasskey } from '../app/accounts';
+import { accountOverview, addPasskey, endAccountSession, endOtherAccountSessions, regenerateRecovery, removePasskey, renamePasskey } from '../app/accounts';
 import { logout } from '../app/controller';
 import { useApp } from '../app/store';
 import { t } from '../strings';
@@ -24,6 +24,7 @@ export function AccountPanel({ active, onScan, scanFocusRequested, onScanFocused
   const ui = useAccountUI();
   const [keys, setKeys] = useState<AccountPasskey[] | null>(null);
   const [sessions, setSessions] = useState<AccountDeviceSession[]>([]);
+  const [renaming, setRenaming] = useState<{ id: string; label: string } | null>(null);
   const [notice, setNotice] = useState('');
   const show = (overview: Overview) => { setKeys(overview.passkeys); setSessions(overview.sessions); };
   const [loading, setLoading] = useState(false);
@@ -86,10 +87,23 @@ export function AccountPanel({ active, onScan, scanFocusRequested, onScanFocused
     </SettingsGroup>}
     {session?.kind === 'account' && <>
       <SettingsGroup title={t.account.passkeys} note={keys?.length === 1 ? `${t.account.lastKey} ${t.account.verifyHint}` : t.account.verifyHint}>
-        {keys?.map(key => <div className="account-row" key={key.id}>
-          <div><strong>{key.label}</strong><p className="set-note">{t.account.created} <time dateTime={key.createdAt}>{day(key.createdAt)}</time></p></div>
-          <Button disabled={disabled || keys.length < 2} title={keys.length < 2 ? t.account.lastKey : undefined} aria-label={`${t.account.removeKey}: ${key.label}`} onClick={() => void change(() => removePasskey(key.id))}>{t.account.removeKey}</Button>
-        </div>)}
+        {keys?.map(key => renaming?.id === key.id
+          ? <form className="account-add" key={key.id} onSubmit={e => { e.preventDefault(); if (disabled) return; void change(async () => { await renamePasskey(key.id, renaming.label.trim()); if (alive.current) setRenaming(null); }); }}>
+              <label htmlFor="account-key-rename">{t.account.keyLabel}</label>
+              <input id="account-key-rename" autoComplete="off" autoFocus maxLength={128} value={renaming.label} onChange={e => setRenaming({ id: key.id, label: e.target.value })} />
+              <div className="account-actions"><Button variant="primary" type="submit" disabled={disabled}>{t.account.save}</Button><Button disabled={disabled} onClick={() => setRenaming(null)}>{t.account.cancel}</Button></div>
+            </form>
+          : <div className="account-row" key={key.id}>
+              <div>
+                <strong>{key.label}</strong>
+                {key.provider && <p className="set-note">{key.provider}</p>}
+                <p className="set-note">{t.account.created} <time dateTime={key.createdAt}>{day(key.createdAt)}</time>{' · '}{key.lastUsedAt ? <>{t.account.lastUsed} <time dateTime={key.lastUsedAt}>{when(key.lastUsedAt)}</time></> : t.account.neverUsed}</p>
+              </div>
+              <span className="account-actions">
+                <Button disabled={disabled} aria-label={`${t.account.renameKey}: ${key.label}`} onClick={() => { setError(''); setRenaming({ id: key.id, label: key.label }); }}>{t.account.renameKey}</Button>
+                <Button disabled={disabled || keys.length < 2} title={keys.length < 2 ? t.account.lastKey : undefined} aria-label={`${t.account.removeKey}: ${key.label}`} onClick={() => void change(() => removePasskey(key.id))}>{t.account.removeKey}</Button>
+              </span>
+            </div>)}
         {adding
           ? <form className="account-add" onSubmit={e => { e.preventDefault(); if (disabled) return; void mutate(async () => { await addPasskey(label || undefined); if (alive.current) { setLabel(''); setAdding(false); } }); }}>
               <label htmlFor="account-key-label">{t.account.keyLabel}</label>

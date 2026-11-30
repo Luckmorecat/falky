@@ -156,6 +156,7 @@ export const api = {
   beginAddPasskey: (signal?: AbortSignal) => call<AccountCeremony>('POST', '/api/accounts/passkeys/begin', {}, signal),
   finishAddPasskey: (body: Schemas['AccountFinish'], signal?: AbortSignal) => call<AccountPasskey>('POST', '/api/accounts/passkeys/finish', body, signal),
   removePasskey: (id: string, signal?: AbortSignal) => call<Schemas['AccountEmpty']>('DELETE', `/api/accounts/passkeys/${encodeURIComponent(id)}`, undefined, signal),
+  renamePasskey: (id: string, label: string, signal?: AbortSignal) => call<AccountPasskey>('PATCH', `/api/accounts/passkeys/${encodeURIComponent(id)}`, { label }, signal),
   accountSessions: (signal?: AbortSignal) => call<Schemas['AccountDeviceSessions']>('GET', '/api/accounts/sessions', undefined, signal).then((r) => r.sessions),
   endAccountSession: (id: string, signal?: AbortSignal) => call<Schemas['AccountEmpty']>('DELETE', `/api/accounts/sessions/${encodeURIComponent(id)}`, undefined, signal),
   endOtherAccountSessions: (signal?: AbortSignal) => call<Schemas['EndedSessions']>('POST', '/api/accounts/sessions/end-others', {}, signal),

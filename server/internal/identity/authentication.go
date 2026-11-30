@@ -112,7 +112,7 @@ func (s *Service) updateCredential(ctx context.Context, tx *sql.Tx, id []byte, c
 	if err != nil {
 		return err
 	}
-	r, err := tx.ExecContext(ctx, "UPDATE passkeys SET credential=? WHERE credential_id=? AND identity_id=?", string(body), credential.ID, string(id))
+	r, err := tx.ExecContext(ctx, "UPDATE passkeys SET credential=?,last_used_at=? WHERE credential_id=? AND identity_id=?", string(body), s.now().Unix(), credential.ID, string(id))
 	return affected(r, err, ErrInvalidProof)
 }
 
@@ -221,6 +221,33 @@ type Passkey struct {
 	ID        string
 	Label     string
 	CreatedAt time.Time
+	// Provider names the passkey manager or security key, when its AAGUID is known.
+	Provider   string
+	LastUsedAt *time.Time
+}
+
+const passkeyColumns = "credential_id,label,created_at,credential,last_used_at"
+
+func scanPasskey(row interface{ Scan(...any) error }) (Passkey, error) {
+	var p Passkey
+	var raw []byte
+	var created int64
+	var body string
+	var used sql.NullInt64
+	if err := row.Scan(&raw, &p.Label, &created, &body, &used); err != nil {
+		return p, err
+	}
+	p.ID = base64.RawURLEncoding.EncodeToString(raw)
+	p.CreatedAt = unixTime(created)
+	if used.Valid {
+		p.LastUsedAt = ptr(unixTime(used.Int64))
+	}
+	var credential webauthn.Credential
+	if err := json.Unmarshal([]byte(body), &credential); err != nil {
+		return p, err
+	}
+	p.Provider = passkeyProvider(credential.Authenticator.AAGUID)
+	return p, nil
 }
 
 func (s *Service) Passkeys(ctx context.Context, token string) ([]Passkey, error) {
@@ -230,26 +257,52 @@ func (s *Service) Passkeys(ctx context.Context, token string) ([]Passkey, error)
 		if err != nil {
 			return err
 		}
-		rows, err := tx.QueryContext(ctx, "SELECT credential_id,label,created_at FROM passkeys WHERE identity_id=? ORDER BY created_at,credential_id", owner.Visitor.ID)
+		rows, err := tx.QueryContext(ctx, "SELECT "+passkeyColumns+" FROM passkeys WHERE identity_id=? ORDER BY created_at,credential_id", owner.Visitor.ID)
 		if err != nil {
 			return err
 		}
 		defer func() { _ = rows.Close() }()
 		result = []Passkey{}
 		for rows.Next() {
-			var p Passkey
-			var raw []byte
-			var created int64
-			if err := rows.Scan(&raw, &p.Label, &created); err != nil {
+			p, err := scanPasskey(rows)
+			if err != nil {
 				return err
 			}
-			p.ID = base64.RawURLEncoding.EncodeToString(raw)
-			p.CreatedAt = unixTime(created)
 			result = append(result, p)
 		}
 		return rows.Err()
 	})
 	return result, err
+}
+
+// RenamePasskey relabels one of the owner's passkeys under the label rules of
+// enrollment. Another account's credential is ErrInvalidProof.
+func (s *Service) RenamePasskey(ctx context.Context, token, credentialID, label string) (Passkey, error) {
+	var result Passkey
+	raw, err := base64.RawURLEncoding.DecodeString(credentialID)
+	if err != nil {
+		return Passkey{}, ErrInvalidProof
+	}
+	label, err = passkeyLabel(label)
+	if err != nil {
+		return Passkey{}, err
+	}
+	err = s.db.Write(ctx, func(tx *sql.Tx) error {
+		owner, err := s.ownerSession(ctx, tx, token, false)
+		if err != nil {
+			return err
+		}
+		r, err := tx.ExecContext(ctx, "UPDATE passkeys SET label=? WHERE identity_id=? AND credential_id=?", label, owner.Visitor.ID, raw)
+		if err = affected(r, err, ErrInvalidProof); err != nil {
+			return err
+		}
+		result, err = scanPasskey(tx.QueryRowContext(ctx, "SELECT "+passkeyColumns+" FROM passkeys WHERE credential_id=?", raw))
+		return err
+	})
+	if err != nil {
+		return Passkey{}, err
+	}
+	return result, nil
 }
 
 func (s *Service) BeginAddPasskey(ctx context.Context, token, browser string) (Ceremony, error) {
@@ -309,17 +362,14 @@ func (s *Service) FinishAddPasskey(ctx context.Context, token, id, browser strin
 		if err = s.availableCredential(ctx, tx, credential.ID); err != nil {
 			return err
 		}
-		if err = s.insertCredential(ctx, tx, c.id, label, credential); err != nil {
+		if err = s.insertCredential(ctx, tx, c.id, label, credential, false); err != nil {
 			return err
 		}
 		if _, err = tx.ExecContext(ctx, "DELETE FROM account_ceremonies WHERE id=?", id); err != nil {
 			return err
 		}
-		if label == "" {
-			label = "Passkey"
-		}
-		result = Passkey{ID: base64.RawURLEncoding.EncodeToString(credential.ID), Label: label, CreatedAt: s.now().UTC()}
-		return nil
+		result, err = scanPasskey(tx.QueryRowContext(ctx, "SELECT "+passkeyColumns+" FROM passkeys WHERE credential_id=?", credential.ID))
+		return err
 	})
 	return result, err
 }

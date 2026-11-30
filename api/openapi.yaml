@@ -1289,6 +1289,37 @@ paths:
         description: Base64url credential identifier.
         schema:
           type: string
+    patch:
+      operationId: renamePasskey
+      tags:
+      - accounts
+      summary: Rename an owned passkey.
+      description: Owner-only current session cookie. The label follows the rules at creation; an empty
+        label becomes `Passkey`, and one longer than 128 bytes is refused with `invalid_name`. Mutations
+        require exact configured Origin. Responses prohibit caching.
+      parameters:
+      - name: credentialId
+        in: path
+        required: true
+        description: Base64url credential identifier.
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasskeyRename'
+        description: The new label.
+      responses:
+        '200':
+          description: The renamed passkey.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountPasskey'
+        default:
+          $ref: '#/components/responses/Error'
   /api/accounts/sessions:
     get:
       operationId: listAccountSessions
@@ -2970,11 +3001,39 @@ components:
           format: date-time
           description: Credential enrollment time.
           example: '2026-11-09T12:00:00Z'
+        provider:
+          type: string
+          description: The passkey provider named by the authenticator's AAGUID, for example `Apple Passwords`
+            or `Google Password Manager`. Absent when the authenticator does not identify itself or is not
+            known.
+          example: Apple Passwords
+        lastUsedAt:
+          x-go-type-skip-optional-pointer: false
+          type: string
+          format: date-time
+          description: When this passkey last signed in or verified a session. Absent when it has not been
+            used since it was added.
+          example: '2026-11-20T08:30:00Z'
       description: An individually identifiable credential belonging to the owner.
       example:
         id: base64url-id
         label: Laptop
         createdAt: '2026-11-09T12:00:00Z'
+        provider: Apple Passwords
+        lastUsedAt: '2026-11-20T08:30:00Z'
+    PasskeyRename:
+      type: object
+      additionalProperties: false
+      required:
+      - label
+      properties:
+        label:
+          type: string
+          description: The new label; empty becomes `Passkey`.
+          example: Work laptop
+      description: A new label for an owned passkey.
+      example:
+        label: Work laptop
     DeviceDescription:
       type: object
       additionalProperties: false

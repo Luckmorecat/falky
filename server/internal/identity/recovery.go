@@ -115,7 +115,7 @@ func (s *Service) FinishRecovery(ctx context.Context, id, browser string, respon
 		if _, err = tx.ExecContext(ctx, "UPDATE accounts SET generation=generation+1 WHERE identity_id=?", c.id); err != nil {
 			return err
 		}
-		if err = s.insertCredential(ctx, tx, c.id, label, credential); err != nil {
+		if err = s.insertCredential(ctx, tx, c.id, label, credential, true); err != nil {
 			return err
 		}
 		result.RecoveryCodes, err = s.replaceCodes(ctx, tx, c.id, generation+1)

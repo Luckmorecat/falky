@@ -24,6 +24,8 @@ type Authenticator struct {
 	UserVerified     bool
 	Discoverable     bool
 	CorruptSignature bool
+	// AAGUID names the authenticator model at registration; nil reports zeros.
+	AAGUID []byte
 }
 
 func New(t testing.TB) *Authenticator {
@@ -94,7 +96,9 @@ func (a *Authenticator) Registration(t testing.TB, options *protocol.CredentialC
 		t.Fatal(err)
 	}
 	auth := a.authData(options.Response.RelyingParty.ID, 0x45)
-	auth = append(auth, make([]byte, 16)...)
+	aaguid := make([]byte, 16)
+	copy(aaguid, a.AAGUID)
+	auth = append(auth, aaguid...)
 	auth = binary.BigEndian.AppendUint16(auth, uint16(len(a.ID)))
 	auth = append(auth, a.ID...)
 	auth = append(auth, pub...)
