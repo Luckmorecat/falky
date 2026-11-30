@@ -16,7 +16,7 @@ import time
 DESKTOP = Path(__file__).resolve().parent.parent
 PERF = DESKTOP / ".perf"
 RESULT = re.compile(r"falky-(perf|golden|backend) (\S+)(?: (\S+))?\s*$")
-WORKSPACE_TESTS = {"falky-core": "core-scoreboard", "falky-desktop": "desktop-scoreboard"}
+WORKSPACE_TESTS = {"falky-core": "core-scoreboard", "falky-desktop-common": "desktop-scoreboard"}
 SCENES = ("idle", "stage", "chat", "share")
 NATIVE_VIDEO = ("decode_rotate", "pending_replace")
 
@@ -49,7 +49,12 @@ def build(destination):
         cwd=DESKTOP,
         check=True,
     )
-    app = DESKTOP / "target" / "release" / "falky-desktop"
+    metadata = subprocess.check_output(
+        ["cargo", "+stable", "metadata", "--no-deps", "--format-version", "1"],
+        cwd=DESKTOP, text=True,
+    )
+    target = Path(json.loads(metadata)["target_directory"])
+    app = target / "release" / ("falky-desktop.exe" if os.name == "nt" else "falky-desktop")
     copy_binary(app, destination / "falky-desktop")
 
 
@@ -99,12 +104,12 @@ def capture_run(binaries, export, process_tier):
     for binary in WORKSPACE_TESTS.values():
         capture(binary, "scoreboard_", binary, environment)
     capture(
-        WORKSPACE_TESTS["falky-desktop"], "scoreboard_bundled_font_memory", "memory-font-load",
+        WORKSPACE_TESTS["falky-desktop-common"], "scoreboard_bundled_font_memory", "memory-font-load",
         dict(environment, FALKY_PERF_FONT_LOAD="1"),
     )
     for scene in SCENES:
         capture(
-            WORKSPACE_TESTS["falky-desktop"], "scoreboard_scene_memory", f"memory-{scene}",
+            WORKSPACE_TESTS["falky-desktop-common"], "scoreboard_scene_memory", f"memory-{scene}",
             dict(environment, FALKY_PERF_SCENE=scene),
         )
     if sys.platform == "linux":
@@ -123,7 +128,7 @@ def capture_run(binaries, export, process_tier):
     return output
 
 
-def signin_process(executable, environment, export):
+def signin_process(executable, environment, export, inspect_process=None):
     with tempfile.TemporaryDirectory(prefix="falky-scoreboard-") as temp:
         scratch = Path(temp)
         for directory in ["home", "config", "data", "cache", "state", "run"]:
@@ -150,12 +155,12 @@ def signin_process(executable, environment, export):
                         if not selector.select(timeout=5):
                             raise RuntimeError("Xvfb failed to start")
                     process_env["DISPLAY"] = ":" + xvfb.stdout.readline().decode().strip()
-                    return observe_signin(executable, process_env, export)
+                    return observe_signin(executable, process_env, export, inspect_process)
                 finally:
                     terminate(xvfb)
 
 
-def observe_signin(executable, environment, export):
+def observe_signin(executable, environment, export, inspect_process):
     def x11(*command):
         return subprocess.check_output(command, env=environment, stderr=subprocess.PIPE, timeout=5)
 
@@ -197,6 +202,8 @@ def observe_signin(executable, environment, export):
                     "process.signin.cpu_pct": ((end - start) / os.sysconf("SC_CLK_TCK")) / elapsed * 100,
                 }
                 values.update(signin_memory(app.pid))
+                if inspect_process is not None:
+                    values.update(inspect_process(app.pid))
                 return values, screenshot
             finally:
                 terminate(app)

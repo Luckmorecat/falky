@@ -1529,6 +1529,14 @@ dependencies = [
 name = "falky-desktop"
 version = "0.1.0"
 dependencies = [
+ "falky-desktop-common",
+ "iced",
+]
+
+[[package]]
+name = "falky-desktop-common"
+version = "0.1.0"
+dependencies = [
  "arboard",
  "ashpd",
  "block2 0.6.2",
@@ -1557,6 +1565,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "open",
  "pipewire",
+ "qrcode",
  "raw-window-handle",
  "reqwest",
  "rfd",
@@ -1576,6 +1585,13 @@ dependencies = [
  "windows-core 0.62.2",
  "windows-future",
  "windows-version",
+]
+
+[[package]]
+name = "falky-desktop-lean"
+version = "0.1.0"
+dependencies = [
+ "falky-desktop-common",
 ]
 
 [[package]]
@@ -2471,7 +2487,6 @@ dependencies = [
  "iced_renderer",
  "log",
  "num-traits",
- "qrcode",
  "rustc-hash 2.1.3",
  "thiserror 2.0.21",
  "unicode-segmentation",

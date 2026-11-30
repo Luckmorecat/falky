@@ -24,11 +24,12 @@ defaults:
 
 jobs:
   native:
-    name: Native (${{ matrix.os }})
+    name: ${{ matrix.client }} (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, macos-15, windows-2025]
+        client: [workspace, lean]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -57,18 +58,33 @@ jobs:
         run: rustup toolchain install stable --profile minimal --component clippy,rustfmt --no-self-update
 
       - name: Check formatting
-        if: runner.os == 'Linux'
+        if: matrix.client == 'workspace' && runner.os == 'Linux'
         run: cargo +stable fmt --all -- --check
 
       - name: Check the workspace
+        if: matrix.client == 'workspace'
         run: cargo +stable check --locked --workspace --all-targets
 
-      - name: Link the native application
+      - name: Link the native applications together
+        if: matrix.client == 'workspace'
         run: cargo +stable build --locked --workspace
 
       - name: Run desktop workspace tests
+        if: matrix.client == 'workspace'
         run: cargo +stable test --locked --workspace
 
       - name: Lint the workspace
-        if: runner.os == 'Linux'
+        if: matrix.client == 'workspace' && runner.os == 'Linux'
         run: cargo +stable clippy --locked --workspace --all-targets -- -D warnings
+
+      - name: Verify lean renderer dependencies
+        if: matrix.client == 'lean'
+        run: python3 scoreboard/check_lean_backend.py
+
+      - name: Build standalone lean release
+        if: matrix.client == 'lean'
+        run: cargo +stable build --release --locked -p falky-desktop-lean
+
+      - name: Test the software renderer without classic features
+        if: matrix.client == 'lean'
+        run: cargo +stable test --release --locked -p falky-desktop-common --no-default-features --features lean
