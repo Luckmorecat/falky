@@ -1,70 +1,82 @@
 {
-  "version": 2,
   "skills": {
     "code-review": {
-      "source": "Luckmorecat/skills",
-      "commit": "2d51cd690c8f39e37038b49c1c953d28dc651bf8",
-      "sourceType": "github",
+      "commit": "f40c9932d0b91e983dbf29936769a27e9d25910c",
+      "computedHash": "9e52c382021dbb954d72c23fc45f4813b24ab8764d5be77f4d732636f73702a3",
       "skillPath": "skills/code-review/SKILL.md",
-      "computedHash": "31bba8ab77cd6bdfc3bcae6a332d11717bfedb437e4989408211feab95beae28"
+      "source": "Luckmorecat/skills",
+      "sourceType": "github"
     },
     "codebase-design": {
-      "source": "mattpocock/skills",
-      "sourceType": "github",
+      "commit": "1fffdf0c54d934d4cde43044cdf7477ec5284dfd",
+      "computedHash": "d40f025dc1b0f2020663260f38f2bcb8d6ed3523afb11e5fda624b01238677e8",
       "skillPath": "skills/engineering/codebase-design/SKILL.md",
-      "computedHash": "d40f025dc1b0f2020663260f38f2bcb8d6ed3523afb11e5fda624b01238677e8"
+      "source": "mattpocock/skills",
+      "sourceType": "github"
     },
     "commit": {
-      "source": "Luckmorecat/skills",
-      "sourceType": "github",
+      "commit": "f40c9932d0b91e983dbf29936769a27e9d25910c",
+      "computedHash": "a8f73c98b0c992c4eed2994a0736c79c700055e71ccdc6ddc1ac32405c20b2f7",
       "skillPath": "skills/commit/SKILL.md",
-      "computedHash": "a8f73c98b0c992c4eed2994a0736c79c700055e71ccdc6ddc1ac32405c20b2f7"
+      "source": "Luckmorecat/skills",
+      "sourceType": "github"
     },
     "define": {
-      "source": "Luckmorecat/skills",
       "commit": "2d51cd690c8f39e37038b49c1c953d28dc651bf8",
-      "sourceType": "github",
+      "computedHash": "c2d1e123a88dc7415b62b1fd2acbbc33e16c575c6552f9dac942f66b47111977",
       "skillPath": "skills/define/SKILL.md",
-      "computedHash": "c2d1e123a88dc7415b62b1fd2acbbc33e16c575c6552f9dac942f66b47111977"
+      "source": "Luckmorecat/skills",
+      "sourceType": "github"
     },
     "domain-modeling": {
-      "source": "mattpocock/skills",
-      "sourceType": "github",
+      "commit": "1fffdf0c54d934d4cde43044cdf7477ec5284dfd",
+      "computedHash": "0309daaa3e5520b6a1d9c8496bb20284c478748148910730294311ee5690e364",
       "skillPath": "skills/engineering/domain-modeling/SKILL.md",
-      "computedHash": "b78689833404148c769077355e12dbe5ad996a158a1e21e58ddf169e439d9d8c"
+      "source": "mattpocock/skills",
+      "sourceType": "github"
     },
     "improve-codebase-architecture": {
-      "source": "mattpocock/skills",
-      "sourceType": "github",
+      "commit": "1fffdf0c54d934d4cde43044cdf7477ec5284dfd",
+      "computedHash": "5d69191136d3a0d622ff3a4a07dfa96ec286326380946b8a5e335d5cb6f6b8bc",
       "skillPath": "skills/engineering/improve-codebase-architecture/SKILL.md",
-      "computedHash": "f0820b18426a7d9a6c823a890988ba0ac70bf0fd596d30d7ef07c88558728c23"
+      "source": "mattpocock/skills",
+      "sourceType": "github"
     },
     "pr": {
-      "source": "mattpocock/skills",
-      "sourceType": "github",
+      "commit": "1fffdf0c54d934d4cde43044cdf7477ec5284dfd",
+      "computedHash": "a66195583d0f9323004cdd4da169f93449071f29023671f3e31a916e740f6861",
       "skillPath": "skills/engineering/pr/SKILL.md",
-      "computedHash": "a66195583d0f9323004cdd4da169f93449071f29023671f3e31a916e740f6861"
+      "source": "mattpocock/skills",
+      "sourceType": "github"
     },
     "show-me": {
-      "source": "Luckmorecat/skills",
       "commit": "2d51cd690c8f39e37038b49c1c953d28dc651bf8",
-      "sourceType": "github",
+      "computedHash": "8e608cf77665b1c25ecad5dbce4af3815b94eb93778fb58e4cbde5bda2e442d5",
       "skillPath": "skills/show-me/SKILL.md",
-      "computedHash": "8e608cf77665b1c25ecad5dbce4af3815b94eb93778fb58e4cbde5bda2e442d5"
+      "source": "Luckmorecat/skills",
+      "sourceType": "github"
+    },
+    "stitch": {
+      "commit": "f40c9932d0b91e983dbf29936769a27e9d25910c",
+      "computedHash": "c2f58dbb40770d6181cf1e6229499e2b2c63de81c5dfa6c2c26995e9509bfbf0",
+      "skillPath": "skills/stitch/SKILL.md",
+      "source": "Luckmorecat/skills",
+      "sourceType": "github"
     },
     "weave": {
-      "source": "Luckmorecat/skills",
-      "commit": "16671bc28e55616b45d7e63b624fec231d9852b3",
-      "sourceType": "github",
+      "commit": "f40c9932d0b91e983dbf29936769a27e9d25910c",
+      "computedHash": "de2eb470f7802db271e84b5991724cf0258ddf273afce73f1165e846a04dcdf8",
       "skillPath": "skills/weave/SKILL.md",
-      "computedHash": "63d06b8b8ba3f58fe34dae86651c45c1267d5de14e11beb85af6935ba6555f3a"
+      "source": "Luckmorecat/skills",
+      "sourceType": "github"
     },
     "wire": {
-      "source": "Luckmorecat/skills",
       "commit": "67181d00d514e56814492f7a6d7341b00a7aa968",
-      "sourceType": "github",
+      "computedHash": "823bcfe92555e3e15f87f1bea083b9b52efc5960a45733c5bfa0398e012ebd64",
       "skillPath": "skills/wire/SKILL.md",
-      "computedHash": "823bcfe92555e3e15f87f1bea083b9b52efc5960a45733c5bfa0398e012ebd64"
+      "source": "Luckmorecat/skills",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }

@@ -14,7 +14,7 @@ The **work contract** is whatever approved document the caller supplies, and its
 
 ## 1. Pin the change
 
-Require a fixed point, in this order: the revision the caller supplies; the merge base against the default branch; otherwise ask the user for a commit, branch, tag, or merge base. Resolve it with `git rev-parse` and require a non-empty review target. A fixed point with no commits behind it, the empty tree of a repository whose first commit has not landed, has no commit log: review the diff alone.
+Require a fixed point, in this order: the revision the caller supplies; the merge base against the default branch; otherwise ask the user for a commit, branch, tag, or merge base. Resolve it with `git rev-parse` and require a non-empty review target. When the fixed point is the empty tree of a repository whose first commit had not landed, review the diff alone while no commit exists, and with two dots (`git diff <fixed-point>..HEAD`) once one does, since a tree has no merge base.
 
 Review committed changes with `git diff <fixed-point>...HEAD` and `git log <fixed-point>..HEAD --oneline`. Add staged, unstaged, and untracked changes. Exclude paths in the caller's pre-existing dirty snapshot and any later unrelated changes they identify. Path exclusions do not separate hunks: stop when target work overlaps an excluded path and cannot be separated safely.
 
