@@ -92,6 +92,7 @@ var roomGuestPolicies = map[string]roomGuestPolicy{
 	"getRoomLink":      roomScoped,
 	"replaceRoomLink":  roomScoped,
 	"uploadAttachment": roomScoped,
+	"wipeRoom":         roomScoped,
 
 	"getAttachment":        attachmentScoped,
 	"getAttachmentContent": attachmentScoped,

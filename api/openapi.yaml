@@ -1765,6 +1765,38 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Error"
+  /api/rooms/{id}:
+    parameters:
+      - $ref: "#/components/parameters/RoomId"
+    delete:
+      operationId: wipeRoom
+      tags: [rooms]
+      summary: Wipe a private room.
+      description: >-
+        Wipes a private room for good: the room, its messages and their
+        reactions, its attachments and their files, room access, the room link
+        and voice grants are removed, and its voice ends. Each identity that
+        had room access receives `room.access.ended` with reason `wiped`. A
+        room guest left with no room access and with no messages or
+        attachments anywhere is removed with its sessions: its live
+        connections receive that event and then close with code 4001, and its
+        cookie is refused from then on. Afterwards the room's ID answers as a
+        room that does not exist and its room link answers `invalid_link`.
+        Only the room creator may; a room the caller may not see answers as a
+        room that does not exist. The operator can wipe private rooms too, and
+        the server wipes a private room that stays unused for the operator's
+        idle period.
+      responses:
+        "204":
+          description: The room is wiped.
+        "401":
+          $ref: "#/components/responses/VisitorRequired"
+        "403":
+          $ref: "#/components/responses/NotRoomCreator"
+        "404":
+          $ref: "#/components/responses/RoomNotFound"
+        default:
+          $ref: "#/components/responses/Error"
   /api/rooms/{id}/link:
     parameters:
       - $ref: "#/components/parameters/RoomId"

@@ -193,10 +193,7 @@ func (s *Service) keepRoomGuests(ctx context.Context, tx *sql.Tx, effects *Effec
 	if s.roomAccess == nil {
 		return nil
 	}
-	guests, err := identities(ctx, tx, `SELECT DISTINCT t.identity_id FROM sessions t JOIN access g ON g.id=1
-		WHERE t.account_id IS NULL AND t.access_generation=g.generation AND t.expires_at>?
-		AND NOT EXISTS(SELECT 1 FROM accounts a WHERE a.identity_id=t.identity_id)
-		ORDER BY t.identity_id`, s.now().Unix())
+	guests, err := identities(ctx, tx, "SELECT DISTINCT t.identity_id "+serverGuestSessions+" ORDER BY t.identity_id", s.now().Unix())
 	if err != nil {
 		return err
 	}

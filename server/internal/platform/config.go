@@ -55,6 +55,9 @@ type Config struct {
 	// PrivateRoomIdle is how long a private room may go unused before it is
 	// wiped.
 	PrivateRoomIdle time.Duration
+	// PrivateRoomAttachmentBytes is each private room's own posted-file
+	// quota. Its files still count toward AttachmentPostedBytes.
+	PrivateRoomAttachmentBytes int64
 }
 
 // Environment variables read by LoadConfig.
@@ -77,7 +80,8 @@ const (
 	EnvLiveKitAPISecret = "FALKY_LIVEKIT_API_SECRET"
 	EnvVoiceRoomCap     = "FALKY_VOICE_ROOM_CAP"
 
-	EnvPrivateRoomIdleDays = "FALKY_PRIVATE_ROOM_IDLE_DAYS"
+	EnvPrivateRoomIdleDays        = "FALKY_PRIVATE_ROOM_IDLE_DAYS"
+	EnvPrivateRoomAttachmentBytes = "FALKY_PRIVATE_ROOM_ATTACHMENT_BYTES"
 )
 
 // maxSocketPath is the longest Unix socket path Linux accepts.
@@ -113,6 +117,8 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		VoiceRoomCap:          defaultVoiceRoomCap,
 		AttachmentPostedBytes: 5_000_000_000,
 		PrivateRoomIdle:       defaultPrivateRoomIdleDays * 24 * time.Hour,
+
+		PrivateRoomAttachmentBytes: 500_000_000,
 	}
 	cfg.AttachmentRoot = valueOr(getenv(EnvAttachmentRoot), filepath.Join(filepath.Dir(cfg.DBPath), "attachments"))
 	if v := getenv(EnvAttachmentPostedBytes); v != "" {
@@ -121,6 +127,13 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 			return Config{}, fmt.Errorf("%s must be a positive whole number of bytes", EnvAttachmentPostedBytes)
 		}
 		cfg.AttachmentPostedBytes = quota
+	}
+	if v := getenv(EnvPrivateRoomAttachmentBytes); v != "" {
+		quota, err := strconv.ParseInt(v, 10, 64)
+		if err != nil || quota <= 0 {
+			return Config{}, fmt.Errorf("%s must be a positive whole number of bytes", EnvPrivateRoomAttachmentBytes)
+		}
+		cfg.PrivateRoomAttachmentBytes = quota
 	}
 	if err := cfg.LogLevel.UnmarshalText([]byte(valueOr(getenv(EnvLogLevel), "info"))); err != nil {
 		return Config{}, fmt.Errorf("%s: %w", EnvLogLevel, err)

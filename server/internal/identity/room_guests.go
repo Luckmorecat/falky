@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -41,15 +42,20 @@ func WithRoomAccess(hasAccess RoomAccessCheck) Option {
 func ServerAccess(ctx context.Context, q Querier, identityID string, now time.Time) (bool, error) {
 	var ok bool
 	err := q.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM accounts WHERE identity_id=? AND disabled=0)
-		OR EXISTS(SELECT 1 FROM sessions t JOIN access g ON g.id=1
-			WHERE t.identity_id=? AND t.account_id IS NULL AND t.access_generation=g.generation AND t.expires_at>?
-				AND NOT EXISTS(SELECT 1 FROM accounts x WHERE x.identity_id=t.identity_id))`,
-		identityID, identityID, now.Unix()).Scan(&ok)
+		OR EXISTS(SELECT 1 `+serverGuestSessions+` AND t.identity_id=?)`,
+		identityID, now.Unix(), identityID).Scan(&ok)
 	if err != nil {
 		return false, fmt.Errorf("check server access: %w", err)
 	}
 	return ok, nil
 }
+
+// serverGuestSessions selects the guest sessions that give server access: not
+// expired at the first argument, in Unix seconds, bound to the current access
+// link, and of identities that are not accounts.
+const serverGuestSessions = `FROM sessions t JOIN access g ON g.id=1
+	WHERE t.account_id IS NULL AND t.access_generation=g.generation AND t.expires_at>?
+		AND NOT EXISTS(SELECT 1 FROM accounts x WHERE x.identity_id=t.identity_id)`
 
 // RoomGuest reports whether the identity identityID is a room guest at now:
 // not an account, and without server access.
@@ -79,7 +85,8 @@ func MayCreatePrivateRooms(ctx context.Context, q Querier, identityID string) (b
 
 // Markers are what an identity may do beyond its own rooms, as clients show it.
 type Markers struct {
-	// RoomGuest is set for an identity without server access.
+	// RoomGuest is set for a room guest: not an account, and without server
+	// access.
 	RoomGuest bool
 	// MayCreatePrivateRooms is set for an account the operator allows to.
 	MayCreatePrivateRooms bool
@@ -87,7 +94,7 @@ type Markers struct {
 
 // Markers reads the markers of the identity identityID.
 func (s *Service) Markers(ctx context.Context, identityID string) (Markers, error) {
-	server, err := ServerAccess(ctx, s.db.Read(), identityID, s.now())
+	roomGuest, err := RoomGuest(ctx, s.db.Read(), identityID, s.now())
 	if err != nil {
 		return Markers{}, err
 	}
@@ -95,7 +102,7 @@ func (s *Service) Markers(ctx context.Context, identityID string) (Markers, erro
 	if err != nil {
 		return Markers{}, err
 	}
-	return Markers{RoomGuest: !server, MayCreatePrivateRooms: create}, nil
+	return Markers{RoomGuest: roomGuest, MayCreatePrivateRooms: create}, nil
 }
 
 // SetPrivateRooms marks the account accountID as allowed to create private
@@ -241,11 +248,10 @@ func (s *Service) claimAsServer(ctx context.Context, tx *sql.Tx, v Visitor, now 
 	return err
 }
 
-// yields reports whether the identity holderID yields its name to an identity
-// with server access: whether it is a room guest.
-func (s *Service) yields(ctx context.Context, q Querier, holderID string) (bool, error) {
-	server, err := ServerAccess(ctx, q, holderID, s.now())
-	return !server, err
+// yields reports whether the identity holderID yields its name at now to an
+// identity with server access: whether it is a room guest.
+func (s *Service) yields(ctx context.Context, q Querier, holderID string, now time.Time) (bool, error) {
+	return RoomGuest(ctx, q, holderID, now)
 }
 
 // displace gives the room guest holderID another name. The caller holds
@@ -333,4 +339,67 @@ func truncate(s string, n int) string {
 		return s
 	}
 	return string([]rune(s)[:n])
+}
+
+// RemoveRoomGuests removes, within tx, each of the identities ids that is a
+// room guest without room access and that keeps does not report as keeping:
+// the identity with its sessions, profile and unfinished ceremonies. Messages,
+// reactions, attachments and voice grants do not refer to identities, so the
+// caller decides through keeps what of theirs stops a removal; voice grants
+// are cleaned up apart. Without a room access check nobody is removed. It
+// returns the identities removed; pass them to ReleaseNames once tx commits.
+func (s *Service) RemoveRoomGuests(ctx context.Context, tx *sql.Tx, ids []string, keeps func(ctx context.Context, identityID string) (bool, error)) ([]string, error) {
+	if s.roomAccess == nil {
+		return nil, nil
+	}
+	now := s.now()
+	var removed []string
+	for _, id := range ids {
+		remove, err := s.removable(ctx, tx, id, now, keeps)
+		if err != nil {
+			return nil, err
+		}
+		if !remove {
+			continue
+		}
+		for _, query := range []string{
+			"DELETE FROM sessions WHERE identity_id=?",
+			"DELETE FROM account_ceremonies WHERE identity_id=?",
+			"DELETE FROM profiles WHERE identity_id=?",
+			"DELETE FROM identities WHERE id=?",
+		} {
+			if _, err := tx.ExecContext(ctx, query, id); err != nil {
+				return nil, err
+			}
+		}
+		removed = append(removed, id)
+	}
+	return removed, nil
+}
+
+// removable reports whether RemoveRoomGuests removes the identity id.
+func (s *Service) removable(ctx context.Context, tx *sql.Tx, id string, now time.Time, keeps func(context.Context, string) (bool, error)) (bool, error) {
+	if guest, err := RoomGuest(ctx, tx, id, now); err != nil || !guest {
+		return false, err
+	}
+	if has, err := s.roomAccess(ctx, tx, id); err != nil || has {
+		return false, err
+	}
+	keep, err := keeps(ctx, id)
+	return err == nil && !keep, err
+}
+
+// ReleaseNames drops the names that the identities ids, which
+// RemoveRoomGuests removed, still hold.
+func (s *Service) ReleaseNames(ids []string) {
+	if len(ids) == 0 {
+		return
+	}
+	s.reservations.mu.Lock()
+	defer s.reservations.mu.Unlock()
+	for key, h := range s.reservations.held {
+		if slices.Contains(ids, h.visitorID) {
+			delete(s.reservations.held, key)
+		}
+	}
 }

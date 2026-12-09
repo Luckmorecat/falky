@@ -195,8 +195,10 @@ func (s *server) roomBody(r rooms.Room, viewerID string) api.Room {
 	}
 	body := api.Room{Id: r.ID, Name: r.Name, Occupancy: occupancy}
 	if r.Private {
-		wipesAt := r.WipesAt
-		body.Private, body.WipesAt, body.IsCreator = true, &wipesAt, r.CreatorID == viewerID
+		body.Private, body.IsCreator = true, r.CreatorID == viewerID
+		if wipesAt := r.WipesAt; !wipesAt.IsZero() {
+			body.WipesAt = &wipesAt
+		}
 	}
 	return body
 }

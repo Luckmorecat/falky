@@ -94,7 +94,7 @@ func (s *Service) takeFromRoomGuest(ctx context.Context, tx *sql.Tx, key, identi
 	if !held {
 		return nil
 	}
-	yields, err := s.yields(ctx, tx, holder)
+	yields, err := s.yields(ctx, tx, holder, now)
 	if err != nil {
 		return err
 	}
@@ -144,6 +144,7 @@ func (s *Service) RenameWithEffects(ctx context.Context, visitorID, name string)
 
 	s.reservations.mu.Lock()
 	defer s.reservations.mu.Unlock()
+	now := s.now()
 	var effects Effects
 	err = s.db.Write(ctx, func(tx *sql.Tx) error {
 		if err := s.reservedName(ctx, tx, key, visitorID); err != nil {
@@ -160,15 +161,15 @@ func (s *Service) RenameWithEffects(ctx context.Context, visitorID, name string)
 			_, err := tx.ExecContext(ctx, "UPDATE accounts SET name_key=? WHERE identity_id=?", key, visitorID)
 			return err
 		}
-		roomGuest, err := s.yields(ctx, tx, visitorID)
+		roomGuest, err := s.yields(ctx, tx, visitorID, now)
 		if err != nil {
 			return err
 		}
 		if roomGuest {
-			if s.reservations.takenBy(key, visitorID, s.now()) {
+			if s.reservations.takenBy(key, visitorID, now) {
 				return ErrNameTaken
 			}
-		} else if err := s.takeFromRoomGuest(ctx, tx, key, visitorID, s.now(), false, &effects); err != nil {
+		} else if err := s.takeFromRoomGuest(ctx, tx, key, visitorID, now, false, &effects); err != nil {
 			return err
 		}
 		res, err := tx.ExecContext(ctx, "UPDATE identities SET name = ? WHERE id = ?", name, visitorID)
@@ -234,7 +235,7 @@ func (s *Service) ConnectWithEffects(ctx context.Context, identityID string) (di
 	if err != nil {
 		return nil, Effects{}, fmt.Errorf("connect visitor: %w", err)
 	}
-	roomGuest, err := s.yields(ctx, s.db.Read(), identityID)
+	roomGuest, err := s.yields(ctx, s.db.Read(), identityID, now)
 	if err != nil {
 		return nil, Effects{}, fmt.Errorf("connect visitor: %w", err)
 	}

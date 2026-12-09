@@ -3,8 +3,10 @@ package attachments
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"os"
+	"slices"
 	"strings"
 	"time"
 )
@@ -76,6 +78,16 @@ func (s *Store) Consume(ctx context.Context, tx *sql.Tx, owner, room, message st
 	if total > s.limits.PostedBytes {
 		return nil, nil, ErrQuota
 	}
+	capped := false
+	if s.roomQuota > 0 && len(ids) > 0 {
+		var err error
+		if capped, err = s.private(ctx, tx, room); err != nil {
+			return nil, nil, err
+		}
+		if capped && total > s.roomQuota {
+			return nil, nil, ErrQuota
+		}
+	}
 	if len(ids) == 0 {
 		return out, nil, nil
 	}
@@ -91,29 +103,34 @@ func (s *Store) Consume(ctx context.Context, tx *sql.Tx, owner, room, message st
 		return nil, nil, err
 	}
 	var victims []record
+	// A room with a quota of its own gives up its own oldest files first;
+	// whatever they free also counts toward the server-wide quota.
+	if capped {
+		var roomUsed int64
+		if err := tx.QueryRowContext(ctx, `SELECT coalesce(sum(reserved),0) FROM attachments WHERE room_id=? AND state='posted'`, room).Scan(&roomUsed); err != nil {
+			return nil, nil, err
+		}
+		if roomUsed > s.roomQuota-total {
+			var err error
+			// Every posted file of the room together frees enough: no one
+			// message may exceed the room's quota.
+			if victims, _, err = oldestPosted(ctx, tx, `room_id=? AND state='posted'`, []any{room}, nil, roomUsed, s.roomQuota-total); err != nil {
+				return nil, nil, err
+			}
+			for _, r := range victims {
+				used -= r.reserved
+			}
+		}
+	}
 	if used > s.limits.PostedBytes-total {
-		rows, err := tx.QueryContext(ctx, `SELECT `+columns+` FROM attachments WHERE state='posted' ORDER BY message_id,position`)
+		more, left, err := oldestPosted(ctx, tx, `state='posted'`, nil, victims, used, s.limits.PostedBytes-total)
 		if err != nil {
 			return nil, nil, err
 		}
-		for rows.Next() {
-			r, err := scan(rows)
-			if err != nil {
-				_ = rows.Close()
-				return nil, nil, err
-			}
-			victims = append(victims, r)
-			used -= r.reserved
-			if used <= s.limits.PostedBytes-total {
-				break
-			}
-		}
-		if err = errors.Join(rows.Err(), rows.Close()); err != nil {
-			return nil, nil, err
-		}
-		if used > s.limits.PostedBytes-total {
+		if left > s.limits.PostedBytes-total {
 			return nil, nil, ErrQuota
 		}
+		victims = append(victims, more...)
 	}
 	events := make([]Expiry, 0, len(victims))
 	for _, r := range victims {
@@ -128,4 +145,63 @@ func (s *Store) Consume(ctx context.Context, tx *sql.Tx, owner, room, message st
 		}
 	}
 	return out, events, nil
+}
+
+// oldestPosted picks, within tx, the posted files that where selects, oldest
+// publication first and skipping those in chosen, until used, less what they
+// free, is at most want. It returns them and what is left used.
+func oldestPosted(ctx context.Context, tx *sql.Tx, where string, args []any, chosen []record, used, want int64) ([]record, int64, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT `+columns+` FROM attachments WHERE `+where+` ORDER BY message_id,position`, args...)
+	if err != nil {
+		return nil, 0, err
+	}
+	var victims []record
+	for used > want && rows.Next() {
+		r, err := scan(rows)
+		if err != nil {
+			_ = rows.Close()
+			return nil, 0, err
+		}
+		if slices.ContainsFunc(chosen, func(c record) bool { return c.ID == r.ID }) {
+			continue
+		}
+		victims = append(victims, r)
+		used -= r.reserved
+	}
+	return victims, used, errors.Join(rows.Err(), rows.Close())
+}
+
+// OwnsOutside reports, within tx, whether owner owns an attachment in a room
+// not among roomIDs that would outlast owner's identity: a posted file, or a
+// draft being uploaded, ready to post or waiting for its files to go. A draft
+// that expired or was cancelled and whose files are gone does not count.
+func OwnsOutside(ctx context.Context, tx *sql.Tx, owner string, roomIDs []string) (bool, error) {
+	excluded, err := json.Marshal(roomIDs)
+	if err != nil {
+		return false, err
+	}
+	var owns bool
+	err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM attachments WHERE owner_id=?
+		AND room_id NOT IN (SELECT value FROM json_each(?))
+		AND (message_id IS NOT NULL OR state IN ('incoming','ready') OR cleanup=1))`, owner, string(excluded)).Scan(&owns)
+	return owns, err
+}
+
+// OwnersIn returns, within tx, the identities that own an attachment in the
+// room roomID, whatever its state.
+func OwnersIn(ctx context.Context, tx *sql.Tx, roomID string) ([]string, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT owner_id FROM attachments WHERE room_id=? ORDER BY owner_id`, roomID)
+	if err != nil {
+		return nil, err
+	}
+	var owners []string
+	for rows.Next() {
+		var owner string
+		if err := rows.Scan(&owner); err != nil {
+			_ = rows.Close()
+			return nil, err
+		}
+		owners = append(owners, owner)
+	}
+	return owners, errors.Join(rows.Err(), rows.Close())
 }

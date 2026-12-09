@@ -6,6 +6,8 @@
 //	falky migrate                   apply pending migrations and exit
 //	falky room create <name>        create a room in the running server and print its ID
 //	falky room rename <id> <name>   rename a room in the running server
+//	falky room list-private         list private rooms, their creators and when each is wiped
+//	falky room wipe <id>            wipe a private room and everything in it
 //	falky link show                 print the access link of the running server
 //	falky link rotate               replace the access link, ending guest access, and print it
 //	falky health live|ready         probe the running server's health and fail unless it is live or ready
@@ -44,6 +46,7 @@ import (
 	"github.com/kisshot/falky/server/internal/rooms"
 	"github.com/kisshot/falky/server/internal/scheduler"
 	"github.com/kisshot/falky/server/internal/voice"
+	"github.com/kisshot/falky/server/internal/wipes"
 )
 
 const usage = `usage: falky <command>
@@ -53,6 +56,8 @@ commands:
   migrate                   apply pending migrations and exit
   room create <name>        create a room in the running server and print its ID
   room rename <id> <name>   rename a room in the running server
+  room list-private         list private rooms, their creators and when each is wiped
+  room wipe <id>            wipe a private room and everything in it
   link show                 print the access link of the running server
   link rotate               replace the access link, ending guest access, and print it
   invitation create         create a seven-day single-use account invitation
@@ -138,6 +143,13 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdin i
 		operator = func(ctx context.Context, cfg platform.Config, _ io.Writer) error {
 			return roomRename(ctx, cfg, args[2], args[3])
 		}
+	case slices.Equal(args, []string{"room", "list-private"}):
+		operator = privateRooms
+	case len(args) == 3 && slices.Equal(args[:2], []string{"room", "wipe"}):
+		command = "room wipe"
+		operator = func(ctx context.Context, cfg platform.Config, _ io.Writer) error {
+			return admin.NewClient(cfg.AdminSocket).WipeRoom(ctx, args[2])
+		}
 	case slices.Equal(args, []string{"link", "show"}):
 		operator = linkShow
 	case slices.Equal(args, []string{"link", "rotate"}):
@@ -199,6 +211,15 @@ func roomCreate(ctx context.Context, cfg platform.Config, stdout io.Writer, name
 // roomRename renames the room id to name in the running server.
 func roomRename(ctx context.Context, cfg platform.Config, id, name string) error {
 	return admin.NewClient(cfg.AdminSocket).RenameRoom(ctx, id, name)
+}
+
+// privateRooms prints the running server's private rooms as JSON.
+func privateRooms(ctx context.Context, cfg platform.Config, stdout io.Writer) error {
+	list, err := admin.NewClient(cfg.AdminSocket).PrivateRooms(ctx)
+	if err != nil {
+		return err
+	}
+	return json.NewEncoder(stdout).Encode(list)
 }
 
 // linkShow prints the access link the running server answers with.
@@ -394,6 +415,9 @@ func serveOn(ctx context.Context, logger *slog.Logger, cfg platform.Config, db *
 	if cfg.AttachmentPostedBytes > 0 {
 		options = append(options, attachments.WithPostedQuota(cfg.AttachmentPostedBytes))
 	}
+	if cfg.PrivateRoomAttachmentBytes > 0 {
+		options = append(options, attachments.WithPrivateRoomQuota(cfg.PrivateRoomAttachmentBytes, rooms.IsPrivate))
+	}
 	store, err := attachments.New(db, root, options...)
 	if err != nil {
 		return errors.Join(err, ls.close())
@@ -410,6 +434,7 @@ func serveOn(ctx context.Context, logger *slog.Logger, cfg platform.Config, db *
 	}, voice.WithDB(db), voice.WithPublisher(events.OccupancyChanged), voice.WithLogger(logger))
 	health.Optional("livekit", vs.Check)
 	lifecycle := &httpapi.Lifecycle{Enforce: httpapi.Enforcer(events, vs)}
+	ws := wipes.New(wipes.Deps{Rooms: rs, Identity: ident, Attachments: store, Voice: vs, Gate: lifecycle, Wiped: events.RoomWiped, Logger: logger})
 	handlers := httpapi.New(httpapi.Deps{
 		Lifecycle: lifecycle,
 		Logger:    logger,
@@ -419,6 +444,7 @@ func serveOn(ctx context.Context, logger *slog.Logger, cfg platform.Config, db *
 		Rooms:     rs,
 		Chat: chat.New(db,
 			chat.WithAttachments(store),
+			chat.WithUse(rooms.Use),
 			chat.WithPostLimit(platform.NewLimiter(postBurst, postInterval, time.Now)),
 			chat.WithPublisher(events.MessageCreated),
 			chat.WithUpdatePublisher(events.MessageUpdated),
@@ -430,11 +456,12 @@ func serveOn(ctx context.Context, logger *slog.Logger, cfg platform.Config, db *
 		Live:          hub,
 		PublicOrigin:  cfg.PublicOrigin,
 		Attachments:   store,
+		Wipes:         ws,
 		Shutdown:      runCtx,
 	})
 	adminHandler := admin.Handler(admin.Deps{
 		Lifecycle: lifecycle, Logger: logger, Identity: ident, Rooms: rs,
-		DB: db, SnapshotDir: cfg.SnapshotDir,
+		DB: db, SnapshotDir: cfg.SnapshotDir, Wipes: ws,
 	})
 
 	errorLog := slog.NewLogLogger(logger.Handler(), slog.LevelWarn)
@@ -476,6 +503,13 @@ func serveOn(ctx context.Context, logger *slog.Logger, cfg platform.Config, db *
 			scheduler.Job{Interval: time.Minute, Run: func(ctx context.Context) {
 				if err := store.Recover(ctx); err != nil && ctx.Err() == nil {
 					logger.ErrorContext(ctx, "attachment cleanup failed", "error", err)
+				}
+			}},
+			scheduler.Job{Interval: time.Minute, Startup: true, Run: func(ctx context.Context) {
+				operationCtx, cancel := context.WithTimeout(ctx, time.Minute)
+				defer cancel()
+				if err := ws.Sweep(operationCtx); err != nil && ctx.Err() == nil {
+					logger.WarnContext(ctx, "private room wipe pass failed", "error", err)
 				}
 			}},
 		)

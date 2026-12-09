@@ -486,8 +486,10 @@ instance, protecting any original bundle referenced by a pending attempt.
 Unrelated files and incomplete bundles are left alone. Pruning failure preserves
 the new complete backup and reports failure; after successful deployment it is
 a warning rather than a false deployment failure. Keep complete bundles off the
-VPS too. They contain the access link and LiveKit secret. Runtime caches currently
-have no automatic garbage collection; monitor disk usage.
+VPS too. They contain the access link and LiveKit secret, and keep what a later
+private room wipe removed until they rotate out (see *Private rooms*).
+Runtime caches currently have no automatic garbage collection; monitor disk
+usage.
 
 Host-owned timers call the stable `/srv/<instance>/manage.sh backup`, wait up to
 15 minutes for the lock and have a 20-minute timeout. Production runs at 03:00 UTC,
@@ -815,6 +817,86 @@ A link issuer approves a candidate code; a QR approver explicitly confirms the
 request. The independent request-binding cookie survives logout. Approval and
 redelivery stop at the original five-minute deadline, while completed account
 sessions retain their normal absolute lifetime.
+
+### Private rooms
+
+Accounts the operator marks may each create up to five private rooms. A private
+room is open only to identities with room access: its room creator and whoever
+opened its room link. Room guests, who entered by a room link alone, see only
+the private rooms they have room access to. These commands use the admin socket
+as above:
+
+```sh
+./compose.sh exec falky /falky account allow-private-rooms ACCOUNT_ID
+./compose.sh exec falky /falky account disallow-private-rooms ACCOUNT_ID
+./compose.sh exec falky /falky room list-private
+./compose.sh exec falky /falky room wipe ROOM_ID
+```
+
+`account list` shows the mark. A change applies from the account's next request
+without a restart. Disallowing stops new private rooms only; the account's
+existing rooms carry on until they are wiped. `room list-private` prints JSON:
+each private room's ID, name, room creator ID and name, last use, wipe date, and
+`Wiping` while a wipe is still finishing. It names rooms and their creators;
+keep its output private. `room wipe` wipes one private room at once, whoever
+created it, and refuses ordinary rooms. The room creator can also wipe their
+room in the app.
+
+A private room is used when a message is posted in it and while anyone is in its
+voice; reading it, opening its link or staying connected does not count.
+`FALKY_PRIVATE_ROOM_IDLE_DAYS` (a whole number of days from 1 to 36500, default
+30) sets how long a room may go unused. Set it, and the private room file quota
+below, in `deploy/.env` (on the VPS, the instance's `.env`) like the other
+settings, then apply them with `./compose.sh up --detach --no-build --wait`. A
+pass at startup and once a minute wipes each private room unused that long, but
+never one with someone in its voice or holding a voice grant for it. The wipe
+date shown in the app and by `room list-private` is the last use plus this
+period, so changing the setting moves every wipe date from the next start.
+
+A wipe removes the room, its messages, reactions, attachment rows and files,
+room access, room link and voice grants, and removes its voice participants.
+Connected identities with room access learn at once that the room is gone;
+afterwards its ID answers as a room that does not exist and its link as
+`invalid_link`. Room guests who had room access to the room or messages or
+attachments in it, and are left with no room access and no messages or
+attachments in another room that is not itself being wiped, are removed with
+their sessions, and their browsers return to the entry screen; their names
+become free. Room guests who still have messages or attachments elsewhere, for
+example in a room whose link was replaced, keep their identity. A removed room
+guest's reactions in other rooms and their expired or cancelled draft attachment
+rows stay as they are. Access ends first, in one transaction; files then go
+through attachment cleanup, so their bytes count toward the quotas until they
+are really gone. If removing content stops part-way (a file cannot be unlinked,
+or an upload to the room is still running), the room stays gone for everyone and
+the next pass finishes it. `room wipe` reports this and can be run again; the
+log shows `private room wipe pass failed` or attachment cleanup failures until
+it finishes.
+
+**Backups and snapshots taken before a wipe still hold what was wiped**: the
+room, its messages, reactions, attachment metadata, room link and removed room
+guests. They keep it until they rotate out: managed backups keep ten complete
+bundles and ten source snapshots per instance, while local `falky snapshot`
+files and copies kept off the VPS stay until you delete them. Attachment files
+are never in backups, so they are gone at once. Restoring such a backup brings
+the room back without its files; wipe it again if it must stay gone.
+
+Each private room also has its own posted-file quota,
+`FALKY_PRIVATE_ROOM_ATTACHMENT_BYTES` (positive, default 500,000,000 bytes).
+Posting files that would take a room over it expires that room's own oldest
+posted files first, as tombstones like the global quota's; a message whose files
+cannot fit by themselves is rejected. Private room files still count toward
+`FALKY_ATTACHMENT_POSTED_BYTES`, which stays the one bound on posted files: a
+post within its room's quota can still expire the oldest files of any room under
+the global quota. A leaked room link can therefore displace at most one room's
+quota of other rooms' files.
+
+The additive migrations `0018_private_rooms.sql` (private rooms and room
+access), `0019_room_guests.sql` (room guest sessions and the account mark) and
+`0020_private_room_wipes.sql` (the mark of a wipe in progress) keep every
+existing room ordinary and every existing session and its access. `serve` or
+`falky migrate` applies them. Snapshot before upgrading: an older binary cannot
+restore the newer migration set, and rolling back means restoring that snapshot
+with the older binary, losing private rooms made since.
 
 ### Logs and host state
 

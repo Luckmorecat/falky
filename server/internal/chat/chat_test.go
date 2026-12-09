@@ -363,3 +363,12 @@ func TestMessagesArePublishedInTheOrderTheyAreCommitted(t *testing.T) {
 		t.Errorf("published %v, want the commit order %v with %s first", published, committed, first)
 	}
 }
+
+func TestPostingIntoARoomThatIsGoneAnswersNotFound(t *testing.T) {
+	f := newFixture(t, chat.WithUse(rooms.Use))
+	// As when a wipe finished after the poster was authorized.
+	if _, _, err := f.chat.Post(t.Context(), bob, "01JBX7A2K9D4F6H8M0P3R5T7VW", "k1", "hello"); !errors.Is(err, rooms.ErrNotFound) {
+		t.Errorf("Post into a room that is gone = %v, want rooms.ErrNotFound", err)
+	}
+	f.post(t, bob, f.lounge, "k2", "an ordinary room still takes messages")
+}

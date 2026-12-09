@@ -29,6 +29,8 @@ func TestLoadConfigDefaultsToLoopback(t *testing.T) {
 		LiveKitAPIURL:   "http://127.0.0.1:7880",
 		VoiceRoomCap:    8,
 		PrivateRoomIdle: 30 * 24 * time.Hour,
+
+		PrivateRoomAttachmentBytes: 500_000_000,
 	}
 	if cfg != want {
 		t.Errorf("cfg = %+v, want %+v", cfg, want)
@@ -62,6 +64,8 @@ func TestLoadConfigReadsEnvironment(t *testing.T) {
 		EnvLiveKitAPISecret:    "a-secret-of-at-least-32-characters",
 		EnvVoiceRoomCap:        "5",
 		EnvPrivateRoomIdleDays: "7",
+
+		EnvPrivateRoomAttachmentBytes: "1000",
 	}))
 	if err != nil {
 		t.Fatalf("LoadConfig: %v", err)
@@ -81,6 +85,8 @@ func TestLoadConfigReadsEnvironment(t *testing.T) {
 		LiveKitAPISecret: "a-secret-of-at-least-32-characters",
 		VoiceRoomCap:     5,
 		PrivateRoomIdle:  7 * 24 * time.Hour,
+
+		PrivateRoomAttachmentBytes: 1000,
 	}
 	if cfg != want {
 		t.Errorf("cfg = %+v, want %+v", cfg, want)
@@ -108,6 +114,9 @@ func TestLoadConfigRefusesBadValues(t *testing.T) {
 		"idle period negative":     {EnvPrivateRoomIdleDays: "-3"},
 		"idle period not days":     {EnvPrivateRoomIdleDays: "30d"},
 		"idle period too long":     {EnvPrivateRoomIdleDays: "36501"},
+		"room file cap zero":       {EnvPrivateRoomAttachmentBytes: "0"},
+		"room file cap negative":   {EnvPrivateRoomAttachmentBytes: "-1"},
+		"room file cap not bytes":  {EnvPrivateRoomAttachmentBytes: "500MB"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := LoadConfig(env(vars)); err == nil {

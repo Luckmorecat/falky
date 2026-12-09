@@ -49,7 +49,8 @@ func (l *Lifecycle) Unlock() {
 	}
 }
 
-func (l *Lifecycle) lock(ctx context.Context) error {
+// LockContext takes the gate as Lock does, unless ctx ends first.
+func (l *Lifecycle) LockContext(ctx context.Context) error {
 	select {
 	case l.semaphore() <- struct{}{}:
 		return nil
@@ -64,7 +65,7 @@ func (l *Lifecycle) Maintain(ctx context.Context, hub *realtime.Hub, voices *voi
 	err := func() error {
 		// Shutdown joins maintenance before canceling active HTTP requests.
 		// Waiting for an admission that holds the gate must remain cancellable.
-		if err := l.lock(ctx); err != nil {
+		if err := l.LockContext(ctx); err != nil {
 			return err
 		}
 		defer l.Unlock()

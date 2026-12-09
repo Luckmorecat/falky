@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -183,6 +184,28 @@ func (s *Service) cleanupGrants(ctx context.Context, grants []*voiceGrant) error
 	}
 	running.Wait()
 	return err
+}
+
+// GrantedRooms returns the rooms someone holds an unrevoked voice grant for, in
+// order: someone is in their voice, or holds a grant for it and is within the
+// idle grace. Unlike the view, grants are durable, so they show a room in use
+// even before the first listing after a restart. Grants are issued under the
+// lifecycle gate, so a caller holding it sees every grant there is.
+func (s *Service) GrantedRooms(ctx context.Context) ([]string, error) {
+	grants, err := s.allGrants(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var roomIDs []string
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, g := range grants {
+		if !g.revoked {
+			roomIDs = append(roomIDs, g.room)
+		}
+	}
+	slices.Sort(roomIDs)
+	return slices.Compact(roomIDs), nil
 }
 
 // CloseSignalling ends all proxied sockets during server shutdown.

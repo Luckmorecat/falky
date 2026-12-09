@@ -177,7 +177,9 @@ func (e Events) RoomChanged(r rooms.Room) {
 	change := api.RoomChange{Id: r.ID, Name: r.Name}
 	if r.Private {
 		change.Private = true
-		change.WipesAt = &r.WipesAt
+		if !r.WipesAt.IsZero() {
+			change.WipesAt = &r.WipesAt
+		}
 	}
 	e.publishTo(realtime.Event{RoomID: r.ID}, api.EventTypeRoomChanged, "", func(p *api.Event_Payload) error {
 		return p.FromRoomChange(change)
@@ -209,6 +211,46 @@ func (e Events) RoomAccessEnded(roomID string, reason api.RoomAccessEndedReason,
 		e.publishTo(realtime.Event{VisitorID: id}, api.EventTypeRoomAccessEnded, "", func(p *api.Event_Payload) error {
 			return p.FromRoomAccessEnded(api.RoomAccessEnded{RoomId: roomID, Reason: reason})
 		})
+	}
+}
+
+// RoomWiped tells the live connections of the identities that wiping the
+// private room roomID affected. holders are those whose room access to it the
+// wipe ended, and are sent room.access.ended. removed are the room guests the
+// wipe removed, holders or not; their connections close with
+// realtime.StatusRevoked, and for holders room.access.ended is the last event.
+// A removed identity that held no room access is sent nothing about a room it
+// could not see.
+func (e Events) RoomWiped(roomID string, holders, removed []string) {
+	var kept, removedHolders, removedOthers []string
+	for _, id := range holders {
+		if slices.Contains(removed, id) {
+			removedHolders = append(removedHolders, id)
+		} else {
+			kept = append(kept, id)
+		}
+	}
+	for _, id := range removed {
+		if !slices.Contains(holders, id) {
+			removedOthers = append(removedOthers, id)
+		}
+	}
+	e.RoomAccessEnded(roomID, api.RoomAccessEndedReasonWiped, kept...)
+	if e.Hub == nil {
+		return
+	}
+	if len(removedHolders) > 0 {
+		notice, err := encodeEvent(api.EventTypeRoomAccessEnded, "", func(p *api.Event_Payload) error {
+			return p.FromRoomAccessEnded(api.RoomAccessEnded{RoomId: roomID, Reason: api.RoomAccessEndedReasonWiped})
+		})
+		if err != nil {
+			// Without the notice, the close code still tells clients.
+			e.Logger.Error("room.access.ended not encoded", "error", err)
+		}
+		e.Hub.RevokeSessions(func(s identity.Session) bool { return slices.Contains(removedHolders, s.Visitor.ID) }, notice)
+	}
+	if len(removedOthers) > 0 {
+		e.Hub.RevokeSessions(func(s identity.Session) bool { return slices.Contains(removedOthers, s.Visitor.ID) }, nil)
 	}
 }
 

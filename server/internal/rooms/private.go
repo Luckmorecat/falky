@@ -26,7 +26,7 @@ var ErrNotAllowed = errors.New("may not create private rooms")
 var ErrPrivateRoomLimit = errors.New("private room limit reached")
 
 // ErrInvalidLink reports a room link secret that is no private room's: wrong,
-// or replaced, or the room's wiped.
+// or replaced, or its room wiped.
 var ErrInvalidLink = errors.New("invalid room link")
 
 // ErrNotCreator reports a caller who may see a room but is not its room
@@ -59,7 +59,7 @@ func (s *Service) CreatePrivate(ctx context.Context, creatorID, name string) (Ro
 			return ErrNotAllowed
 		}
 		var n int
-		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM private_rooms WHERE creator_id=?", creatorID).Scan(&n); err != nil {
+		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM private_rooms WHERE creator_id=? AND wiped_at IS NULL", creatorID).Scan(&n); err != nil {
 			return err
 		}
 		if n >= MaxPrivateRooms {
@@ -89,7 +89,7 @@ func (s *Service) CreatePrivate(ctx context.Context, creatorID, name string) (Ro
 // and nothing else about it. It fails with ErrInvalidLink.
 func (s *Service) Preview(ctx context.Context, secret string) (string, error) {
 	var name string
-	err := s.db.Read().QueryRowContext(ctx, "SELECT name FROM private_rooms WHERE link_hash=?", linkHash(secret)).Scan(&name)
+	err := s.db.Read().QueryRowContext(ctx, "SELECT name FROM private_rooms WHERE link_hash=? AND wiped_at IS NULL", linkHash(secret)).Scan(&name)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", ErrInvalidLink
 	}
@@ -130,7 +130,7 @@ func (s *Service) Admit(ctx context.Context, tx *sql.Tx, secret, identityID stri
 
 func (s *Service) admit(ctx context.Context, tx *sql.Tx, secret, identityID string) (string, bool, error) {
 	var roomID string
-	err := tx.QueryRowContext(ctx, "SELECT room_id FROM private_rooms WHERE link_hash=?", linkHash(secret)).Scan(&roomID)
+	err := tx.QueryRowContext(ctx, "SELECT room_id FROM private_rooms WHERE link_hash=? AND wiped_at IS NULL", linkHash(secret)).Scan(&roomID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", false, ErrInvalidLink
 	}
@@ -170,7 +170,7 @@ func (s *Service) Link(ctx context.Context, roomID, callerID string) (string, er
 // server access keep theirs. Only the room creator callerID may; it fails as
 // Link does.
 func (s *Service) ReplaceLink(ctx context.Context, roomID, callerID string) (string, []string, error) {
-	secret := rand.Text()
+	secret, now := rand.Text(), s.now()
 	var ended []string
 	err := s.db.Write(ctx, func(tx *sql.Tx) error {
 		return s.creatorOnly(ctx, tx, roomID, callerID, func(identity.Querier) error {
@@ -182,7 +182,7 @@ func (s *Service) ReplaceLink(ctx context.Context, roomID, callerID string) (str
 				return err
 			}
 			for _, id := range holders {
-				roomGuest, err := identity.RoomGuest(ctx, tx, id, s.now())
+				roomGuest, err := identity.RoomGuest(ctx, tx, id, now)
 				if err != nil {
 					return err
 				}
@@ -354,10 +354,14 @@ func accessHolders(ctx context.Context, q rowsQuerier, roomID string) ([]string,
 	return ids, errors.Join(rows.Err(), rows.Close())
 }
 
-// private is the private room id as stored.
+// private is the private room id as stored. Without an idle period its wipe
+// date is zero: it is never wiped for going unused.
 func (s *Service) private(id, name, creatorID string, lastUsed int64) Room {
-	used := time.Unix(lastUsed, 0).UTC()
-	return Room{ID: id, Name: name, Private: true, CreatorID: creatorID, LastUsed: used, WipesAt: used.Add(s.idle)}
+	r := Room{ID: id, Name: name, Private: true, CreatorID: creatorID, LastUsed: time.Unix(lastUsed, 0).UTC()}
+	if s.idle > 0 {
+		r.WipesAt = r.LastUsed.Add(s.idle)
+	}
+	return r
 }
 
 // linkHash is what a room link is looked up by.

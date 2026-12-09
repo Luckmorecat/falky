@@ -42,7 +42,8 @@ type Room struct {
 	CreatorID string
 	// LastUsed is when the room was last used.
 	LastUsed time.Time
-	// WipesAt is when the room is wiped if it stays unused.
+	// WipesAt is when the room is wiped if it stays unused; zero when it is
+	// never wiped for going unused.
 	WipesAt time.Time
 }
 
@@ -99,8 +100,8 @@ func WithNameCheck(nameTaken func(identity.Visitor) bool) Option {
 }
 
 // WithIdlePeriod sets how long a private room may go unused before it is
-// wiped, the operator's setting. Without it, a private room's wipe date is its
-// last use.
+// wiped, the operator's setting. Without it, or with zero, private rooms are
+// never wiped for going unused and have no wipe date.
 func WithIdlePeriod(idle time.Duration) Option {
 	return func(s *Service) { s.idle = idle }
 }

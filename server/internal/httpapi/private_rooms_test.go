@@ -49,10 +49,10 @@ func (p publicServer) guest(t *testing.T, name string) browser {
 	return browser{api: c, http: hc, id: p.enter(t, c, name).Id}
 }
 
-// createPrivate creates a private room named name as m.
-func createPrivate(t *testing.T, m browser, name string) api.CreatedPrivateRoom {
+// createPrivate creates a private room named name as b.
+func createPrivate(t *testing.T, b browser, name string) api.CreatedPrivateRoom {
 	t.Helper()
-	res, err := m.api.CreatePrivateRoomWithResponse(t.Context(), api.CreatePrivateRoomRequest{Name: name})
+	res, err := b.api.CreatePrivateRoomWithResponse(t.Context(), api.CreatePrivateRoomRequest{Name: name})
 	if err != nil {
 		t.Fatalf("CreatePrivateRoom: %v", err)
 	}
@@ -87,11 +87,11 @@ func (p publicServer) roomGuest(t *testing.T, secret, name string) (browser, api
 	return browser{api: c, http: hc, id: res.JSON201.Visitor.Id}, *res.JSON201
 }
 
-// openRoomLink opens the room link with secret as m and fails unless it
+// openRoomLink opens the room link with secret as b and fails unless it
 // succeeds.
-func openRoomLink(t *testing.T, m browser, secret string) api.Room {
+func openRoomLink(t *testing.T, b browser, secret string) api.Room {
 	t.Helper()
-	res, err := m.api.OpenRoomLinkWithResponse(t.Context(), api.RoomLinkSecret{Secret: secret})
+	res, err := b.api.OpenRoomLinkWithResponse(t.Context(), api.RoomLinkSecret{Secret: secret})
 	if err != nil {
 		t.Fatalf("OpenRoomLink: %v", err)
 	}
@@ -101,10 +101,10 @@ func openRoomLink(t *testing.T, m browser, secret string) api.Room {
 	return *res.JSON200
 }
 
-// listed is the rooms m lists, by ID.
-func listed(t *testing.T, m browser) map[string]api.Room {
+// listed is the rooms b lists, by ID.
+func listed(t *testing.T, b browser) map[string]api.Room {
 	t.Helper()
-	res, err := m.api.ListRoomsWithResponse(t.Context())
+	res, err := b.api.ListRoomsWithResponse(t.Context())
 	if err != nil {
 		t.Fatalf("ListRooms: %v", err)
 	}
@@ -118,10 +118,10 @@ func listed(t *testing.T, m browser) map[string]api.Room {
 	return rooms
 }
 
-// setColour saves palette as m's colour.
-func setColour(t *testing.T, m browser, palette api.PaletteName) {
+// setColour saves palette as b's colour.
+func setColour(t *testing.T, b browser, palette api.PaletteName) {
 	t.Helper()
-	res, err := m.api.SetMyColourWithResponse(t.Context(), api.ColourRequest{Palette: palette})
+	res, err := b.api.SetMyColourWithResponse(t.Context(), api.ColourRequest{Palette: palette})
 	if err != nil || res.StatusCode() != http.StatusOK {
 		t.Fatalf("SetMyColour = %v %v, want 200", res, err)
 	}
@@ -139,17 +139,17 @@ func nextOf(t *testing.T, ws *websocket.Conn, typ api.EventType) api.Event {
 }
 
 // sentinel makes the next event on ws be a colour change of its own identity
-// m and fails the test if any other event comes first: nothing was delivered
+// b and fails the test if any other event comes first: nothing was delivered
 // to ws between the last read and now.
-func sentinel(t *testing.T, ws *websocket.Conn, m browser) {
+func sentinel(t *testing.T, ws *websocket.Conn, b browser) {
 	t.Helper()
-	setColour(t, m, api.PaletteNameLime)
+	setColour(t, b, api.PaletteNameLime)
 	e := nextEvent(t, ws)
 	if e.Type != api.EventTypeVisitorColourChanged {
 		t.Fatalf("event %s %+v reached the connection, want nothing before its own colour change", e.Type, e)
 	}
 	c, err := e.Payload.AsVisitorColour()
-	if err != nil || c.VisitorId != m.id {
+	if err != nil || c.VisitorId != b.id {
 		t.Fatalf("colour change %+v, %v; want the connection's own", c, err)
 	}
 }
@@ -240,12 +240,12 @@ func TestAnAllowedAccountCreatesAPrivateRoomAndItsLink(t *testing.T) {
 	wantError(t, "CreatePrivateRoom with no name", invalid.StatusCode(), invalid.Body, http.StatusBadRequest, "invalid_name")
 
 	roomGuest, _ := p.roomGuest(t, secretOf(t, created.Link), "Rita")
-	for name, m := range map[string]browser{
+	for name, b := range map[string]browser{
 		"a guest":                        p.guest(t, "Gus"),
 		"a room guest":                   roomGuest,
 		"an account that is not allowed": p.account(t, "Bert", false),
 	} {
-		res, err := m.api.CreatePrivateRoomWithResponse(t.Context(), api.CreatePrivateRoomRequest{Name: "Mine"})
+		res, err := b.api.CreatePrivateRoomWithResponse(t.Context(), api.CreatePrivateRoomRequest{Name: "Mine"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -268,12 +268,16 @@ func TestASixthPrivateRoomIsRefusedWhileFiveExist(t *testing.T) {
 	// Another creator is not limited by Alice's rooms.
 	createPrivate(t, p.account(t, "Bob", true), "Room A")
 
-	// Until the wipe exists, the rows a wipe removes are removed by hand.
-	gone := created[2].Room.Id
-	for _, query := range []string{"DELETE FROM room_access WHERE room_id=?", "DELETE FROM private_rooms WHERE room_id=?", "DELETE FROM rooms WHERE id=?"} {
-		p.exec(t, query, gone)
+	wiped, err := alice.api.WipeRoomWithResponse(t.Context(), created[2].Room.Id)
+	if err != nil || wiped.StatusCode() != http.StatusNoContent {
+		t.Fatalf("WipeRoom = %v, %v; want 204", wiped, err)
 	}
 	createPrivate(t, alice, "Room F")
+	again, err := alice.api.CreatePrivateRoomWithResponse(t.Context(), api.CreatePrivateRoomRequest{Name: "Room G"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantError(t, "a sixth private room after the wipe was made up", again.StatusCode(), again.Body, http.StatusConflict, "private_room_limit")
 }
 
 func TestPrivateRoomNamesNeedNotBeUnique(t *testing.T) {
@@ -319,7 +323,7 @@ func TestTheRoomListShowsPrivateRoomsOnlyToRoomAccess(t *testing.T) {
 	rita, _ := p.roomGuest(t, secret, "Rita")
 
 	for name, tc := range map[string]struct {
-		m       browser
+		b       browser
 		want    []string
 		creator bool
 	}{
@@ -329,7 +333,7 @@ func TestTheRoomListShowsPrivateRoomsOnlyToRoomAccess(t *testing.T) {
 		"an account without":  {accountWithoutAccess, []string{lounge.ID}, false},
 		"a room guest":        {rita, []string{bookClub.Room.Id}, false},
 	} {
-		got := listed(t, tc.m)
+		got := listed(t, tc.b)
 		if ids := slices.Sorted(maps.Keys(got)); !slices.Equal(ids, slices.Sorted(slices.Values(tc.want))) {
 			t.Errorf("%s lists %v, want %v", name, ids, tc.want)
 			continue
@@ -362,7 +366,7 @@ func TestTheRoomListShowsPrivateRoomsOnlyToRoomAccess(t *testing.T) {
 // caller may not see must equal its answer for a room that does not exist.
 type roomScopedCall struct {
 	name string
-	do   func(m browser, roomID, messageID string) (int, []byte)
+	do   func(b browser, roomID, messageID string) (int, []byte)
 }
 
 func roomScopedCalls(t *testing.T, p publicServer) []roomScopedCall {
@@ -374,48 +378,52 @@ func roomScopedCalls(t *testing.T, p publicServer) []roomScopedCall {
 		return status, body
 	}
 	return []roomScopedCall{
-		{"listMessages", func(m browser, room, _ string) (int, []byte) {
-			r, err := m.api.ListMessagesWithResponse(ctx, room, nil)
+		{"listMessages", func(b browser, room, _ string) (int, []byte) {
+			r, err := b.api.ListMessagesWithResponse(ctx, room, nil)
 			return result(r.StatusCode(), r.Body, err)
 		}},
-		{"postMessage", func(m browser, room, _ string) (int, []byte) {
-			r, err := m.api.PostMessageWithResponse(ctx, room, api.PostMessageRequest{RequestKey: "probe-" + room, Body: "hello"})
+		{"postMessage", func(b browser, room, _ string) (int, []byte) {
+			r, err := b.api.PostMessageWithResponse(ctx, room, api.PostMessageRequest{RequestKey: "probe-" + room, Body: "hello"})
 			return result(r.StatusCode(), r.Body, err)
 		}},
-		{"editMessage", func(m browser, room, message string) (int, []byte) {
-			r, err := m.api.EditMessageWithResponse(ctx, room, message, api.EditMessageRequest{Body: "edited"})
+		{"editMessage", func(b browser, room, message string) (int, []byte) {
+			r, err := b.api.EditMessageWithResponse(ctx, room, message, api.EditMessageRequest{Body: "edited"})
 			return result(r.StatusCode(), r.Body, err)
 		}},
-		{"deleteMessage", func(m browser, room, message string) (int, []byte) {
-			r, err := m.api.DeleteMessageWithResponse(ctx, room, message)
+		{"deleteMessage", func(b browser, room, message string) (int, []byte) {
+			r, err := b.api.DeleteMessageWithResponse(ctx, room, message)
 			return result(r.StatusCode(), r.Body, err)
 		}},
-		{"addReaction", func(m browser, room, message string) (int, []byte) {
-			r, err := m.api.AddReactionWithResponse(ctx, room, message, api.MessageReactionHeart)
+		{"addReaction", func(b browser, room, message string) (int, []byte) {
+			r, err := b.api.AddReactionWithResponse(ctx, room, message, api.MessageReactionHeart)
 			return result(r.StatusCode(), r.Body, err)
 		}},
-		{"removeReaction", func(m browser, room, message string) (int, []byte) {
-			r, err := m.api.RemoveReactionWithResponse(ctx, room, message, api.MessageReactionHeart)
+		{"removeReaction", func(b browser, room, message string) (int, []byte) {
+			r, err := b.api.RemoveReactionWithResponse(ctx, room, message, api.MessageReactionHeart)
 			return result(r.StatusCode(), r.Body, err)
 		}},
-		{"joinVoice", func(m browser, room, _ string) (int, []byte) {
-			r := joinVoice(t, m.api, room)
+		{"joinVoice", func(b browser, room, _ string) (int, []byte) {
+			r := joinVoice(t, b.api, room)
 			return r.StatusCode(), r.Body
 		}},
-		{"knock", func(m browser, room, _ string) (int, []byte) {
-			r, err := m.api.KnockWithResponse(ctx, room, api.KnockRequest{VisitorId: "01JBX6Z8Q3M5W2K7R9T4V1C0DE"})
+		{"knock", func(b browser, room, _ string) (int, []byte) {
+			r, err := b.api.KnockWithResponse(ctx, room, api.KnockRequest{VisitorId: "01JBX6Z8Q3M5W2K7R9T4V1C0DE"})
 			return result(r.StatusCode(), r.Body, err)
 		}},
-		{"getRoomLink", func(m browser, room, _ string) (int, []byte) {
-			r, err := m.api.GetRoomLinkWithResponse(ctx, room)
+		{"getRoomLink", func(b browser, room, _ string) (int, []byte) {
+			r, err := b.api.GetRoomLinkWithResponse(ctx, room)
 			return result(r.StatusCode(), r.Body, err)
 		}},
-		{"replaceRoomLink", func(m browser, room, _ string) (int, []byte) {
-			r, err := m.api.ReplaceRoomLinkWithResponse(ctx, room)
+		{"replaceRoomLink", func(b browser, room, _ string) (int, []byte) {
+			r, err := b.api.ReplaceRoomLinkWithResponse(ctx, room)
 			return result(r.StatusCode(), r.Body, err)
 		}},
-		{"uploadAttachment", func(m browser, room, _ string) (int, []byte) {
-			return uploadRequest(t, p, m.http, room, "note.txt", []byte("hello"))
+		{"uploadAttachment", func(b browser, room, _ string) (int, []byte) {
+			return uploadRequest(t, p, b.http, room, "note.txt", []byte("hello"))
+		}},
+		{"wipeRoom", func(b browser, room, _ string) (int, []byte) {
+			r, err := b.api.WipeRoomWithResponse(ctx, room)
+			return result(r.StatusCode(), r.Body, err)
 		}},
 	}
 }
@@ -433,14 +441,14 @@ func TestRoomScopedOperationsAnswerAsForARoomThatDoesNotExist(t *testing.T) {
 
 	for _, call := range roomScopedCalls(t, p) {
 		for name, tc := range map[string]struct {
-			m             browser
+			b             browser
 			room, message string
 		}{
 			"a guest on a private room":        {olga, bookClub.Room.Id, privateMessage.Id},
 			"a room guest on an ordinary room": {rita, lounge.ID, ordinaryMessage.Id},
 		} {
-			status, body := call.do(tc.m, tc.room, tc.message)
-			wantStatus, wantBody := call.do(tc.m, missingRoom, missingMessage)
+			status, body := call.do(tc.b, tc.room, tc.message)
+			wantStatus, wantBody := call.do(tc.b, missingRoom, missingMessage)
 			if status != wantStatus || errorCode(body) != errorCode(wantBody) || status < 400 {
 				t.Errorf("%s by %s = %d %s; for a missing room %d %s", call.name, name, status, body, wantStatus, wantBody)
 			}
@@ -473,14 +481,14 @@ func TestAttachmentsOfARoomTheCallerMayNotSeeAnswerAsUnknown(t *testing.T) {
 
 	for op, call := range attachmentScopedCalls {
 		for name, tc := range map[string]struct {
-			m  browser
+			b  browser
 			id string
 		}{
 			"a guest on a private room's file":        {olga, privateFile},
 			"a room guest on an ordinary room's file": {rita, ordinaryFile},
 		} {
-			status, _, body := attachmentRequest(t, p, tc.m.http, call.method, strings.Replace(call.path, "%s", tc.id, 1), "", nil)
-			wantStatus, _, wantBody := attachmentRequest(t, p, tc.m.http, call.method, strings.Replace(call.path, "%s", missing, 1), "", nil)
+			status, _, body := attachmentRequest(t, p, tc.b.http, call.method, strings.Replace(call.path, "%s", tc.id, 1), "", nil)
+			wantStatus, _, wantBody := attachmentRequest(t, p, tc.b.http, call.method, strings.Replace(call.path, "%s", missing, 1), "", nil)
 			if status != wantStatus || errorCode(body) != errorCode(wantBody) || status != http.StatusNotFound {
 				t.Errorf("%s by %s = %d %s; unknown attachment %d %s", op, name, status, body, wantStatus, wantBody)
 			}
@@ -734,28 +742,28 @@ func TestOpeningARoomLinkGivesRoomAccessToAnyKindOfIdentity(t *testing.T) {
 	alice := p.account(t, "Alice", true)
 	bookClub, garden := createPrivate(t, alice, "Book club"), createPrivate(t, alice, "Garden")
 	rita, _ := p.roomGuest(t, secretOf(t, garden.Link), "Rita")
-	for name, m := range map[string]browser{
+	for name, b := range map[string]browser{
 		"an account":   p.account(t, "Bert", false),
 		"a guest":      p.guest(t, "Gus"),
 		"a room guest": rita,
 	} {
-		otherTab := p.connectLive(t, m.http)
-		room := openRoomLink(t, m, secretOf(t, bookClub.Link))
+		otherTab := p.connectLive(t, b.http)
+		room := openRoomLink(t, b, secretOf(t, bookClub.Link))
 		if room.Id != bookClub.Room.Id || !room.Private || room.IsCreator {
 			t.Errorf("%s opened %+v", name, room)
 		}
 		if e := nextOf(t, otherTab, api.EventTypeRoomAccessGained); e.Type != api.EventTypeRoomAccessGained {
 			t.Errorf("%s's other tab missed the room", name)
 		}
-		again := openRoomLink(t, m, secretOf(t, bookClub.Link))
+		again := openRoomLink(t, b, secretOf(t, bookClub.Link))
 		if again.Id != room.Id {
 			t.Errorf("%s opening again = %+v", name, again)
 		}
-		sentinel(t, otherTab, m)
-		if n := p.count(t, "SELECT count(*) FROM room_access WHERE identity_id='"+m.id+"' AND room_id='"+bookClub.Room.Id+"'"); n != 1 {
+		sentinel(t, otherTab, b)
+		if n := p.count(t, "SELECT count(*) FROM room_access WHERE identity_id='"+b.id+"' AND room_id='"+bookClub.Room.Id+"'"); n != 1 {
 			t.Errorf("%s has %d room access rows, want one", name, n)
 		}
-		if _, ok := listed(t, m)[bookClub.Room.Id]; !ok {
+		if _, ok := listed(t, b)[bookClub.Room.Id]; !ok {
 			t.Errorf("%s does not list the room", name)
 		}
 	}
@@ -799,9 +807,9 @@ func TestARoomGuestWhoOpensTheAccessLinkBecomesAGuest(t *testing.T) {
 	}
 	posted(t, rita.api, lounge.ID, "ordinary", "now in the lounge")
 	// Opening it again, or as anyone with server access, changes nothing.
-	for _, m := range []browser{rita, alice} {
-		res, err := m.api.OpenAccessLinkWithResponse(t.Context(), api.AccessLinkSecret{Secret: p.secret})
-		if err != nil || res.StatusCode() != http.StatusOK || res.JSON200.Id != m.id || res.JSON200.RoomGuest {
+	for _, b := range []browser{rita, alice} {
+		res, err := b.api.OpenAccessLinkWithResponse(t.Context(), api.AccessLinkSecret{Secret: p.secret})
+		if err != nil || res.StatusCode() != http.StatusOK || res.JSON200.Id != b.id || res.JSON200.RoomGuest {
 			t.Errorf("opening the access link with server access = %v, %v", res, err)
 		}
 	}
@@ -1009,7 +1017,7 @@ func TestOnlyTheRoomCreatorReplacesTheRoomLink(t *testing.T) {
 	ritaLive := p.connectLive(t, rita.http)
 
 	for name, tc := range map[string]struct {
-		m      browser
+		b      browser
 		room   string
 		status int
 		code   string
@@ -1021,7 +1029,7 @@ func TestOnlyTheRoomCreatorReplacesTheRoomLink(t *testing.T) {
 		"the room creator on an ordinary room": {alice, lounge.ID, http.StatusForbidden, "not_room_creator"},
 		"a room guest on an ordinary room":     {rita, lounge.ID, http.StatusNotFound, "room_not_found"},
 	} {
-		res, err := tc.m.api.ReplaceRoomLinkWithResponse(t.Context(), tc.room)
+		res, err := tc.b.api.ReplaceRoomLinkWithResponse(t.Context(), tc.room)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1060,8 +1068,8 @@ func TestOnlyTheRoomCreatorReplacesTheRoomLink(t *testing.T) {
 	if got := listed(t, rita); len(got) != 0 {
 		t.Errorf("room guest lists %+v after the link was replaced, want nothing", got)
 	}
-	for name, m := range map[string]browser{"the account": bert, "the guest": fred, "the room creator": alice} {
-		if _, ok := listed(t, m)[bookClub.Room.Id]; !ok {
+	for name, b := range map[string]browser{"the account": bert, "the guest": fred, "the room creator": alice} {
+		if _, ok := listed(t, b)[bookClub.Room.Id]; !ok {
 			t.Errorf("%s lost room access to the room", name)
 		}
 	}
@@ -1119,8 +1127,8 @@ func TestOnlyTheRoomCreatorReadsTheRoomLinkAgain(t *testing.T) {
 	rita, _ := p.roomGuest(t, secretOf(t, bookClub.Link), "Rita")
 	olga := p.guest(t, "Olga")
 
-	read := func(m browser, room string) *api.GetRoomLinkResponse {
-		res, err := m.api.GetRoomLinkWithResponse(t.Context(), room)
+	read := func(b browser, room string) *api.GetRoomLinkResponse {
+		res, err := b.api.GetRoomLinkWithResponse(t.Context(), room)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1138,7 +1146,7 @@ func TestOnlyTheRoomCreatorReadsTheRoomLinkAgain(t *testing.T) {
 	}
 	openRoomLink(t, rita, secretOf(t, *replaced.JSON200))
 	for name, tc := range map[string]struct {
-		m      browser
+		b      browser
 		room   string
 		status int
 		code   string
@@ -1149,7 +1157,7 @@ func TestOnlyTheRoomCreatorReadsTheRoomLinkAgain(t *testing.T) {
 		"anyone on an ordinary room":       {alice, lounge.ID, http.StatusForbidden, "not_room_creator"},
 		"a room guest on an ordinary room": {rita, lounge.ID, http.StatusNotFound, "room_not_found"},
 	} {
-		res := read(tc.m, tc.room)
+		res := read(tc.b, tc.room)
 		wantError(t, "GetRoomLink by "+name, res.StatusCode(), res.Body, tc.status, tc.code)
 	}
 }
@@ -1191,11 +1199,11 @@ func (p publicServer) exec(t *testing.T, query string, args ...any) {
 	}
 }
 
-// postedAttachment posts a message with a file named filename as m in the
+// postedAttachment posts a message with a file named filename as b in the
 // room roomID and returns the file's attachment ID.
-func postedAttachment(t *testing.T, p publicServer, m browser, roomID, filename string) string {
+func postedAttachment(t *testing.T, p publicServer, b browser, roomID, filename string) string {
 	t.Helper()
-	draft := uploadDraft(t, p, m.http, roomID, filename, []byte("contents of "+filename))
-	postedMessageForAttachments(t, m.api, roomID, "with-file", api.PostMessageRequest{AttachmentIds: []string{draft.Id}})
+	draft := uploadDraft(t, p, b.http, roomID, filename, []byte("contents of "+filename))
+	postedMessageForAttachments(t, b.api, roomID, "with-file", api.PostMessageRequest{AttachmentIds: []string{draft.Id}})
 	return draft.Id
 }
