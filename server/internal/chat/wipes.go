@@ -25,14 +25,16 @@ func DeleteRoom(ctx context.Context, tx *sql.Tx, roomID string) error {
 }
 
 // AuthoredOutside reports, within tx, whether the identity identityID
-// authored a message, deleted or not, in a room not among roomIDs.
+// authored a message, deleted or not, in a room not among roomIDs. With no
+// roomIDs, any message counts.
 func AuthoredOutside(ctx context.Context, tx *sql.Tx, identityID string, roomIDs []string) (bool, error) {
 	excluded, err := json.Marshal(roomIDs)
 	if err != nil {
 		return false, err
 	}
 	var authored bool
-	err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM messages WHERE author_id = ? AND room_id NOT IN (SELECT value FROM json_each(?)))", identityID, string(excluded)).Scan(&authored)
+	err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM messages m WHERE m.author_id = ?
+		AND NOT EXISTS(SELECT 1 FROM json_each(?) e WHERE e.value = m.room_id))`, identityID, string(excluded)).Scan(&authored)
 	return authored, err
 }
 

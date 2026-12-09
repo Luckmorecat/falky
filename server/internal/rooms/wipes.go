@@ -41,8 +41,8 @@ type Wipe struct {
 	Began bool
 	// Holders are the identities whose room access the wipe ended.
 	Holders []string
-	// Removed are the room guests the wipe removed: some of Holders, and
-	// any whose content in the room was all they had.
+	// Removed are the room guests the wipe removed, holders or not: those
+	// left with no room access and no content outside rooms being wiped.
 	Removed []string
 }
 

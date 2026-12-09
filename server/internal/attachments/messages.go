@@ -174,16 +174,17 @@ func oldestPosted(ctx context.Context, tx *sql.Tx, where string, args []any, cho
 // OwnsOutside reports, within tx, whether owner owns an attachment in a room
 // not among roomIDs that would outlast owner's identity: a posted file, or a
 // draft being uploaded, ready to post or waiting for its files to go. A draft
-// that expired or was cancelled and whose files are gone does not count.
+// that expired or was cancelled and whose files are gone does not count. With
+// no roomIDs, any such attachment counts.
 func OwnsOutside(ctx context.Context, tx *sql.Tx, owner string, roomIDs []string) (bool, error) {
 	excluded, err := json.Marshal(roomIDs)
 	if err != nil {
 		return false, err
 	}
 	var owns bool
-	err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM attachments WHERE owner_id=?
-		AND room_id NOT IN (SELECT value FROM json_each(?))
-		AND (message_id IS NOT NULL OR state IN ('incoming','ready') OR cleanup=1))`, owner, string(excluded)).Scan(&owns)
+	err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM attachments a WHERE a.owner_id=?
+		AND NOT EXISTS(SELECT 1 FROM json_each(?) e WHERE e.value=a.room_id)
+		AND (a.message_id IS NOT NULL OR a.state IN ('incoming','ready') OR a.cleanup=1))`, owner, string(excluded)).Scan(&owns)
 	return owns, err
 }
 

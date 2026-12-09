@@ -477,7 +477,7 @@ func TestAWipeRemovesTheRoomGuestsItLeavesWithNothing(t *testing.T) {
 	rosa, _ := p.roomGuest(t, secret, "Rosa")
 	openRoomLink(t, rosa, secretOf(t, garden.Link))
 	// Rhea lost the attic by a replaced link but still has her message there;
-	// Rory lost it too, and has only a file he never sent there.
+	// Rory lost it too, and has only a draft attachment he never posted there.
 	rhea, _ := p.roomGuest(t, secretOf(t, attic.Link), "Rhea")
 	posted(t, rhea.api, attic.Room.Id, "rhea", "Rhea's words")
 	rory, _ := p.roomGuest(t, secretOf(t, attic.Link), "Rory")
