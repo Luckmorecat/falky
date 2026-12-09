@@ -39,6 +39,7 @@ type Service struct {
 	connected    map[string]bool
 	chooseColour func(int) int
 	signInCode   func() (string, error)
+	roomAccess   RoomAccessCheck
 }
 
 // Option changes how New sets up the Service.
@@ -119,24 +120,38 @@ func (s *Service) Rotate(ctx context.Context) (string, error) {
 	return link, err
 }
 
+// RotateWithEffects replaces the access link. Guests lose server access; those
+// with room access carry on as room guests, listed in the effects with every
+// other room guest session, and the rest lose their sessions.
 func (s *Service) RotateWithEffects(ctx context.Context) (string, Effects, error) {
 	secret := rand.Text()
 	var effects Effects
-	accounts := map[string]bool{}
+	keep := map[string]bool{}
 	s.reservations.mu.Lock()
 	defer s.reservations.mu.Unlock()
 	err := s.db.Write(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, "SELECT identity_id FROM accounts")
+		accounts, err := identities(ctx, tx, "SELECT identity_id FROM accounts")
+		if err != nil {
+			return err
+		}
+		for _, id := range accounts {
+			keep[id] = true
+		}
+		if err := s.keepRoomGuests(ctx, tx, &effects); err != nil {
+			return err
+		}
+		rows, err := tx.QueryContext(ctx, "SELECT id, identity_id FROM sessions WHERE account_id IS NULL AND access_generation IS NULL")
 		if err != nil {
 			return err
 		}
 		for rows.Next() {
-			var id string
-			if err := rows.Scan(&id); err != nil {
+			var sessionID, identityID string
+			if err := rows.Scan(&sessionID, &identityID); err != nil {
 				_ = rows.Close()
 				return err
 			}
-			accounts[id] = true
+			effects.RoomGuestSessions = append(effects.RoomGuestSessions, sessionID)
+			keep[identityID] = true
 		}
 		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 			return err
@@ -163,9 +178,59 @@ func (s *Service) RotateWithEffects(ctx context.Context) (string, Effects, error
 		return "", Effects{}, fmt.Errorf("rotate access link: %w", err)
 	}
 	for key, hold := range s.reservations.held {
-		if !accounts[hold.visitorID] {
+		if !keep[hold.visitorID] {
 			delete(s.reservations.held, key)
 		}
 	}
 	return s.linkTo(secret), effects, nil
+}
+
+// keepRoomGuests turns the current sessions of guests with room access into
+// room guest sessions, before the access link they were bound to is replaced,
+// and lists those guests for refresh. Without a room access check no guest
+// keeps a session.
+func (s *Service) keepRoomGuests(ctx context.Context, tx *sql.Tx, effects *Effects) error {
+	if s.roomAccess == nil {
+		return nil
+	}
+	guests, err := identities(ctx, tx, `SELECT DISTINCT t.identity_id FROM sessions t JOIN access g ON g.id=1
+		WHERE t.account_id IS NULL AND t.access_generation=g.generation AND t.expires_at>?
+		AND NOT EXISTS(SELECT 1 FROM accounts a WHERE a.identity_id=t.identity_id)
+		ORDER BY t.identity_id`, s.now().Unix())
+	if err != nil {
+		return err
+	}
+	for _, id := range guests {
+		has, err := s.roomAccess(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if !has {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE sessions SET access_generation=NULL
+			WHERE identity_id=? AND account_id IS NULL AND access_generation=(SELECT generation FROM access WHERE id=1)`, id); err != nil {
+			return err
+		}
+		effects.Refresh = append(effects.Refresh, id)
+	}
+	return nil
+}
+
+// identities reads the identity IDs query selects.
+func identities(ctx context.Context, q queryer, query string, args ...any) ([]string, error) {
+	rows, err := q.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			_ = rows.Close()
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, errors.Join(rows.Err(), rows.Close())
 }

@@ -44,6 +44,10 @@ type Session struct {
 	Kind       Kind
 	Generation int64
 	ExpiresAt  time.Time
+	// RoomGuest marks a guest session without server access: its identity sees
+	// only the private rooms it has room access to. It is read with the
+	// session and is not part of the immutable binding ValidateSession checks.
+	RoomGuest bool
 }
 
 // Effects are committed changes that the caller must enforce before reporting
@@ -56,6 +60,12 @@ type Effects struct {
 	AccountDisabled    bool
 	GuestGeneration    int64
 	Displaced          []Visitor
+	// RoomGuestSessions are the guest sessions that stay valid as room guests
+	// through a replaced access link: GuestGeneration does not end them.
+	RoomGuestSessions []string
+	// Refresh are identities whose server access changed, which reconnect to
+	// see the rooms they now may.
+	Refresh []string
 }
 
 type Enrollment struct {
@@ -382,6 +392,12 @@ func (s *Service) issueSession(ctx context.Context, tx *sql.Tx, id string, kind 
 }
 
 func (s *Service) issueAuthenticatedSession(ctx context.Context, tx *sql.Tx, id string, kind Kind, auth sessionAuthentication) (Session, string, error) {
+	return s.issueScopedSession(ctx, tx, id, kind, auth, true)
+}
+
+// issueScopedSession issues a session; a guest session without serverAccess
+// is a room guest's.
+func (s *Service) issueScopedSession(ctx context.Context, tx *sql.Tx, id string, kind Kind, auth sessionAuthentication, serverAccess bool) (Session, string, error) {
 	var accountID any
 	var generation int64
 	var err error
@@ -403,9 +419,13 @@ func (s *Service) issueAuthenticatedSession(ctx context.Context, tx *sql.Tx, id 
 	if err != nil {
 		return Session{}, "", err
 	}
+	var accessGeneration any
+	if kind == Guest && serverAccess {
+		accessGeneration = generation
+	}
 	token, sessionID := opaque(), opaque()
-	_, err = tx.ExecContext(ctx, `INSERT INTO sessions(id,token_hash,identity_id,account_id,generation,created_at,expires_at)
-        VALUES(?,?,?,?,?,?,?)`, sessionID, hashToken(token), id, accountID, generation, now, now+int64(ttl/time.Second))
+	_, err = tx.ExecContext(ctx, `INSERT INTO sessions(id,token_hash,identity_id,account_id,generation,created_at,expires_at,access_generation)
+        VALUES(?,?,?,?,?,?,?,?)`, sessionID, hashToken(token), id, accountID, generation, now, now+int64(ttl/time.Second), accessGeneration)
 	if err != nil {
 		return Session{}, "", err
 	}
@@ -426,12 +446,15 @@ func (s *Service) visitorRecord(ctx context.Context, q queryer, id string) (Visi
 	return v, err
 }
 
+// currentSessions selects the sessions that give access now. A guest session
+// whose access_generation is NULL is a room guest's, which no access link
+// generation ends.
 const currentSessions = `FROM sessions t
     LEFT JOIN accounts a ON a.identity_id=t.account_id
     LEFT JOIN access g ON g.id=1
     WHERE t.expires_at>? AND (
         (t.account_id IS NOT NULL AND a.disabled=0 AND a.generation=t.generation)
-        OR (t.account_id IS NULL AND g.generation=t.generation
+        OR (t.account_id IS NULL AND (t.access_generation IS NULL OR g.generation=t.access_generation)
             AND NOT EXISTS(SELECT 1 FROM accounts x WHERE x.identity_id=t.identity_id)))`
 
 func (s *Service) ResolveSession(ctx context.Context, token string) (Session, error) {
@@ -481,7 +504,7 @@ func (s *Service) sessionByID(ctx context.Context, q queryer, id string) (Sessio
 	var accountID sql.NullString
 	var expires int64
 	result.ID = id
-	err := q.QueryRowContext(ctx, "SELECT t.identity_id,t.account_id,t.generation,t.expires_at "+currentSessions+" AND t.id=?", s.now().Unix(), id).Scan(&identityID, &accountID, &result.Generation, &expires)
+	err := q.QueryRowContext(ctx, "SELECT t.identity_id,t.account_id,t.generation,t.expires_at,t.account_id IS NULL AND t.access_generation IS NULL "+currentSessions+" AND t.id=?", s.now().Unix(), id).Scan(&identityID, &accountID, &result.Generation, &expires, &result.RoomGuest)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Session{}, ErrNoVisitor
 	}

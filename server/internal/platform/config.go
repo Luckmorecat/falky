@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Config is the server's configuration, read from the environment.
@@ -51,6 +52,9 @@ type Config struct {
 	LiveKitAPIKey, LiveKitAPISecret string
 	// VoiceRoomCap is the most participants a room's voice admits.
 	VoiceRoomCap int
+	// PrivateRoomIdle is how long a private room may go unused before it is
+	// wiped.
+	PrivateRoomIdle time.Duration
 }
 
 // Environment variables read by LoadConfig.
@@ -72,6 +76,8 @@ const (
 	EnvLiveKitAPIKey    = "FALKY_LIVEKIT_API_KEY"
 	EnvLiveKitAPISecret = "FALKY_LIVEKIT_API_SECRET"
 	EnvVoiceRoomCap     = "FALKY_VOICE_ROOM_CAP"
+
+	EnvPrivateRoomIdleDays = "FALKY_PRIVATE_ROOM_IDLE_DAYS"
 )
 
 // maxSocketPath is the longest Unix socket path Linux accepts.
@@ -80,6 +86,13 @@ const maxSocketPath = 107
 // defaultVoiceRoomCap is the most participants a room's voice admits unless
 // configured otherwise.
 const defaultVoiceRoomCap = 8
+
+// defaultPrivateRoomIdleDays and maxPrivateRoomIdleDays bound how many days a
+// private room may go unused before it is wiped.
+const (
+	defaultPrivateRoomIdleDays = 30
+	maxPrivateRoomIdleDays     = 36500
+)
 
 // LoadConfig reads the configuration through getenv, using defaults for unset
 // or empty variables. Both listeners default to loopback, and the public
@@ -99,6 +112,7 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		LiveKitAPISecret:      getenv(EnvLiveKitAPISecret),
 		VoiceRoomCap:          defaultVoiceRoomCap,
 		AttachmentPostedBytes: 5_000_000_000,
+		PrivateRoomIdle:       defaultPrivateRoomIdleDays * 24 * time.Hour,
 	}
 	cfg.AttachmentRoot = valueOr(getenv(EnvAttachmentRoot), filepath.Join(filepath.Dir(cfg.DBPath), "attachments"))
 	if v := getenv(EnvAttachmentPostedBytes); v != "" {
@@ -136,6 +150,13 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		if err != nil || cfg.VoiceRoomCap < 1 {
 			return Config{}, fmt.Errorf("%s: %q is not a positive whole number", EnvVoiceRoomCap, v)
 		}
+	}
+	if v := getenv(EnvPrivateRoomIdleDays); v != "" {
+		days, err := strconv.Atoi(v)
+		if err != nil || days < 1 || days > maxPrivateRoomIdleDays {
+			return Config{}, fmt.Errorf("%s: %q is not a whole number of days from 1 to %d", EnvPrivateRoomIdleDays, v, maxPrivateRoomIdleDays)
+		}
+		cfg.PrivateRoomIdle = time.Duration(days) * 24 * time.Hour
 	}
 	if strings.HasPrefix(cfg.AdminSocket, "@") {
 		// Go would bind a Linux abstract socket, which has no file

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -63,7 +64,7 @@ func (l live) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	visitor := session.Visitor
-	disconnect, err := l.identity.Connect(r.Context(), visitor.ID)
+	disconnect, effects, err := l.identity.ConnectWithEffects(r.Context(), visitor.ID)
 	if errors.Is(err, identity.ErrNameTaken) {
 		writeError(w, http.StatusConflict, yourNameTaken.Code, yourNameTaken.Message)
 		return
@@ -74,6 +75,15 @@ func (l live) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	opened := false
 	defer func() { disconnect(opened) }()
+	// A room guest that yielded its name learns the new one as any displaced
+	// identity does: this connection, too, closes for a retryable refresh.
+	renamed := slices.ContainsFunc(effects.Displaced, func(v identity.Visitor) bool { return v.ID == visitor.ID })
+	if len(effects.Displaced) != 0 {
+		if err := l.lifecycle.Apply(r.Context(), effects); err != nil {
+			errorWriter{logger: l.logger}.internal(w, r, err)
+			return
+		}
+	}
 	var initial []realtime.Event
 	if session.Kind == identity.Account {
 		links, err := l.identity.SignInLinks(r.Context(), sessionToken(r))
@@ -93,11 +103,17 @@ func (l live) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	opened = l.hub.Serve(w, r, realtime.Subscriber{
-		Initial:    initial,
-		VisitorID:  visitor.ID,
-		Session:    session,
-		Ticket:     l.hub.Ticket(),
-		Registered: func() { locked = false; l.lifecycle.Unlock() },
+		Initial:   initial,
+		VisitorID: visitor.ID,
+		Session:   session,
+		Ticket:    l.hub.Ticket(),
+		Registered: func() {
+			if renamed {
+				l.hub.RefreshIdentity(visitor.ID)
+			}
+			locked = false
+			l.lifecycle.Unlock()
+		},
 		Authorized: func(ctx context.Context) bool { _, err := l.identity.ValidateSession(ctx, session); return err == nil },
 		MayReceive: func(ctx context.Context, roomID string) bool {
 			err := l.rooms.Authorize(ctx, visitor, roomID, rooms.ReadMessages)
@@ -105,6 +121,13 @@ func (l live) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				l.logger.ErrorContext(ctx, "live update not sent", "visitor", visitor.ID, "room", roomID, "error", err)
 			}
 			return err == nil
+		},
+		MaySee: func(ctx context.Context, other string) bool {
+			ok, err := l.rooms.MaySee(ctx, visitor.ID, other)
+			if err != nil && ctx.Err() == nil {
+				l.logger.ErrorContext(ctx, "live update not sent", "visitor", visitor.ID, "about", other, "error", err)
+			}
+			return ok
 		},
 	})
 }
@@ -149,19 +172,44 @@ func (e Events) MessageUpdated(m chat.Message) {
 	})
 }
 
-// RoomChanged publishes room.changed for r, to every visitor.
+// RoomChanged publishes room.changed for r, to the visitors r is open to.
 func (e Events) RoomChanged(r rooms.Room) {
-	e.publish(api.EventTypeRoomChanged, "", func(p *api.Event_Payload) error {
-		return p.FromRoomChange(api.RoomChange{Id: r.ID, Name: r.Name})
+	change := api.RoomChange{Id: r.ID, Name: r.Name}
+	if r.Private {
+		change.Private = true
+		change.WipesAt = &r.WipesAt
+	}
+	e.publishTo(realtime.Event{RoomID: r.ID}, api.EventTypeRoomChanged, "", func(p *api.Event_Payload) error {
+		return p.FromRoomChange(change)
 	})
 }
 
 // OccupancyChanged publishes occupancy.changed for the room roomID, whose
-// voice now has occupancy, to every visitor.
+// voice now has occupancy, to the visitors the room is open to.
 func (e Events) OccupancyChanged(roomID string, occupancy []voice.Occupant) {
-	e.publish(api.EventTypeOccupancyChanged, "", func(p *api.Event_Payload) error {
+	e.publishTo(realtime.Event{RoomID: roomID}, api.EventTypeOccupancyChanged, "", func(p *api.Event_Payload) error {
 		return p.FromOccupancyChange(api.OccupancyChange{RoomId: roomID, Occupancy: participants(occupancy)})
 	})
+}
+
+// RoomAccessGained sends room.access.gained for room, as the identity
+// identityID sees it, to that identity's connections, while it still has room
+// access.
+func (e Events) RoomAccessGained(identityID string, room api.Room) {
+	e.publishTo(realtime.Event{VisitorID: identityID, RoomID: room.Id}, api.EventTypeRoomAccessGained, "", func(p *api.Event_Payload) error {
+		return p.FromRoom(room)
+	})
+}
+
+// RoomAccessEnded sends room.access.ended for the private room roomID, for
+// reason, to the connections of each of the identities identityIDs, whose
+// room access to it has ended.
+func (e Events) RoomAccessEnded(roomID string, reason api.RoomAccessEndedReason, identityIDs ...string) {
+	for _, id := range identityIDs {
+		e.publishTo(realtime.Event{VisitorID: id}, api.EventTypeRoomAccessEnded, "", func(p *api.Event_Payload) error {
+			return p.FromRoomAccessEnded(api.RoomAccessEnded{RoomId: roomID, Reason: reason})
+		})
+	}
 }
 
 // AccessRevoked sends access.revoked to every live-update connection open so
@@ -181,12 +229,20 @@ func (e Events) AccessRevoked() {
 // roomID is the room the event is about, if it is about what happens inside
 // one.
 func (e Events) publish(typ api.EventType, roomID string, setPayload func(*api.Event_Payload) error) {
+	e.publishTo(realtime.Event{RoomID: roomID}, typ, roomID, setPayload)
+}
+
+// publishTo publishes an event as publish does, to the connections scope
+// selects. An event about a room as a whole, not what happens inside it, is
+// scoped to the room but names no room in its envelope.
+func (e Events) publishTo(scope realtime.Event, typ api.EventType, roomID string, setPayload func(*api.Event_Payload) error) {
 	data, err := encodeEvent(typ, roomID, setPayload)
 	if err != nil {
 		e.Logger.Error("live update not published", "type", typ, "error", err)
 		return
 	}
-	e.Hub.Publish(realtime.Event{RoomID: roomID, Data: data})
+	scope.Data = data
+	e.Hub.Publish(scope)
 }
 
 // encodeEvent encodes an event of type typ as publish describes.
@@ -204,10 +260,11 @@ func encodeEvent(typ api.EventType, roomID string, setPayload func(*api.Event_Pa
 	return json.Marshal(event)
 }
 
-// VisitorColourChanged publishes an explicit saved colour to every visitor,
-// including every tab of its author. It reveals no connection membership.
+// VisitorColourChanged publishes an explicit saved colour to every identity
+// that can see its author, including every tab of its author. It reveals no
+// one's connections.
 func (e Events) VisitorColourChanged(c identity.Colour) {
-	e.publish(api.EventTypeVisitorColourChanged, "", func(p *api.Event_Payload) error {
+	e.publishTo(realtime.Event{AboutIdentityID: c.VisitorID}, api.EventTypeVisitorColourChanged, "", func(p *api.Event_Payload) error {
 		return p.FromVisitorColour(colourBody(c))
 	})
 }

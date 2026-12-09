@@ -1,0 +1,336 @@
+package identity
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/oklog/ulid/v2"
+)
+
+// Querier is what the package's lookups for other modules read through: the
+// read pool or a write transaction.
+type Querier interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+// RoomAccessCheck reports whether the identity identityID has room access to
+// any private room, read through q.
+type RoomAccessCheck func(ctx context.Context, q Querier, identityID string) (bool, error)
+
+// WithRoomAccess makes replacing the access link keep the guests that hasAccess
+// reports as having room access, as room guests. Without it, replacing the
+// access link ends every guest's session.
+func WithRoomAccess(hasAccess RoomAccessCheck) Option {
+	return func(s *Service) { s.roomAccess = hasAccess }
+}
+
+// ServerAccess reports whether the identity identityID has server access at
+// now: it is an account that is not disabled, whatever its sessions, or a
+// guest with a session that has not expired and is bound to the current
+// access link. A guest without it is a room guest, who sees only the private
+// rooms it has room access to.
+func ServerAccess(ctx context.Context, q Querier, identityID string, now time.Time) (bool, error) {
+	var ok bool
+	err := q.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM accounts WHERE identity_id=? AND disabled=0)
+		OR EXISTS(SELECT 1 FROM sessions t JOIN access g ON g.id=1
+			WHERE t.identity_id=? AND t.account_id IS NULL AND t.access_generation=g.generation AND t.expires_at>?
+				AND NOT EXISTS(SELECT 1 FROM accounts x WHERE x.identity_id=t.identity_id))`,
+		identityID, identityID, now.Unix()).Scan(&ok)
+	if err != nil {
+		return false, fmt.Errorf("check server access: %w", err)
+	}
+	return ok, nil
+}
+
+// RoomGuest reports whether the identity identityID is a room guest at now:
+// not an account, and without server access.
+func RoomGuest(ctx context.Context, q Querier, identityID string, now time.Time) (bool, error) {
+	var account bool
+	if err := q.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM accounts WHERE identity_id=?)", identityID).Scan(&account); err != nil {
+		return false, fmt.Errorf("check room guest: %w", err)
+	}
+	if account {
+		return false, nil
+	}
+	server, err := ServerAccess(ctx, q, identityID, now)
+	return !server, err
+}
+
+// MayCreatePrivateRooms reports whether the operator has marked the identity
+// identityID as an account that may create private rooms, and it is not
+// disabled.
+func MayCreatePrivateRooms(ctx context.Context, q Querier, identityID string) (bool, error) {
+	var ok bool
+	err := q.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM accounts WHERE identity_id=? AND disabled=0 AND private_rooms=1)", identityID).Scan(&ok)
+	if err != nil {
+		return false, fmt.Errorf("check private room creation: %w", err)
+	}
+	return ok, nil
+}
+
+// Markers are what an identity may do beyond its own rooms, as clients show it.
+type Markers struct {
+	// RoomGuest is set for an identity without server access.
+	RoomGuest bool
+	// MayCreatePrivateRooms is set for an account the operator allows to.
+	MayCreatePrivateRooms bool
+}
+
+// Markers reads the markers of the identity identityID.
+func (s *Service) Markers(ctx context.Context, identityID string) (Markers, error) {
+	server, err := ServerAccess(ctx, s.db.Read(), identityID, s.now())
+	if err != nil {
+		return Markers{}, err
+	}
+	create, err := MayCreatePrivateRooms(ctx, s.db.Read(), identityID)
+	if err != nil {
+		return Markers{}, err
+	}
+	return Markers{RoomGuest: !server, MayCreatePrivateRooms: create}, nil
+}
+
+// SetPrivateRooms marks the account accountID as allowed to create private
+// rooms, or clears the mark. It takes effect on the account's next request.
+// It fails with ErrNoVisitor for an unknown account.
+func (s *Service) SetPrivateRooms(ctx context.Context, accountID string, allowed bool) error {
+	err := s.db.Write(ctx, func(tx *sql.Tx) error {
+		r, err := tx.ExecContext(ctx, "UPDATE accounts SET private_rooms=? WHERE identity_id=?", allowed, accountID)
+		return affected(r, err, ErrNoVisitor)
+	})
+	if err != nil && !errors.Is(err, ErrNoVisitor) {
+		return fmt.Errorf("mark account for private rooms: %w", err)
+	}
+	return err
+}
+
+// EnterRoomGuest admits a new room guest named name: an identity with a guest
+// session that has no server access. admit runs first in the same
+// transaction with the new identity's ID; it checks the room link and gives
+// room access, and its error is returned wrapped, before any name is checked,
+// so a caller without a valid link learns nothing about names. A name that is invalid fails with an
+// ErrInvalidName; one that a connected identity holds or an account reserves
+// is not refused, and the room guest receives another name instead.
+func (s *Service) EnterRoomGuest(ctx context.Context, name string, admit func(ctx context.Context, tx *sql.Tx, identityID string) error) (Visitor, string, error) {
+	v := Visitor{ID: ulid.Make().String()}
+	var token string
+	s.reservations.mu.Lock()
+	defer s.reservations.mu.Unlock()
+	now := s.now()
+	err := s.db.Write(ctx, func(tx *sql.Tx) error {
+		if err := admit(ctx, tx, v.ID); err != nil {
+			return err
+		}
+		clean, err := CleanName(name)
+		if err != nil {
+			return err
+		}
+		v.Name, err = s.yieldingName(ctx, tx, clean, v.ID, now)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO identities (id, name, created_at)
+			VALUES (?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`, v.ID, v.Name); err != nil {
+			return err
+		}
+		v.Colour, err = s.allocateColour(ctx, tx, v.ID)
+		if err != nil {
+			return err
+		}
+		_, token, err = s.issueScopedSession(ctx, tx, v.ID, Guest, sessionAuthentication{method: "guest_link", authenticatedAt: now.Unix()}, false)
+		return err
+	})
+	if errors.Is(err, ErrInvalidName) {
+		return Visitor{}, "", err
+	}
+	if err != nil {
+		return Visitor{}, "", fmt.Errorf("enter room guest: %w", err)
+	}
+	s.reservations.reserve(NameKey(v.Name), v.ID, now)
+	return v, token, nil
+}
+
+// OpenAccessLink gives the room guest whose session is session server access
+// when secret is the current access link's, keeping its identity, name,
+// messages and room access. An identity that has server access already is
+// left as it is. When the room guest's name is reserved by an account or held
+// by an identity with server access, the room guest receives another name; a
+// room guest holding it yields it instead. It fails with ErrWrongSecret or
+// ErrNoVisitor.
+func (s *Service) OpenAccessLink(ctx context.Context, session Session, secret string) (Visitor, Effects, error) {
+	var effects Effects
+	s.reservations.mu.Lock()
+	defer s.reservations.mu.Unlock()
+	now := s.now()
+	identityID := session.Visitor.ID
+	err := s.db.Write(ctx, func(tx *sql.Tx) error {
+		if err := checkAccessSecret(ctx, tx, secret); err != nil {
+			return err
+		}
+		current, err := s.sessionByID(ctx, tx, session.ID)
+		if err != nil {
+			return err
+		}
+		if current.Visitor.ID != identityID {
+			return ErrNoVisitor
+		}
+		if !current.RoomGuest {
+			return nil
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE sessions SET access_generation=(SELECT generation FROM access WHERE id=1)
+			WHERE id=? AND account_id IS NULL AND access_generation IS NULL`, session.ID); err != nil {
+			return err
+		}
+		effects.Refresh = append(effects.Refresh, identityID)
+		return s.claimAsServer(ctx, tx, current.Visitor, now, &effects)
+	})
+	if errors.Is(err, ErrWrongSecret) || errors.Is(err, ErrNoVisitor) {
+		return Visitor{}, Effects{}, err
+	}
+	if err != nil {
+		return Visitor{}, Effects{}, fmt.Errorf("open access link: %w", err)
+	}
+	s.applyNameEffects(effects)
+	v, err := s.visitorRecord(ctx, s.db.Read(), identityID)
+	if err != nil {
+		return Visitor{}, Effects{}, fmt.Errorf("open access link: %w", err)
+	}
+	return v, effects, nil
+}
+
+// checkAccessSecret fails with ErrWrongSecret unless secret is the current
+// access link's, comparing in the same time whatever the secrets are.
+func checkAccessSecret(ctx context.Context, q Querier, secret string) error {
+	var current string
+	if err := q.QueryRowContext(ctx, "SELECT link_secret FROM access WHERE id = 1").Scan(&current); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNoLink
+		}
+		return err
+	}
+	want, got := sha256.Sum256([]byte(current)), sha256.Sum256([]byte(secret))
+	if subtle.ConstantTimeCompare(want[:], got[:]) != 1 {
+		return ErrWrongSecret
+	}
+	return nil
+}
+
+// claimAsServer settles the name of v, who has just gained server access: a
+// room guest holding it yields it, and v receives another name when an
+// account reserves it or an identity with server access holds it. The caller
+// holds s.reservations.mu.
+func (s *Service) claimAsServer(ctx context.Context, tx *sql.Tx, v Visitor, now time.Time, effects *Effects) error {
+	key := NameKey(v.Name)
+	if err := s.reservedName(ctx, tx, key, v.ID); errors.Is(err, ErrNameTaken) {
+		return s.displaceSelf(ctx, tx, v, now, effects)
+	} else if err != nil {
+		return err
+	}
+	err := s.takeFromRoomGuest(ctx, tx, key, v.ID, now, false, effects)
+	if errors.Is(err, ErrNameTaken) {
+		return s.displaceSelf(ctx, tx, v, now, effects)
+	}
+	return err
+}
+
+// yields reports whether the identity holderID yields its name to an identity
+// with server access: whether it is a room guest.
+func (s *Service) yields(ctx context.Context, q Querier, holderID string) (bool, error) {
+	server, err := ServerAccess(ctx, q, holderID, s.now())
+	return !server, err
+}
+
+// displace gives the room guest holderID another name. The caller holds
+// s.reservations.mu and applies effects after commit, which moves the room
+// guest's hold to its new name.
+func (s *Service) displace(ctx context.Context, tx *sql.Tx, holderID string, now time.Time, effects *Effects) error {
+	v, err := s.visitorRecord(ctx, tx, holderID)
+	if err != nil {
+		return err
+	}
+	return s.displaceSelf(ctx, tx, v, now, effects)
+}
+
+// displaceSelf gives v another name and lists v among the displaced, whose
+// clients refresh to learn it. The caller holds s.reservations.mu.
+func (s *Service) displaceSelf(ctx context.Context, tx *sql.Tx, v Visitor, now time.Time, effects *Effects) error {
+	name, err := s.otherName(ctx, tx, v.Name, v.ID, now)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE identities SET name=? WHERE id=?", name, v.ID); err != nil {
+		return err
+	}
+	v.Name = name
+	effects.Displaced = append(effects.Displaced, v)
+	return nil
+}
+
+// yieldingName is name when it is free for the room guest identityID, and
+// otherwise another name: a room guest's name never keeps anyone from theirs.
+// The caller holds s.reservations.mu.
+func (s *Service) yieldingName(ctx context.Context, q queryer, name, identityID string, now time.Time) (string, error) {
+	free, err := s.nameFree(ctx, q, name, identityID, now)
+	if err != nil || free {
+		return name, err
+	}
+	return s.otherName(ctx, q, name, identityID, now)
+}
+
+// nameFree reports whether name is free for identityID: no account reserves it
+// and no other identity holds it. The caller holds s.reservations.mu.
+func (s *Service) nameFree(ctx context.Context, q queryer, name, identityID string, now time.Time) (bool, error) {
+	key := NameKey(name)
+	if err := s.reservedName(ctx, q, key, identityID); errors.Is(err, ErrNameTaken) {
+		return false, nil
+	} else if err != nil {
+		return false, err
+	}
+	return !s.reservations.takenBy(key, identityID, now), nil
+}
+
+// otherName derives a free name from name for identityID: name with a number
+// after it, shortened to fit, or failing that a random guest name. It is
+// never name itself. The caller holds s.reservations.mu.
+func (s *Service) otherName(ctx context.Context, q queryer, name, identityID string, now time.Time) (string, error) {
+	for n := 2; n <= 99; n++ {
+		suffix := " " + strconv.Itoa(n)
+		candidate := strings.TrimSpace(truncate(name, maxNameLength-len(suffix))) + suffix
+		if NameKey(candidate) == NameKey(name) {
+			continue
+		}
+		free, err := s.nameFree(ctx, q, candidate, identityID, now)
+		if err != nil {
+			return "", err
+		}
+		if free {
+			return candidate, nil
+		}
+	}
+	for {
+		candidate := "Guest " + rand.Text()[:12]
+		free, err := s.nameFree(ctx, q, candidate, identityID, now)
+		if err != nil {
+			return "", err
+		}
+		if free {
+			return candidate, nil
+		}
+	}
+}
+
+// truncate is s cut to at most n characters.
+func truncate(s string, n int) string {
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	return string([]rune(s)[:n])
+}

@@ -90,6 +90,9 @@ const (
 	testRoomCap       = 8
 )
 
+// testIdlePeriod is how long the test server's private rooms may go unused.
+const testIdlePeriod = 30 * 24 * time.Hour
+
 // startPublic serves the public listener, limiting entering to enterBurst
 // attempts per client IP with no refill during the test, and posting
 // generously.
@@ -124,7 +127,7 @@ func startPublicAttachments(t *testing.T, enterBurst, postBurst int, attachmentO
 		t.Fatalf("Migrate: %v", err)
 	}
 	clk := &clock{now: time.Now()}
-	ident := identity.New(db, testOrigin, append(identityOptions, identity.WithClock(clk.Now))...)
+	ident := identity.New(db, testOrigin, append([]identity.Option{identity.WithRoomAccess(rooms.HasRoomAccess)}, append(identityOptions, identity.WithClock(clk.Now))...)...)
 	if err := ident.InitializeColours(t.Context()); err != nil {
 		t.Fatalf("InitializeColours: %v", err)
 	}
@@ -149,7 +152,7 @@ func startPublicAttachments(t *testing.T, enterBurst, postBurst int, attachmentO
 			t.Error(err)
 		}
 	})
-	rs := rooms.New(db, rooms.WithPublisher(events.RoomChanged), rooms.WithNameCheck(ident.NameTaken))
+	rs := rooms.New(db, rooms.WithPublisher(events.RoomChanged), rooms.WithNameCheck(ident.NameTaken), rooms.WithClock(clk.Now), rooms.WithIdlePeriod(testIdlePeriod))
 	lk := voicetest.New()
 	vs := voice.New(lk, ident, rs, voice.Config{
 		URL: testLiveKitURL, APIKey: testLiveKitKey, APISecret: testLiveKitSecret, RoomCap: testRoomCap,

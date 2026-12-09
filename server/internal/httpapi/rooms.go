@@ -8,13 +8,14 @@ import (
 )
 
 func (s *server) ListRooms(ctx context.Context, _ api.ListRoomsRequestObject) (api.ListRoomsResponseObject, error) {
-	list, err := s.rooms.List(ctx)
+	identityID := currentVisitor(ctx).ID
+	list, err := s.rooms.ListFor(ctx, identityID)
 	if err != nil {
 		return nil, err
 	}
 	body := api.RoomList{Rooms: make([]api.Room, 0, len(list))}
 	for _, r := range list {
-		body.Rooms = append(body.Rooms, api.Room{Id: r.ID, Name: r.Name, Occupancy: participants(s.voice.Occupancy(r.ID))})
+		body.Rooms = append(body.Rooms, s.roomBody(r, identityID))
 	}
 	return api.ListRooms200JSONResponse(body), nil
 }

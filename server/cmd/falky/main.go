@@ -58,9 +58,11 @@ commands:
   invitation create         create a seven-day single-use account invitation
   invitation list           list invitation references (no bearer links)
   invitation revoke <id>    revoke an invitation
-  account list              list private account IDs, names and disabled status
+  account list              list private account IDs, names, disabled status and private room mark
   account disable <id>      disable an account and end its access
   account recover <id>      issue a 30-minute replacement-passkey link after human verification
+  account allow-private-rooms <id>     let an account create private rooms
+  account disallow-private-rooms <id>  stop an account creating private rooms; its rooms carry on
   health live|ready         probe the running server's health and fail unless it is live or ready
   snapshot                  have the running server snapshot its database and print where it went
   restore                   make the snapshot on standard input the database; the server must be stopped
@@ -144,7 +146,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdin i
 		operator = func(ctx context.Context, cfg platform.Config, stdout io.Writer) error {
 			return health(ctx, cfg, stdout, args[1])
 		}
-	case len(args) >= 2 && ((args[0] == "invitation" && ((len(args) == 2 && slices.Contains([]string{"create", "list"}, args[1])) || (len(args) == 3 && args[1] == "revoke"))) || (args[0] == "account" && ((len(args) == 2 && args[1] == "list") || (len(args) == 3 && slices.Contains([]string{"disable", "recover"}, args[1]))))):
+	case len(args) >= 2 && ((args[0] == "invitation" && ((len(args) == 2 && slices.Contains([]string{"create", "list"}, args[1])) || (len(args) == 3 && args[1] == "revoke"))) || (args[0] == "account" && ((len(args) == 2 && args[1] == "list") || (len(args) == 3 && slices.Contains([]string{"disable", "recover", "allow-private-rooms", "disallow-private-rooms"}, args[1]))))):
 		command = strings.Join(args[:2], " ")
 		operator = func(ctx context.Context, cfg platform.Config, out io.Writer) error {
 			return accountCommand(ctx, cfg, out, args)
@@ -375,7 +377,7 @@ func (ls listeners) close() error {
 func serveOn(ctx context.Context, logger *slog.Logger, cfg platform.Config, db *platform.DB, ms platform.Migrations, ls listeners) error {
 	health := platform.NewHealth(logger)
 	health.Require("database", func(ctx context.Context) error { return db.CheckMigrated(ctx, ms) })
-	ident := identity.New(db, cfg.PublicOrigin)
+	ident := identity.New(db, cfg.PublicOrigin, identity.WithRoomAccess(rooms.HasRoomAccess))
 	if err := ident.InitializeColours(ctx); err != nil {
 		return errors.Join(err, ls.close())
 	}
@@ -402,7 +404,7 @@ func serveOn(ctx context.Context, logger *slog.Logger, cfg platform.Config, db *
 	defer func() { _ = store.Close(context.Background()) }()
 	runCtx, stopRun := context.WithCancel(context.WithoutCancel(ctx))
 	defer stopRun()
-	rs := rooms.New(db, rooms.WithPublisher(events.RoomChanged), rooms.WithNameCheck(ident.NameTaken))
+	rs := rooms.New(db, rooms.WithPublisher(events.RoomChanged), rooms.WithNameCheck(ident.NameTaken), rooms.WithIdlePeriod(cfg.PrivateRoomIdle))
 	vs := voice.New(voice.NewClient(cfg.LiveKitAPIURL, cfg.LiveKitAPIKey, cfg.LiveKitAPISecret), ident, rs, voice.Config{
 		URL: cfg.LiveKitURL, APIKey: cfg.LiveKitAPIKey, APISecret: cfg.LiveKitAPISecret, RoomCap: cfg.VoiceRoomCap,
 	}, voice.WithDB(db), voice.WithPublisher(events.OccupancyChanged), voice.WithLogger(logger))
@@ -540,6 +542,10 @@ func accountCommand(ctx context.Context, cfg platform.Config, out io.Writer, arg
 		return json.NewEncoder(out).Encode(accounts)
 	case "account disable":
 		return c.DisableAccount(ctx, args[2])
+	case "account allow-private-rooms":
+		return c.AllowPrivateRooms(ctx, args[2])
+	case "account disallow-private-rooms":
+		return c.DisallowPrivateRooms(ctx, args[2])
 	case "account recover":
 		grant, err := c.IssueRecovery(ctx, args[2])
 		if err != nil {
