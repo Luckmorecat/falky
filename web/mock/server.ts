@@ -5,7 +5,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import type { AddressInfo } from 'node:net';
 import { WebSocket, WebSocketServer } from 'ws';
 import { attachmentLimits, fixtureImage, newAttachmentId, parseMultipart, sniffImage, type StoredAttachment } from './attachments.ts';
-import { scenarios, type MockState, type Scenario, type Schema } from './protocol.ts';
+import { scenarios, type MockPrivateRoom, type MockState, type Scenario, type Schema } from './protocol.ts';
 
 const palettes: Schema['PaletteName'][] = ['sky', 'apricot', 'lagoon', 'rose', 'violet', 'amber', 'moss', 'coral', 'indigo', 'plum', 'sunset', 'aurora', 'lime', 'clay', 'ocean', 'ruby'];
 const alphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
@@ -109,12 +109,13 @@ export async function startMockServer(options: { port?: number; scenario?: strin
     instanceId, generation: 1, revision: 1, scenario: scenarioName(options.scenario ?? 'populated'), scenarios,
     visitor: null, voiceConnections: {},
     rooms: roomIds.map((roomId, i) => ({ id: roomId, name: ['Lounge', 'Games', 'Quiet'][i]!, occupancy: [] })),
-    peers: {}, faults: { send: 'none', colourSave: 'none', colourDelayMs: 0, colourResponseDelayMs: 0, delayMs: 0, liveDisconnected: false, roomFull: null, micDenied: false, shareFailure: false, voiceReconnecting: false },
+    privateRooms: [], peers: {}, faults: { send: 'none', colourSave: 'none', colourDelayMs: 0, colourResponseDelayMs: 0, delayMs: 0, liveDisconnected: false, roomFull: null, micDenied: false, shareFailure: false, voiceReconnecting: false },
     accessLink: '/#k=mock-access-link',
   };
   if (state.scenario === 'entry') state.visitor = null;
   const samId = id();
   const robinId = id();
+  const joId = id();
   const sam = { connectionId: samId + '.' + id(), visitorId: samId, name: 'Sam', muted: false, deafened: false, sharing: state.scenario === 'remote-share' };
   state.peers[roomIds[0]!] = [sam, { connectionId: robinId + '.' + id(), visitorId: robinId, name: 'Robin', muted: true, deafened: false, sharing: false }];
   state.rooms[0]!.occupancy = state.peers[roomIds[0]!]!.map(({ connectionId, visitorId, name }) => ({ connectionId, visitorId, name }));
@@ -124,9 +125,21 @@ export async function startMockServer(options: { port?: number; scenario?: strin
   const knocks = new Map<string, number>();
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 32 * 1024 });
   const privateSockets = new Map<WebSocket, string>();
-  function publish(type: Schema['EventType'], payload: Schema['Event']['payload'], roomId?: string) {
+  const socketIdentity = (socket: WebSocket) => accounts.sessions.get(privateSockets.get(socket) ?? '')?.visitor;
+  /** The connections of these identities only. */
+  const toIdentities = (identityIds: Iterable<string>) => {
+    const ids = new Set(identityIds);
+    return (socket: WebSocket) => ids.has(socketIdentity(socket)?.id ?? '');
+  };
+  /** Events about a room reach only those who may see it; `reaches` narrows who else an event is for. */
+  function publish(type: Schema['EventType'], payload: Schema['Event']['payload'], roomId?: string, reaches?: (socket: WebSocket) => boolean) {
     const event: Schema['Event'] = { v: 1, type, eventId: id(), payload, timestamp: new Date().toISOString(), ...(roomId ? { roomId } : {}) };
     for (const socket of sockets.clients) {
+      if (roomId) {
+        const viewer = socketIdentity(socket);
+        if (!viewer || !sees(viewer, roomId)) continue;
+      }
+      if (reaches && !reaches(socket)) continue;
       if (socket.bufferedAmount > 1024 * 1024) socket.close(4000, 'Event queue full');
       else if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(event));
     }
@@ -137,14 +150,18 @@ export async function startMockServer(options: { port?: number; scenario?: strin
     const colour = { visitorId, palette: palette as Schema['PaletteName'], revision: current.revision + 1 };
     colours.set(visitorId, colour);
     if (state.visitor?.id === visitorId) state.visitor.colour = colour;
-    publish('visitor.colour.changed', colour);
+    publish('visitor.colour.changed', colour, undefined, (socket) => {
+      const viewer = socketIdentity(socket);
+      return !!viewer && seeEachOther(viewer.id, visitorId);
+    });
     return colour;
   }
   function occupancy() {
     for (const room of state.rooms) {
       const next = (state.peers[room.id] ?? []).map(({ connectionId, visitorId, name }) => ({ connectionId, visitorId, name }));
-      if (state.visitor) for (const [connectionId, roomId] of Object.entries(state.voiceConnections)) {
-        if (roomId === room.id) next.push({ connectionId, visitorId: state.visitor.id, name: state.visitor.name });
+      for (const [connectionId, roomId] of Object.entries(state.voiceConnections)) {
+        const identity = sessionIdentity(connectionIdentity(connectionId));
+        if (roomId === room.id && identity) next.push({ connectionId, visitorId: identity.id, name: identity.name });
       }
       if (JSON.stringify(next) !== JSON.stringify(room.occupancy)) {
         room.occupancy = next;
@@ -156,6 +173,7 @@ export async function startMockServer(options: { port?: number; scenario?: strin
   const accounts = new AccountFixture({ id, visitor, name, token: requestToken,
     issue: (res, next, existingToken) => {
       token = existingToken ?? randomBytes(24).toString('hex'); state.visitor = next; state.voiceConnections = {};
+      if (next && !next.roomGuest) roomGuestIds.delete(next.id);
       for (const socket of sockets.clients) socket.close(4000, 'Session changed');
       occupancy(); setCookie(res); state.revision++; return token;
     },
@@ -172,14 +190,124 @@ export async function startMockServer(options: { port?: number; scenario?: strin
     return !!session;
   }
   function setCookie(res: ServerResponse) { res.setHeader('Set-Cookie', `${cookieName}=${token}; Path=/; HttpOnly; SameSite=Strict`); }
-  function name(input: unknown) {
+  function cleanName(input: unknown) {
     if (input === undefined) throw new Refused(400, 'invalid_name', 'A name is required');
     if (typeof input !== 'string') throw new Refused(400, 'invalid_request', 'Name must be a string');
     const trimmed = input.trim();
     if (!trimmed || [...trimmed].length > 32 || /[\p{Cc}\p{Cf}]/u.test(trimmed)) throw new Refused(400, 'invalid_name', 'Name must have 1–32 characters and no controls');
-    if (conflictName === trimmed.toLowerCase()) throw new Refused(409, 'name_taken', 'That name is held by another visitor');
-    if (Object.values(state.peers).flat().some((peer) => peer.visitorId !== state.visitor?.id && peer.name.trim().toLowerCase() === trimmed.toLowerCase())) throw new Refused(409, 'name_taken', 'That name is held by another visitor');
     return trimmed;
+  }
+  /** Room guests' names give way to anyone with server access, but a room guest takes no name someone holds. */
+  function nameHeld(name: string, self = state.visitor?.id, byRoomGuests = false) {
+    return conflictName === name.toLowerCase() || Object.values(state.peers).flat().some((peer) => peer.visitorId !== self && (byRoomGuests || !roomGuestIds.has(peer.visitorId)) && peer.name.trim().toLowerCase() === name.toLowerCase());
+  }
+  function name(input: unknown) {
+    const trimmed = cleanName(input);
+    if (nameHeld(trimmed)) throw new Refused(409, 'name_taken', 'That name is held by another visitor');
+    return trimmed;
+  }
+  /** A held name is not refused here: the identity receives the next free one, as the server gives it. */
+  function freeName(wanted: string, self: string, byRoomGuests: boolean) {
+    for (let n = 2; nameHeld(wanted, self, byRoomGuests) && n <= 99; n++) {
+      const candidate = `${[...wanted].slice(0, 32 - String(n).length - 1).join('').trim()} ${n}`;
+      if (!nameHeld(candidate, self, byRoomGuests)) return candidate;
+    }
+    return wanted;
+  }
+
+  // Private rooms. A room guest is an identity with room access only; its sessions are guest sessions.
+  const roomGuestIds = new Set<string>();
+  const roomLink = (secret: string) => `${publicOrigin}/#room=${secret}`;
+  const findPrivateRoom = (roomId: string) => state.privateRooms.find((room) => room.roomId === roomId);
+  const roomOf = (privateRoom: MockPrivateRoom) => state.rooms.find((room) => room.id === privateRoom.roomId)!;
+  /** Voice connection IDs begin with the identity's ID. */
+  const connectionIdentity = (connectionId: string) => connectionId.split('.')[0]!;
+  const roomSecret = () => randomBytes(12).toString('base64url');
+  const privateRoomIdleMs = 30 * 86400_000;
+  function sessionIdentity(identityId: string) {
+    for (const session of accounts.sessions.values()) if (session.visitor.id === identityId) return session.visitor;
+    return state.visitor?.id === identityId ? state.visitor : undefined;
+  }
+  function sees(viewer: Schema['Visitor'], roomId: string) {
+    if (!state.rooms.some((room) => room.id === roomId)) return false;
+    const room = findPrivateRoom(roomId);
+    return room ? room.access.includes(viewer.id) : !viewer.roomGuest;
+  }
+  /** Those with server access see each other; a room guest and anyone else see each other while both have room access to one private room. */
+  function seeEachOther(one: string, other: string) {
+    if (one === other || (!roomGuestIds.has(one) && !roomGuestIds.has(other))) return true;
+    return state.privateRooms.some((room) => room.access.includes(one) && room.access.includes(other));
+  }
+  function roomFor(viewer: Schema['Visitor'], room: Schema['Room']): Schema['Room'] {
+    const privateRoom = findPrivateRoom(room.id);
+    return privateRoom ? { ...room, isCreator: privateRoom.creatorId === viewer.id } : room;
+  }
+  function addPrivateRoom(roomName: string, creatorId: string, secret = roomSecret()): MockPrivateRoom {
+    const room: Schema['Room'] = { id: id(), name: roomName, occupancy: [], private: true, wipesAt: new Date(Date.now() + privateRoomIdleMs).toISOString() };
+    const privateRoom: MockPrivateRoom = { roomId: room.id, creatorId, secret, link: roomLink(secret), access: [creatorId] };
+    state.rooms.push(room);
+    state.privateRooms.push(privateRoom);
+    messages.set(room.id, []);
+    return privateRoom;
+  }
+  function gainRoom(identityId: string, privateRoom: MockPrivateRoom) {
+    if (privateRoom.access.includes(identityId)) return;
+    privateRoom.access.push(identityId);
+    const identity = sessionIdentity(identityId);
+    if (identity) publish('room.access.gained', roomFor(identity, roomOf(privateRoom)), undefined, toIdentities([identityId]));
+  }
+  /** Ends voice in the room for identities that lost room access to it. */
+  function fenceVoice(roomId: string, identityIds: readonly string[]) {
+    for (const [connectionId, room] of Object.entries(state.voiceConnections)) {
+      if (room === roomId && identityIds.includes(connectionIdentity(connectionId))) delete state.voiceConnections[connectionId];
+    }
+    occupancy();
+  }
+  function closeSockets(identityIds: Iterable<string>, code: number, reason: string) {
+    const reached = toIdentities(identityIds);
+    for (const socket of sockets.clients) if (reached(socket)) socket.close(code, reason);
+  }
+  function replaceRoomLink(privateRoom: MockPrivateRoom) {
+    privateRoom.secret = roomSecret();
+    privateRoom.link = roomLink(privateRoom.secret);
+    const ended = privateRoom.access.filter((identityId) => roomGuestIds.has(identityId));
+    privateRoom.access = privateRoom.access.filter((identityId) => !ended.includes(identityId));
+    publish('room.access.ended', { roomId: privateRoom.roomId, reason: 'link_replaced' }, undefined, toIdentities(ended));
+    fenceVoice(privateRoom.roomId, ended);
+    state.revision++;
+  }
+  /** Removes the room and all it held; room guests left with nothing are removed and their connections closed with 4001. */
+  function wipeRoom(privateRoom: MockPrivateRoom) {
+    const roomId = privateRoom.roomId;
+    const holders = privateRoom.access;
+    const authors = new Set((messages.get(roomId) ?? []).map((message) => message.authorId));
+    state.rooms = state.rooms.filter((room) => room.id !== roomId);
+    state.privateRooms = state.privateRooms.filter((room) => room !== privateRoom);
+    messages.delete(roomId);
+    for (const [attachmentId, stored] of attachments) if (stored.roomId === roomId) attachments.delete(attachmentId);
+    delete state.peers[roomId];
+    if (state.faults.roomFull === roomId) state.faults.roomFull = null;
+    const removed = new Set([...roomGuestIds].filter((identityId) => (holders.includes(identityId) || authors.has(identityId)) &&
+      !state.privateRooms.some((room) => room.access.includes(identityId)) &&
+      ![...messages.values()].some((history) => history.some((message) => message.authorId === identityId))));
+    publish('room.access.ended', { roomId, reason: 'wiped' }, undefined, toIdentities(holders));
+    closeSockets(removed, 4001, 'Room access ended');
+    for (const [sessionToken, session] of accounts.sessions) if (removed.has(session.visitor.id)) accounts.sessions.delete(sessionToken);
+    for (const identityId of removed) roomGuestIds.delete(identityId);
+    for (const [connectionId, room] of Object.entries(state.voiceConnections)) if (room === roomId) delete state.voiceConnections[connectionId];
+    occupancy();
+    state.revision++;
+  }
+  /** The private room, if this identity is its room creator. */
+  function creatorsRoom(roomId: string, identityId: string) {
+    const privateRoom = findPrivateRoom(roomId);
+    if (!privateRoom || privateRoom.creatorId !== identityId) throw new Refused(403, 'not_room_creator', 'Only the room creator may do this');
+    return privateRoom;
+  }
+  function linkedRoom(secret: unknown) {
+    const privateRoom = typeof secret === 'string' && secret ? state.privateRooms.find((room) => room.secret === secret) : undefined;
+    if (!privateRoom) throw new Refused(403, 'invalid_link', 'The room link is invalid');
+    return privateRoom;
   }
   for (const room of state.rooms) messages.set(room.id, []);
   // The same two people throughout, as in a real room; their IDs are the ones they hold in voice.
@@ -205,7 +333,7 @@ export async function startMockServer(options: { port?: number; scenario?: strin
     state.scenario = scenario;
     colours.clear();
     for (const history of fixtureMessages.values()) for (const message of history) assignColour(message.authorId);
-    state.visitor = ['entry', 'signed-out'].includes(scenario) ? null : visitor('Alex');
+    state.visitor = ['entry', 'signed-out', 'room-link'].includes(scenario) ? null : visitor('Alex');
     bootstrapVisitor = state.visitor;
     state.voiceConnections = {};
     state.peers = scenario === 'quiet' ? {} : structuredClone(fixturePeers);
@@ -219,6 +347,10 @@ export async function startMockServer(options: { port?: number; scenario?: strin
     }
     messages.clear();
     for (const [roomId, history] of fixtureMessages) messages.set(roomId, scenario === 'quiet' ? [] : structuredClone(history));
+    state.rooms = state.rooms.filter((room) => roomIds.includes(room.id));
+    state.privateRooms = [];
+    roomGuestIds.clear();
+    if (scenario === 'private-room' || scenario === 'room-guest' || scenario === 'room-link') seedPrivateRoom(scenario);
     for (const [attachmentId, stored] of attachments) {
       if (fixtureAttachmentIds.has(attachmentId)) stored.meta.availability = 'posted';
       else attachments.delete(attachmentId);
@@ -232,9 +364,29 @@ export async function startMockServer(options: { port?: number; scenario?: strin
     token = randomBytes(24).toString('hex');
     accounts.reset();
     devices.reset();
-    if (state.visitor) {
-      if (scenario === 'account') accounts.seedAccount(token, state.visitor);
-      else accounts.guest(token, state.visitor);
+    if (state.visitor) startSession(state.visitor);
+  }
+  function startSession(self: Schema['Visitor']) {
+    if (state.scenario === 'account' || state.scenario === 'private-room') accounts.seedAccount(token, self);
+    else accounts.guest(token, self);
+  }
+  /** Book club: Alex's own private room, or Sam's with Alex as a room guest; Jo is a room guest in either. */
+  function seedPrivateRoom(scenario: 'private-room' | 'room-guest' | 'room-link') {
+    const self = state.visitor;
+    const creator = scenario === 'private-room' && self ? { identityId: self.id, name: self.name } : { identityId: samId, name: 'Sam' };
+    const privateRoom = addPrivateRoom('Book club', creator.identityId, 'mock-room-link');
+    roomGuestIds.add(joId);
+    privateRoom.access.push(joId);
+    assignColour(joId);
+    if (self && scenario === 'private-room') self.mayCreatePrivateRooms = true;
+    if (self && scenario === 'room-guest') {
+      self.roomGuest = true;
+      roomGuestIds.add(self.id);
+      privateRoom.access.push(self.id);
+    }
+    const history = messages.get(privateRoom.roomId)!;
+    for (const [author, body] of [[creator, 'Chapter four tonight? Same time as last week.'], [{ identityId: joId, name: 'Jo' }, 'Yes! Halfway through it already.'], [creator, 'Bring the bit you underlined.']] as const) {
+      history.push({ id: id(), roomId: privateRoom.roomId, authorId: author.identityId, authorName: author.name, body, deleted: false, reactions: [], attachments: [], createdAt: new Date().toISOString() });
     }
   }
   function reset(scenario: Scenario) {
@@ -288,17 +440,14 @@ export async function startMockServer(options: { port?: number; scenario?: strin
       else if (switched || !requestToken(req)) {
         token = randomBytes(24).toString('hex');
         state.visitor = bootstrapVisitor;
-        if (state.visitor) {
-          if (state.scenario === 'account') accounts.seedAccount(token, state.visitor);
-          else accounts.guest(token, state.visitor);
-        }
+        if (state.visitor) startSession(state.visitor);
         setCookie(res);
       }
       return json(res, 200, state);
     }
     if (url.pathname === '/__mock' && req.method === 'GET') return json(res, 200, {
       scenarios, endpoints: { bootstrap: 'POST /__mock/bootstrap {scenario?}', state: 'GET /__mock/state', reset: 'POST /__mock/reset {scenario?}', action: 'POST /__mock/action' },
-      actions: ['colour', 'message', 'participants', 'faults', 'name-conflict', 'revoke', 'voice-disconnect', 'expire-attachments', 'account-fault', 'expire-proof', 'device-fault', 'device-expire', 'knock'],
+      actions: ['colour', 'message', 'participants', 'faults', 'name-conflict', 'revoke', 'voice-disconnect', 'expire-attachments', 'account-fault', 'expire-proof', 'device-fault', 'device-expire', 'knock', 'private-room', 'replace-room-link', 'wipe-room'],
       faults: state.faults,
       lifecycle: 'Same-scenario bootstrap preserves state. Reset advances generation; poll state independently of /api/live. Mock media disconnect releases exact connected presence in the current generation; it does not model durable authorization.',
     });
@@ -377,16 +526,38 @@ export async function startMockServer(options: { port?: number; scenario?: strin
           }
         }
       } else if (input.type === 'revoke') {
-        accounts.sessions.clear();
-        publish('access.revoked', { reason: 'link_replaced' });
-        for (const socket of sockets.clients) socket.close(4001, 'Access revoked');
+        // Guests with room access carry on as room guests; everyone else here loses the session.
+        const kept = new Set<string>();
+        const refreshed = new Set<string>();
+        for (const [sessionToken, session] of accounts.sessions) {
+          const self = session.visitor;
+          if (session.kind !== 'guest' || !(self.roomGuest || state.privateRooms.some((room) => room.access.includes(self.id)))) continue;
+          kept.add(sessionToken);
+          if (!self.roomGuest) refreshed.add(self.id);
+          self.roomGuest = true;
+          roomGuestIds.add(self.id);
+        }
+        closeSockets(refreshed, 1001, 'Identity changed; reconnect');
+        const revoked = (socket: WebSocket) => !kept.has(privateSockets.get(socket) ?? '');
+        publish('access.revoked', { reason: 'link_replaced' }, undefined, revoked);
+        for (const socket of sockets.clients) if (revoked(socket)) socket.close(4001, 'Access revoked');
+        for (const sessionToken of [...accounts.sessions.keys()]) if (!kept.has(sessionToken)) accounts.sessions.delete(sessionToken);
         state.visitor = null;
-        state.voiceConnections = {};
+        state.voiceConnections = Object.fromEntries(Object.entries(state.voiceConnections).filter(([connectionId, roomId]) =>
+          findPrivateRoom(roomId) && roomGuestIds.has(connectionIdentity(connectionId)) && sessionIdentity(connectionIdentity(connectionId))));
         token = randomBytes(24).toString('hex');
         accessSecret = `mock-access-${state.generation}-${state.revision}`;
         state.accessLink = `${publicOrigin}/#k=${accessSecret}`;
         requests.clear();
         occupancy();
+      } else if (input.type === 'private-room') {
+        if (!state.visitor) throw new Refused(404, 'not_found', 'No identity in this session');
+        gainRoom(state.visitor.id, addPrivateRoom(cleanName(input.name), samId));
+      } else if (input.type === 'replace-room-link' || input.type === 'wipe-room') {
+        const privateRoom = typeof input.roomId === 'string' ? findPrivateRoom(input.roomId) : undefined;
+        if (!privateRoom) throw new Refused(404, 'room_not_found', 'No such private room');
+        if (input.type === 'wipe-room') wipeRoom(privateRoom);
+        else replaceRoomLink(privateRoom);
       } else if (input.type === 'message') {
         const history = typeof input.roomId === 'string' ? messages.get(input.roomId) : undefined;
         if (!history) throw new Refused(404, 'room_not_found', 'No such room');
@@ -441,6 +612,24 @@ export async function startMockServer(options: { port?: number; scenario?: strin
       state.revision++;
       return json(res, 201, state.visitor);
     }
+    if (url.pathname === '/api/room-links/preview' && req.method === 'POST') {
+      return json(res, 200, { name: roomOf(linkedRoom(input.secret)).name } satisfies Schema['RoomLinkPreview']);
+    }
+    if (url.pathname === '/api/room-links/enter' && req.method === 'POST') {
+      const privateRoom = linkedRoom(input.secret);
+      const wanted = cleanName(input.name);
+      const guest = visitor(wanted);
+      guest.name = freeName(wanted, guest.id, true);
+      guest.roomGuest = true;
+      roomGuestIds.add(guest.id);
+      privateRoom.access.push(guest.id);
+      state.visitor = guest;
+      token = randomBytes(24).toString('hex');
+      accounts.guest(token, guest);
+      setCookie(res);
+      state.revision++;
+      return json(res, 201, { visitor: guest, room: roomFor(guest, roomOf(privateRoom)) } satisfies Schema['RoomEntry']);
+    }
     const accountResult = devices.handle(url.pathname, req, res, input, req.headers.origin ?? publicOrigin) ?? accounts.handle(url.pathname, req, res, input, req.headers.origin ?? publicOrigin);
     if (accountResult) {
       if (accountResult.lost) {
@@ -450,6 +639,48 @@ export async function startMockServer(options: { port?: number; scenario?: strin
       return json(res, accountResult.status, accountResult.value);
     }
     if (!authenticated(req) || !state.visitor) throw new Refused(401, 'visitor_required', 'Enter through the access link');
+    const scoped = /^\/api\/rooms\/([^/]+)(?:\/|$)/.exec(url.pathname);
+    if (scoped && !sees(state.visitor, scoped[1]!)) throw new Refused(404, 'room_not_found', 'No such room');
+    if (url.pathname === '/api/room-links/open' && req.method === 'POST') {
+      const privateRoom = linkedRoom(input.secret);
+      gainRoom(state.visitor.id, privateRoom);
+      state.revision++;
+      return json(res, 200, roomFor(state.visitor, roomOf(privateRoom)));
+    }
+    if (url.pathname === '/api/access-link/open' && req.method === 'POST') {
+      if (input.secret !== accessSecret) throw new Refused(403, 'invalid_link', 'The access link is invalid');
+      const self = state.visitor;
+      if (self.roomGuest) {
+        roomGuestIds.delete(self.id);
+        self.roomGuest = false;
+        self.name = freeName(self.name, self.id, false);
+        closeSockets(new Set([self.id]), 1001, 'Identity changed; reconnect');
+        state.revision++;
+      }
+      return json(res, 200, self);
+    }
+    if (url.pathname === '/api/rooms' && req.method === 'POST') {
+      if (!state.visitor.mayCreatePrivateRooms) throw new Refused(403, 'private_rooms_not_allowed', 'Only accounts the operator allows may create private rooms');
+      const roomName = cleanName(input.name);
+      if (state.privateRooms.filter((room) => room.creatorId === state.visitor!.id).length >= 5) throw new Refused(409, 'private_room_limit', 'You have five private rooms already; wipe one first');
+      const privateRoom = addPrivateRoom(roomName, state.visitor.id);
+      const room = roomFor(state.visitor, roomOf(privateRoom));
+      publish('room.access.gained', room, undefined, toIdentities([state.visitor.id]));
+      state.revision++;
+      return json(res, 201, { room, link: { url: privateRoom.link } } satisfies Schema['CreatedPrivateRoom']);
+    }
+    const linkRoute = /^\/api\/rooms\/([^/]+)\/link$/.exec(url.pathname);
+    if (linkRoute && (req.method === 'GET' || req.method === 'POST')) {
+      const privateRoom = creatorsRoom(linkRoute[1]!, state.visitor.id);
+      if (req.method === 'POST') replaceRoomLink(privateRoom);
+      return json(res, 200, { url: privateRoom.link } satisfies Schema['RoomLink']);
+    }
+    const wipeRoute = /^\/api\/rooms\/([^/]+)$/.exec(url.pathname);
+    if (wipeRoute && req.method === 'DELETE') {
+      wipeRoom(creatorsRoom(wipeRoute[1]!, state.visitor.id));
+      res.writeHead(204).end();
+      return;
+    }
     if (url.pathname === '/api/visitor-colours' && req.method === 'POST') {
       if (!Array.isArray(input.visitorIds) || input.visitorIds.length > 100 || input.visitorIds.some((id) => typeof id !== 'string')) throw new Refused(400, 'invalid_request', 'Expected at most 100 visitor IDs');
       return json(res, 200, { colours: [...new Set(input.visitorIds as string[])].flatMap((id) => colours.has(id) ? [colours.get(id)!] : []) } satisfies Schema['VisitorColourList']);
@@ -482,7 +713,10 @@ export async function startMockServer(options: { port?: number; scenario?: strin
       state.revision++;
       return json(res, 200, state.visitor);
     }
-    if (url.pathname === '/api/rooms' && req.method === 'GET') return json(res, 200, { rooms: state.rooms } satisfies Schema['RoomList']);
+    if (url.pathname === '/api/rooms' && req.method === 'GET') {
+      const viewer = state.visitor;
+      return json(res, 200, { rooms: state.rooms.filter((room) => sees(viewer, room.id)).map((room) => roomFor(viewer, room)) } satisfies Schema['RoomList']);
+    }
     const voice = /^\/api\/rooms\/([^/]+)\/voice$/.exec(url.pathname);
     if (voice && req.method === 'POST') {
       if (res.destroyed) return;
@@ -536,7 +770,7 @@ export async function startMockServer(options: { port?: number; scenario?: strin
     const attachmentRoute = /^\/api\/attachments\/([0-9a-f]{32})(\/content)?$/.exec(url.pathname);
     if (attachmentRoute) {
       const stored = attachments.get(attachmentRoute[1]!);
-      const visible = stored && (stored.meta.availability === 'posted' || stored.meta.availability === 'expired' || stored.ownerId === state.visitor.id);
+      const visible = stored && sees(state.visitor, stored.roomId) && (stored.meta.availability === 'posted' || stored.meta.availability === 'expired' || stored.ownerId === state.visitor.id);
       if (!stored || !visible) throw new Refused(404, 'attachment_not_found', 'No such attachment');
       if (attachmentRoute[2] && req.method === 'GET') {
         if (stored.meta.availability === 'expired' || stored.meta.availability === 'cancelled') throw new Refused(410, 'attachment_expired', 'The attachment has expired');
@@ -642,6 +876,8 @@ export async function startMockServer(options: { port?: number; scenario?: strin
         deleted: false, reactions: [], ...(target ? { replyTo: replyOf(target) } : {}) };
       history.push(message);
       requests.set(state.visitor.id + ':' + input.requestKey, message);
+      const used = state.rooms.find((room) => room.id === message.roomId && room.private);
+      if (used) used.wipesAt = new Date(Date.now() + privateRoomIdleMs).toISOString();
       publish('message.created', message, message.roomId);
       state.revision++;
       if (sendFault === 'lost-response') { res.destroy(); return; }
@@ -667,6 +903,10 @@ export async function startMockServer(options: { port?: number; scenario?: strin
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   ownOrigins.add(url);
   publicOrigin = url;
-  return { url, setPublicOrigin(origin: string) { ownOrigins.add(origin); ownOrigins.add(origin.replace('127.0.0.1', 'localhost')); publicOrigin = origin; state.accessLink = `${publicOrigin}/#k=mock-access-link`; },
+  for (const privateRoom of state.privateRooms) privateRoom.link = roomLink(privateRoom.secret);
+  return { url, setPublicOrigin(origin: string) {
+    ownOrigins.add(origin); ownOrigins.add(origin.replace('127.0.0.1', 'localhost')); publicOrigin = origin; state.accessLink = `${publicOrigin}/#k=mock-access-link`;
+    for (const privateRoom of state.privateRooms) privateRoom.link = roomLink(privateRoom.secret);
+  },
     close: () => new Promise<void>((resolve, reject) => { for (const socket of sockets.clients) { socket.close(1001, 'Mock shutdown'); socket.terminate(); } sockets.close(); server.close((error) => error ? reject(error) : resolve()); server.closeAllConnections(); }) };
 }

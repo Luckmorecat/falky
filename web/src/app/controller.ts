@@ -14,6 +14,7 @@ import { prefs, type Settings } from './prefs';
 import { getState, setState } from './store';
 import { clearSignInHints, retainSignInHint } from './signInHints';
 import { captureEntryLinks, clearEntryLinks, getEntryLinks } from './entryLinks';
+import { dismissRoomLink, gainRoom, loseRooms, openEntryLinks } from './roomAccess';
 import { clearToasts, showToast } from './toasts';
 
 const PAGE = 100;
@@ -47,7 +48,7 @@ function mergeColours(incoming: VisitorColour[]): void {
   setState({ colours, visitor, accountSession: visitor && s.accountSession ? { ...s.accountSession, visitor } : s.accountSession });
 }
 
-function acceptVisitor(visitor: Visitor): void {
+export function acceptVisitor(visitor: Visitor): void {
   setState({ visitor, accountSession: getState().accountSession ? { ...getState().accountSession!, visitor } : null });
   mergeColours([visitor.colour]);
 }
@@ -171,6 +172,7 @@ let live = makeLive(session);
 
 function clearOwner(clearPreferences = true): void {
   dropUploads();
+  dismissRoomLink();
   clearToasts();
   dismissKnock();
   if (clearPreferences) prefs.clearIdentity();
@@ -184,7 +186,7 @@ function endAccess(): void {
 }
 
 /** Stops everything if a request found the access gone; says whether it did. */
-function accessEnded(err: unknown): boolean {
+export function accessEnded(err: unknown): boolean {
   if (err instanceof ApiError && err.status === 401) {
     endAccess();
     return true;
@@ -215,6 +217,7 @@ export function beginSessionChange(): number {
 }
 
 export function currentSessionEpoch(): number { return session; }
+export function sessionIsChanging(): boolean { return sessionChanging; }
 export function handleAccountError(error: unknown, epoch: number): void {
   if (epoch === session) accessEnded(error);
 }
@@ -226,6 +229,7 @@ export function resumeSession(epoch: number): void {
   setState({ sessionPaused: false });
   if (!getState().visitor?.nameTaken) live.start();
   void catchUp();
+  openEntryLinks();
 }
 
 export async function boot(): Promise<void> {
@@ -278,7 +282,8 @@ export async function enter(name: string): Promise<string | null> {
   }
 }
 
-export async function adoptSession(resolved: AccountSession, epoch: number): Promise<void> {
+/** `viewRoomId` is the room to show first, such as the one a room link entered. */
+export async function adoptSession(resolved: AccountSession, epoch: number, viewRoomId?: string): Promise<void> {
   if (epoch !== session) return;
   const sameOwner = getState().visitor?.id === resolved.visitor.id;
   if (!sameOwner) clearOwner(getState().visitor !== null);
@@ -297,9 +302,11 @@ export async function adoptSession(resolved: AccountSession, epoch: number): Pro
   sessionChanging = false;
   setState({ sessionPaused: false });
   const state = getState();
-  const remembered = sameOwner ? state.viewedRoomId : prefs.viewedRoom();
+  const remembered = viewRoomId ?? (sameOwner ? state.viewedRoomId : prefs.viewedRoom());
   const viewedRoomId = rooms.some((r) => r.id === remembered) ? remembered : (rooms[0]?.id ?? null);
-  setState({ phase: 'ready', rooms, viewedRoomId, chats: Object.fromEntries(rooms.map((r) => [r.id, state.chats[r.id] ?? emptyChat()])), live: visitor.nameTaken ? 'off' : 'reconnecting' });
+  if (viewedRoomId) prefs.setViewedRoom(viewedRoomId);
+  setState({ phase: 'ready', rooms, viewedRoomId, chats: Object.fromEntries(rooms.map((r) => [r.id, state.chats[r.id] ?? emptyChat()])), live: visitor.nameTaken ? 'off' : 'reconnecting', ...(rooms.length ? { roomGone: null } : {}) });
+  openEntryLinks();
   void readAttachmentLimits(epoch);
   await Promise.all([refreshColours(), ...rooms.map(loadChat)]);
   if (epoch === session && !visitor.nameTaken) live.start();
@@ -317,7 +324,7 @@ export async function logout(): Promise<void> {
   if (epoch !== session) return;
   clearOwner();
   clearEntryLinks();
-  setState({ phase: 'entry' });
+  setState({ phase: 'entry', roomGone: null });
 }
 
 async function refreshIdentity(epoch: number, signal?: AbortSignal): Promise<boolean> {
@@ -328,11 +335,13 @@ async function refreshIdentity(epoch: number, signal?: AbortSignal): Promise<boo
     await reconcileSession();
     return false;
   }
+  const wasRoomGuest = getState().visitor?.roomGuest;
   acceptVisitor(resolved.visitor);
+  if (!wasRoomGuest && resolved.visitor.roomGuest) showToast({ title: t.privateRooms.becameRoomGuestTitle, body: t.privateRooms.becameRoomGuestBody });
   return true;
 }
 
-async function refreshMe(): Promise<void> {
+export async function refreshMe(): Promise<void> {
   if (sessionChanging) return;
   const epoch = session;
   try {
@@ -381,9 +390,11 @@ function handleEvent(event: LiveEvent): void {
       applyMessage(event.payload);
       break;
     case 'room.changed': {
-      const { id, name } = event.payload;
+      const { id, name, wipesAt } = event.payload;
       const exists = s.rooms.some((r) => r.id === id);
-      const rooms: Room[] = exists ? s.rooms.map((r) => (r.id === id ? { ...r, name } : r)) : [...s.rooms, { id, name, occupancy: [] }];
+      // A private room arrives only with room access, which says whether this identity created it.
+      if (!exists && event.payload.private) break;
+      const rooms: Room[] = exists ? s.rooms.map((r) => (r.id === id ? { ...r, name, ...(wipesAt ? { wipesAt } : {}) } : r)) : [...s.rooms, { id, name, occupancy: [] }];
       setState({ rooms, chats: exists ? s.chats : { ...s.chats, [id]: { ...emptyChat(), loaded: true } }, viewedRoomId: s.viewedRoomId ?? id });
       break;
     }
@@ -401,6 +412,12 @@ function handleEvent(event: LiveEvent): void {
       break;
     case 'knock':
       receiveKnock(event.payload.roomId, event.payload.from.name);
+      break;
+    case 'room.access.gained':
+      gainRoom(event.payload);
+      break;
+    case 'room.access.ended':
+      loseRooms([event.payload.roomId], event.payload.reason);
       break;
   }
 }
@@ -461,7 +478,7 @@ export async function knock(roomId: string, visitorId: string, name: string): Pr
 }
 
 /** After any disconnection: events are not replayed, so read what was missed. */
-async function catchUp(): Promise<void> {
+export async function catchUp(): Promise<void> {
   if (sessionChanging) return;
   const epoch = session;
   try {
@@ -469,10 +486,11 @@ async function catchUp(): Promise<void> {
     if (epoch !== session) return;
     const rooms = await api.rooms();
     if (epoch !== session) return;
+    loseRooms(getState().rooms.filter((r) => !rooms.some((next) => next.id === r.id)).map((r) => r.id), 'unknown');
     const s = getState();
     const chats = { ...s.chats };
     for (const r of rooms) chats[r.id] ??= emptyChat();
-    setState({ rooms, chats, viewedRoomId: s.viewedRoomId ?? rooms[0]?.id ?? null });
+    setState({ rooms, chats, viewedRoomId: s.viewedRoomId ?? rooms[0]?.id ?? null, ...(rooms.length ? { roomGone: null } : {}) });
     await Promise.all([refreshColours(), ...rooms.map(loadChat)]);
     if (epoch !== session) return;
     await refreshAttachments(epoch);
@@ -522,7 +540,7 @@ function markRead(roomId: string): void {
 }
 
 /** Reads the newest page the first time, then only what came after. */
-async function loadChat(room: Pick<Room, 'id'>): Promise<void> {
+export async function loadChat(room: Pick<Room, 'id'>): Promise<void> {
   if (sessionChanging) return;
   const epoch = session;
   const roomId = room.id;
@@ -625,7 +643,8 @@ async function send(p: PendingMessage): Promise<void> {
       : code === 'network' ? t.errors.postNetwork
         : code === 'invalid_attachments' ? t.errors.postAttachmentsGone
           : code === 'invalid_reply' ? t.errors.postReplyGone
-            : t.errors.postOther;
+            : code === 'room_not_found' ? t.errors.postRoomGone
+              : t.errors.postOther;
     patchChat(p.roomId, (c) => ({ pending: c.pending.map((x) => (x.requestKey === p.requestKey ? { ...x, failed: true, reason } : x)) }));
   }
 }
@@ -697,6 +716,19 @@ function setUploads(roomId: string, change: (list: ComposerUpload[]) => Composer
 
 function patchUpload(roomId: string, localId: string, patch: Partial<ComposerUpload>): void {
   setUploads(roomId, (list) => list.map((u) => (u.localId === localId ? { ...u, ...patch } : u)));
+}
+
+/** Drafts in rooms out of reach: their uploads stop and their previews are released. */
+export function dropRoomDrafts(ids: ReadonlySet<string>): void {
+  const s = getState();
+  for (const id of ids) {
+    for (const u of s.uploads[id] ?? []) {
+      uploading.get(u.localId)?.abort();
+      files.delete(u.localId);
+      URL.revokeObjectURL(u.previewUrl);
+    }
+    for (const p of s.chats[id]?.pending ?? []) for (const a of p.attachments) URL.revokeObjectURL(a.contentUrl);
+  }
 }
 
 function dropUploads(): void {
@@ -897,7 +929,7 @@ export function stepRoom(delta: number): void {
   if (next) viewRoom(next.id);
 }
 
-function openReading(roomId: string): void {
+export function openReading(roomId: string): void {
   const chat = getState().chats[roomId];
   // Unread stays marked by the line until the chat closes or the room changes.
   // A saved place up in the history must not mark the newer messages read.
