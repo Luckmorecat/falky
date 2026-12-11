@@ -1,19 +1,14 @@
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { sayTick } from '../app/interfaceSounds';
 import { pointsPath, sideFraction, sideUpTo, squircleSide } from '../fx/squircle';
+import { MAX_VOLUME as MAX, settleVolume as settle } from './volume';
 import './Range.css';
 import './VolumeSlider.css';
 
 /** Far enough off the outline to clear an orb swollen by a loud voice. */
 const SIDE = squircleSide(6.5);
 const RAIL = pointsPath(SIDE);
-const MAX = 2;
 const MIDDLE = sideUpTo(SIDE, 0.5).at(-1)!;
-
-/** Volumes run in twentieths, and 100% holds the handle a little: it is where everyone starts. */
-function settle(v: number): number {
-  return Math.abs(v - 1) < 0.06 ? 1 : Math.round(v * 20) / 20;
-}
 
 const at = (p: { x: number; y: number }) => ({ left: `${p.x}%`, top: `${p.y}%` });
 

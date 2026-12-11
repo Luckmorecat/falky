@@ -24,7 +24,7 @@ import { ToastHost } from '../ui/Toast';
 
 const NAMES = ['Олена', 'Марк', 'Софія', 'Тарас', 'Ірина', 'Богдан', 'Катя', 'Дмитро'];
 const person = (i: number): VoicePerson => ({
-  id: `01JBX6Z8Q3M5W2K7R9T4V1C0D${i}.design`, visitorId: `01JBX6Z8Q3M5W2K7R9T4V1C0D${i}`, name: NAMES[i]!, local: i === 0, muted: false, deafened: false, sharing: false, shareTrackId: '', camera: false, cameraTrackId: '',
+  id: `01JBX6Z8Q3M5W2K7R9T4V1C0D${i}.design`, visitorId: `01JBX6Z8Q3M5W2K7R9T4V1C0D${i}`, name: NAMES[i]!, local: i === 0, muted: false, deafened: false, sharing: false, shareTrackId: '', shareAudio: false, camera: false, cameraTrackId: '',
 });
 const self = person(0);
 

@@ -53,7 +53,7 @@ beforeEach(() => {
   document.exitFullscreen = exitFullscreen;
   vi.mocked(voice.shareTrack).mockReturnValue({ attach: vi.fn(), detach: vi.fn() } as unknown as ShareTrack);
   setState({
-    voice: { ...idleVoice, status: 'connected', roomId: 'room', people: [{ id: 'sam.connection', visitorId: 'sam', name: 'Sam', local: false, muted: false, deafened: false, sharing: true, shareTrackId: 'track-1', camera: false, cameraTrackId: '' }] },
+    voice: { ...idleVoice, status: 'connected', roomId: 'room', people: [{ id: 'sam.connection', visitorId: 'sam', name: 'Sam', local: false, muted: false, deafened: false, sharing: true, shareTrackId: 'track-1', shareAudio: false, camera: false, cameraTrackId: '' }] },
   });
   container = document.createElement('div');
   document.body.append(container);
@@ -78,6 +78,16 @@ function button(): HTMLButtonElement {
   if (!el) throw new Error('fullscreen button missing');
   return el;
 }
+
+it('offers a share\'s own volume only while it carries sound', async () => {
+  await mount();
+  expect(container.querySelector('.share-vol')).toBeNull();
+  const sharer = { id: 'sam.connection', visitorId: 'sam', name: 'Sam', local: false, muted: false, deafened: false, sharing: true, shareTrackId: 'track-1', shareAudio: true, camera: false, cameraTrackId: '' };
+  await act(async () => setState({ voice: { ...idleVoice, status: 'connected', roomId: 'room', people: [sharer] } }));
+  expect(container.querySelector('.share-vol input')?.getAttribute('aria-label')).toBe(t.shareVolume('Sam'));
+  await act(async () => setState({ voice: { ...idleVoice, status: 'connected', roomId: 'room', people: [{ ...sharer, shareAudio: false }] } }));
+  expect(container.querySelector('.share-vol')).toBeNull();
+});
 
 it('toggles the screen-share viewer fullscreen and follows an Esc exit', async () => {
   await mount();

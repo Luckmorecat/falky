@@ -126,6 +126,7 @@ const voiceSession: VoiceClient = new VoiceSession({
   shareSettings: () => getState().settings,
   cameraSettings: () => getState().settings,
   volumeOf: (id) => prefs.volume(id),
+  shareVolumeOf: (id) => prefs.shareVolume(id),
 });
 
 // Every reaction is heard by everyone who hears the sender, each press of it: not while deafened, nor if their volume is down to nothing.
@@ -1005,6 +1006,11 @@ export async function enableNotifications(): Promise<boolean> {
 
 export function setParticipantVolume(connectionId: string, value: number): void {
   prefs.setVolume(connectionId, value);
+  voice.applyVolumes();
+}
+
+export function setShareVolume(connectionId: string, value: number): void {
+  prefs.setShareVolume(connectionId, value);
   voice.applyVolumes();
 }
 

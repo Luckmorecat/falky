@@ -12,7 +12,7 @@ vi.mock('../app/controller', () => ({ voice: { cameraTrack: vi.fn() }, updateSet
 
 const own: VoicePerson = {
   id: 'self.connection', visitorId: 'self', name: 'Sam', local: true, muted: false, deafened: false,
-  sharing: false, shareTrackId: '', camera: true, cameraTrackId: 'camera-1',
+  sharing: false, shareTrackId: '', shareAudio: false, camera: true, cameraTrackId: 'camera-1',
 };
 const live = { ...idleVoice, camera: true, people: [own] };
 let host: HTMLDivElement;
