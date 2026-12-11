@@ -59,7 +59,7 @@ lint:
 
 # Lints the contract; warnings fail too.
 lint-api:
-	$(IN_SERVER) go tool vacuum lint --no-update-check --no-banner --details --fail-severity warn $(API_SPEC)
+	$(IN_SERVER) vacuum lint --no-update-check --no-banner --details --fail-severity warn $(API_SPEC)
 
 # Regenerates into a temporary file and fails if the committed code differs.
 check-generated:
