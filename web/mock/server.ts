@@ -414,7 +414,7 @@ export async function startMockServer(options: { port?: number; scenario?: strin
     accounts.seedAccount(null, kim, { disabled: true });
     const day = 86400_000;
     accounts.createInvitation(publicOrigin, Date.now() - day, 'mock-admin-invitation');
-    accounts.redeemInvitation(accounts.createInvitation(publicOrigin, Date.now() - 3 * day, 'mock-admin-invitation-used').id);
+    accounts.redeemInvitation(accounts.createInvitation(publicOrigin, Date.now() - 3 * day, 'mock-admin-invitation-used').id, { at: new Date(Date.now() - 2 * day).toISOString(), accountId: samId, accountName: 'Sam', ip: '203.0.113.42', location: { countryCode: 'UA', city: 'Kyiv' } });
     accounts.revokeInvitationNow(accounts.createInvitation(publicOrigin, Date.now() - 5 * day, 'mock-admin-invitation-revoked').id);
   }
   for (const room of state.rooms) messages.set(room.id, []);

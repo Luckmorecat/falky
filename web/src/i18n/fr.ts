@@ -485,6 +485,8 @@ export const fr: Strings = {
     noInvitations: 'Aucune invitation de compte pour l’instant.',
     status: { pending: 'En attente', redeemed: 'Utilisée', revoked: 'Révoquée', expired: 'Expirée' },
     invitationDates: (created: string, expires: string) => `Créée le ${created} · expire le ${expires}`,
+    redeemedBy: (name: string) => `Utilisée par ${name}`,
+    invitationRedeemed: (created: string, redeemed: string) => `Créée le ${created} · utilisée le ${redeemed}`,
     revoke: 'Révoquer',
     revokeLabel: (date: string) => `Révoquer l’invitation du ${date}`,
     invitationGone: 'Cette invitation n’existe plus.',

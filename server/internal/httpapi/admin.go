@@ -134,7 +134,14 @@ func (s *server) AdminListInvitations(ctx context.Context, _ api.AdminListInvita
 	}
 	body := api.AdminListInvitations200JSONResponse{Invitations: make([]api.AdminInvitation, 0, len(invitations))}
 	for _, i := range invitations {
-		body.Invitations = append(body.Invitations, api.AdminInvitation{Id: i.ID, CreatedAt: i.CreatedAt, ExpiresAt: i.ExpiresAt, Redeemed: i.Redeemed, Revoked: i.Revoked})
+		invitation := api.AdminInvitation{Id: i.ID, CreatedAt: i.CreatedAt, ExpiresAt: i.ExpiresAt, Redeemed: i.Redeemed, Revoked: i.Revoked}
+		if r := i.Redemption; r != nil {
+			invitation.Redemption = &api.AdminInvitationRedemption{At: r.At, AccountId: r.AccountID, AccountName: r.AccountName, Ip: r.IP}
+			if r.Location != (identity.Location{}) {
+				invitation.Redemption.Location = &api.SignInLocation{CountryCode: r.Location.CountryCode, City: r.Location.City}
+			}
+		}
+		body.Invitations = append(body.Invitations, invitation)
 	}
 	return body, nil
 }

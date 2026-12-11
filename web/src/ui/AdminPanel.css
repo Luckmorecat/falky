@@ -11,6 +11,7 @@
 .admin-confirm > .account-actions { flex: none; }
 /* Sized to its label so Cancel stays beside it; a percentage width would wrap the pair. */
 .admin-confirm .go { width: auto; padding-inline: 22px; }
+.admin-redeemer-id bdi { user-select: all; }
 .admin-toggle { padding: 0 var(--gap) 6px 18px; }
 .admin-status { padding: 0 var(--gap) var(--gap) 18px; }
 .admin-panel .auth-error.admin-error { margin: 0 var(--gap) var(--gap); border-radius: calc(24px * var(--corner)); }

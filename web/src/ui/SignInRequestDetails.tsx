@@ -14,19 +14,27 @@ export function requestDevice(agent: string): string {
   return t.device.unknownDevice;
 }
 
+/** An approximate location as "City, Country", the country named in the given language; empty when unknown. */
+export function locationName(location: SignInRequest['requesterLocation'], language: string): string {
+  const { city, countryCode } = location ?? {};
+  const country = countryCode && (typeof Intl.DisplayNames === 'function'
+    ? new Intl.DisplayNames(language, { type: 'region' }).of(countryCode)
+    : countryCode);
+  return [city, country].filter(Boolean).join(', ');
+}
+
+/** A place marked approximate: "≈" for sighted readers, spelled out for screen readers. */
+export function ApproximateLocation({ place }: { place: string }) {
+  return <><span className="visually-hidden">{t.device.approximateLocation} </span><span aria-hidden="true">≈ </span><bdi>{place}</bdi></>;
+}
+
 export function SignInRequestDetails({ request }: { request: SignInRequest }) {
   const language = useApp(state => state.settings.language);
-  const { city, countryCode } = request.requesterLocation ?? {};
-  const country = countryCode && (typeof Intl.DisplayNames === 'function'
-    ? new Intl.DisplayNames(resolveLanguage(language), { type: 'region' }).of(countryCode)
-    : countryCode);
-  const location = [city, country].filter(Boolean).join(', ');
+  const location = locationName(request.requesterLocation, resolveLanguage(language));
 
   return <div className="device-request-details">
     <strong>{requestDevice(request.requesterUserAgent)}</strong>
-    {location && <div className="device-request-location">
-      <span className="visually-hidden">{t.device.approximateLocation} </span><span aria-hidden="true">≈ </span><bdi>{location}</bdi>
-    </div>}
+    {location && <div className="device-request-location"><ApproximateLocation place={location} /></div>}
     <small className="device-request-ip"><bdi>{request.requesterIp || t.device.ipUnavailable}</bdi></small>
   </div>;
 }

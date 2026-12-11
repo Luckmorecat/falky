@@ -714,7 +714,14 @@ for what it can and cannot do. Everything else needs the host.
 Creation prints one single-use seven-day `/#invite=<bearer>` link. It is not
 restricted by email and is separate from the reusable guest link. Listing shows
 non-secret references, times and revoked/redeemed status, never bearer links;
-use its reference to revoke. An invitation suffices for a first arrival without
+use its reference to revoke. A redeemed invitation also shows its `Redemption`:
+when it was redeemed, the account registered with it (ID and current name) and
+the client IP the reverse proxy reported, with the country and city GeoIP
+lookup gave for that IP at the time. The location is saved once, at
+registration, and never looked up again: it is empty when GeoIP lookup was not
+configured or did not answer then. An invitation redeemed before the server
+recorded this names its account only where the creation and redemption times
+pair one account with one invitation, and never an IP. An invitation suffices for a first arrival without
 a guest cookie. If a valid guest cookie is present, verified enrollment upgrades
 that same identity and preserves messages, drafts and colour. Signing into an
 existing account switches identity without merging guest ownership.
@@ -949,7 +956,9 @@ From the app an admin can:
 - show and copy the access link, and rotate it with the same effects as
   `link rotate` (see [Rotate guest access](#rotate-guest-access));
 - create an account invitation, whose link is shown only once; list
-  invitations by status, creation and expiry, never their links; and revoke a
+  invitations by status, creation and expiry, never their links; see which
+  account redeemed an invitation, when, and from which IP, with the approximate
+  location saved at registration when GeoIP lookup answered; and revoke a
   pending one;
 - list accounts with their disabled and admin status and private room mark, and
   disable an account that is not an admin. Disabling has the same effects as

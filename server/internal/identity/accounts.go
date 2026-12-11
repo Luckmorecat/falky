@@ -83,6 +83,26 @@ type Invitation struct {
 	ExpiresAt time.Time
 	Redeemed  bool
 	Revoked   bool
+	// Redemption is nil until an account registers with the invitation.
+	Redemption *Redemption
+}
+
+// Redemption says who registered with an invitation. The account is unknown
+// for a redemption older than the record of it, and the address is empty when
+// the proxy reported none. The location is where the address was looked up to
+// be at the time, zero when no lookup answered.
+type Redemption struct {
+	At          time.Time
+	AccountID   string
+	AccountName string
+	IP          string
+	Location    Location
+}
+
+// Location is an approximate place; either part can be empty.
+type Location struct {
+	CountryCode string
+	City        string
 }
 
 type RegistrationInput struct {
@@ -131,7 +151,8 @@ func (s *Service) CreateInvitation(ctx context.Context) (Invitation, error) {
 }
 
 func (s *Service) Invitations(ctx context.Context) ([]Invitation, error) {
-	rows, err := s.db.Read().QueryContext(ctx, "SELECT id,created_at,expires_at,redeemed_at IS NOT NULL,revoked_at IS NOT NULL FROM account_invitations ORDER BY created_at,id")
+	rows, err := s.db.Read().QueryContext(ctx, `SELECT i.id,i.created_at,i.expires_at,i.redeemed_at,i.revoked_at IS NOT NULL,COALESCE(i.redeemed_by,''),COALESCE(v.name,''),i.redeemer_ip,i.redeemer_country,i.redeemer_city
+        FROM account_invitations i LEFT JOIN identities v ON v.id=i.redeemed_by ORDER BY i.created_at,i.id`)
 	if err != nil {
 		return nil, err
 	}
@@ -140,14 +161,27 @@ func (s *Service) Invitations(ctx context.Context) ([]Invitation, error) {
 	for rows.Next() {
 		var i Invitation
 		var created, expires int64
-		if err := rows.Scan(&i.ID, &created, &expires, &i.Redeemed, &i.Revoked); err != nil {
+		var redeemed sql.NullInt64
+		var by Redemption
+		if err := rows.Scan(&i.ID, &created, &expires, &redeemed, &i.Revoked, &by.AccountID, &by.AccountName, &by.IP, &by.Location.CountryCode, &by.Location.City); err != nil {
 			return nil, err
 		}
 		i.CreatedAt = unixTime(created)
 		i.ExpiresAt = unixTime(expires)
+		if i.Redeemed = redeemed.Valid; i.Redeemed {
+			by.At = unixTime(redeemed.Int64)
+			i.Redemption = &by
+		}
 		result = append(result, i)
 	}
 	return result, rows.Err()
+}
+
+func (s *Service) SetRedeemerLocation(ctx context.Context, accountID string, from Location) error {
+	return s.db.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "UPDATE account_invitations SET redeemer_country=?,redeemer_city=? WHERE redeemed_by=?", from.CountryCode, from.City, accountID)
+		return err
+	})
 }
 
 func (s *Service) RevokeInvitation(ctx context.Context, id string) error {
@@ -253,7 +287,9 @@ func (s *Service) loadCeremony(ctx context.Context, tx *sql.Tx, id, browser, pur
 	return c, err
 }
 
-func (s *Service) FinishRegistration(ctx context.Context, id, browser string, response []byte, label string) (Enrollment, error) {
+// FinishRegistration records the client address the proxy reported, when one
+// is given, with the invitation it redeems.
+func (s *Service) FinishRegistration(ctx context.Context, id, browser string, response []byte, label string, redeemerIP ...string) (Enrollment, error) {
 	var result Enrollment
 	s.reservations.mu.Lock()
 	defer s.reservations.mu.Unlock()
@@ -300,7 +336,7 @@ func (s *Service) FinishRegistration(ctx context.Context, id, browser string, re
 		if _, err = tx.ExecContext(ctx, "DELETE FROM sessions WHERE identity_id=? AND account_id IS NULL", c.id); err != nil {
 			return err
 		}
-		if _, err = tx.ExecContext(ctx, "UPDATE account_invitations SET redeemed_at=? WHERE token_hash=?", s.now().Unix(), c.proof); err != nil {
+		if _, err = tx.ExecContext(ctx, "UPDATE account_invitations SET redeemed_at=?,redeemed_by=?,redeemer_ip=? WHERE token_hash=?", s.now().Unix(), c.id, signInIP(redeemerIP), c.proof); err != nil {
 			return err
 		}
 		if _, err = tx.ExecContext(ctx, "DELETE FROM account_ceremonies WHERE id=?", id); err != nil {

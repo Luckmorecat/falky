@@ -21,7 +21,9 @@ func TestAdminMigrationLeavesExistingAccountsWithoutTheFlag(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, entry := range entries {
-		if entry.Name() >= "0021" {
+		// The current service enrolls Alice and requires the invitation
+		// redeemer columns.
+		if entry.Name() >= "0021" && entry.Name() != "0022_invitation_redeemers.sql" {
 			continue
 		}
 		body, err := fs.ReadFile(identity.Migrations(), entry.Name())

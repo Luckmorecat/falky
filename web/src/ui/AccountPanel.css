@@ -10,7 +10,7 @@
 .account-row > .btn2 { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .account-row > .btn2 svg.i { width: 18px; height: 18px; }
 .account-row .auth-account-id { margin: 0; }
-.account-row .auth-account-id dd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+.account-row .auth-account-id dd, .account-row .admin-redeemer-id bdi { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
 
 .account-card { display: flex; align-items: center; gap: 14px; padding: var(--gap) 18px var(--gap) var(--gap); }
 .account-card .orb { width: 52px; -webkit-mask: var(--squircle) center / 100% 100% no-repeat; mask: var(--squircle) center / 100% 100% no-repeat; }
