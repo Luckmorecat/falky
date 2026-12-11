@@ -36,6 +36,17 @@
 .room-link-plate .btn2 { display: inline-flex; align-items: center; gap: 6px; height: 40px; border-radius: var(--room-dialog-inner); background: var(--raised-2); }
 .room-link-plate .btn2 svg.i { width: 16px; height: 16px; }
 
+/* Who has room access: each person's plate holds its button as the link plate does, so it takes the same concentric radius. */
+.room-people h3 { margin-top: 18px; font-size: 13px; font-weight: 500; color: var(--text-2); }
+.room-people p { margin-top: 4px; font-size: 13px; }
+.room-people ul { display: grid; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
+.room-person { --room-person-inset: 5px; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 50px;
+  padding: var(--room-person-inset) var(--room-person-inset) var(--room-person-inset) 16px; border-radius: calc(var(--room-dialog-inner) + var(--room-person-inset)); background: var(--fill); }
+.room-person > span { display: grid; min-width: 0; }
+.room-person strong { font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
+.room-person small { color: var(--text-2); font-size: 12px; }
+.room-person .btn2 { flex: none; height: 40px; border-radius: var(--room-dialog-inner); background: var(--raised-2); }
+
 .room-gone { max-width: 360px; pointer-events: auto; }
 .room-gone p + p { margin-top: 8px; }
 

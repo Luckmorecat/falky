@@ -49,6 +49,18 @@ export class AccountFixture {
     this.proof(session);
     return session;
   }
+  /** The overseer API's guard, in the server's order: signed in, admin, overseer, then a recent proof. */
+  requireOverseer(req: IncomingMessage) {
+    const session = this.resolve(req);
+    const account = session?.kind === 'account' ? this.accounts.get(session.visitor.id) : undefined;
+    if (!session || account?.disabled) throw new FixtureError(401, 'visitor_required');
+    if (!account?.admin) throw new FixtureError(403, 'admin_required');
+    if (!account.overseer) throw new FixtureError(403, 'overseer_required');
+    this.proof(session);
+    return session;
+  }
+  /** An identity's name and kind as an access list shows them, or undefined if no account holds it. */
+  accountVisitor(id: string) { return this.accounts.get(id)?.visitor; }
   adminAccounts(): Schema['AdminAccount'][] {
     return [...this.accounts.values()].map(({ visitor, admin, overseer, disabled }) => ({ id: visitor.id, name: visitor.name, admin: !!admin, ...(overseer ? { overseer } : {}), disabled: !!disabled, privateRooms: !!visitor.mayCreatePrivateRooms }));
   }

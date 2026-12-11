@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"net/http"
 	"testing"
 	"time"
 
@@ -20,17 +19,11 @@ func pendingAdminRoutes(roomID string) []adminRoute {
 }
 
 // pendingOverseerRoutes are one request to each overseer operation in
-// pending.go. An operation moves from here to a table of implemented
-// overseer operations as it is implemented.
-func pendingOverseerRoutes(privateRoomID, visitorID string) []adminRoute {
+// pending.go. An operation moves from here to overseerRoutes as it is
+// implemented.
+func pendingOverseerRoutes(privateRoomID string) []adminRoute {
 	return []adminRoute{
-		{"GET", "/api/admin/private-rooms", nil, 0},
 		{"DELETE", "/api/admin/private-rooms/" + privateRoomID, nil, 0},
-		{"GET", "/api/admin/private-rooms/" + privateRoomID + "/link", nil, 0},
-		{"POST", "/api/admin/private-rooms/" + privateRoomID + "/link", nil, 0},
-		{"POST", "/api/admin/private-rooms/" + privateRoomID + "/access", nil, 0},
-		{"DELETE", "/api/admin/private-rooms/" + privateRoomID + "/access/" + visitorID, nil, 0},
-		{"DELETE", "/api/admin/private-rooms/" + privateRoomID + "/blocked/" + visitorID, nil, 0},
 		{"GET", "/api/admin/removed-private-rooms", nil, 0},
 		{"POST", "/api/admin/removed-private-rooms/" + privateRoomID + "/restore", nil, 0},
 	}
@@ -68,7 +61,7 @@ func TestPendingOperationsAreRoutedAndRefuseAsTheyWill(t *testing.T) {
 	p.enter(t, g, "Guest")
 
 	admin := pendingAdminRoutes(lounge.ID)
-	overseer := pendingOverseerRoutes(bookClub, alice.id)
+	overseer := pendingOverseerRoutes(bookClub)
 	for _, route := range append(admin, overseer...) {
 		what := route.method + " " + route.path
 		adminCall(t, p, disabled, route.method, route.path, route.body).want(t, what+" from a disabled overseer", 401, "visitor_required")
@@ -91,17 +84,6 @@ func TestPendingOperationsAreRoutedAndRefuseAsTheyWill(t *testing.T) {
 	for _, route := range overseer {
 		adminCall(t, p, a, route.method, route.path, route.body).want(t, route.method+" "+route.path+" from an admin without a recent proof", 403, "overseer_required")
 		adminCall(t, p, o, route.method, route.path, route.body).want(t, route.method+" "+route.path+" from an overseer without a recent proof", 403, "recent_proof_required")
-	}
-
-	creator := []struct{ method, path string }{
-		{"GET", "/api/rooms/" + bookClub + "/access"},
-		{"DELETE", "/api/rooms/" + bookClub + "/access/" + alice.id},
-		{"DELETE", "/api/rooms/" + bookClub + "/blocked/" + alice.id},
-	}
-	for _, route := range creator {
-		what := route.method + " " + route.path
-		adminCall(t, p, alice.http, route.method, route.path, nil).want(t, what+" from the room creator", 501, "not_implemented")
-		adminCall(t, p, guest, route.method, route.path, nil).want(t, what+" from a guest without room access", http.StatusNotFound, "room_not_found")
 	}
 
 	if got := listed(t, alice); len(got) != 2 {

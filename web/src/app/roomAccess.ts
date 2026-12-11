@@ -1,4 +1,4 @@
-import { api, ApiError, type Room } from '../api/client';
+import { api, ApiError, type Room, type RoomAccessList } from '../api/client';
 import { emptyChat } from '../chat/timeline';
 import { t } from '../strings';
 import {
@@ -41,14 +41,17 @@ export function withRoom(s: AppState, room: Room): Partial<AppState> {
   };
 }
 
-/** What became of a private room this identity can no longer see. */
+/** What became of a room this identity can no longer see. */
 export function roomGoneText(gone: RoomGone): { title: string; body?: string } {
   if (gone.reason === 'wiped') return { title: t.privateRooms.wipedTitle(gone.name), body: t.privateRooms.wipedBody };
   if (gone.reason === 'link_replaced') return { title: t.privateRooms.endedTitle(gone.name), body: t.privateRooms.endedBody };
+  if (gone.reason === 'access_removed') return { title: t.privateRooms.endedTitle(gone.name), body: t.privateRooms.accessRemovedBody };
+  if (gone.reason === 'room_removed') return { title: t.privateRooms.removedTitle(gone.name), body: t.privateRooms.removedBody };
   return { title: t.privateRooms.lostTitle(gone.name) };
 }
 
 const invalidLink = (err: unknown) => err instanceof ApiError && err.code === 'invalid_link';
+const blocked = (err: unknown) => err instanceof ApiError && err.code === 'room_access_blocked';
 
 /** A failure that may pass on its own, so the room link is worth trying again. */
 function problemOf(err: unknown): RoomLinkProblem {
@@ -63,6 +66,8 @@ function privateRoomError(err: unknown): string {
     case 'private_room_limit': return t.privateRooms.limit;
     case 'private_rooms_not_allowed': return t.privateRooms.notAllowed;
     case 'room_not_found': return t.errors.postRoomGone;
+    case 'identity_is_room_creator': return t.privateRooms.creatorKept;
+    case 'room_access_not_found': return t.privateRooms.accessGone;
     default: return t.errors[problemOf(err)];
   }
 }
@@ -78,7 +83,8 @@ export function gainRoom(room: Room): void {
 
 /**
  * Leaves rooms this identity can no longer see: their view, voice, drafts and
- * knock go with them, and the person is told why about each private room.
+ * knock go with them, and the person is told why about each private room and
+ * each removed ordinary room.
  */
 export function loseRooms(ids: readonly string[], reason: RoomGone['reason']): void {
   const s = getState();
@@ -100,7 +106,7 @@ export function loseRooms(ids: readonly string[], reason: RoomGone['reason']): v
   }
   // A room guest left with no room reads why on the stage instead.
   if (s.visitor?.roomGuest && !getState().rooms.length) return;
-  for (const room of privateLost) showToast(roomGoneText({ name: room.name, reason }));
+  for (const room of lost.filter((r) => r.private || reason === 'room_removed')) showToast(roomGoneText({ name: room.name, reason }));
 }
 
 /* ---------- Room links and access links opened with a session ---------- */
@@ -144,9 +150,9 @@ async function openRoomLink(secret: string): Promise<void> {
       return;
     }
     if (accessEnded(err)) return;
-    if (invalidLink(err)) {
+    if (invalidLink(err) || blocked(err)) {
       heldRoomLink = null;
-      showToast({ title: t.privateRooms.linkFailed, body: t.privateRooms.invalidLink });
+      showToast({ title: t.privateRooms.linkFailed, body: blocked(err) ? t.privateRooms.blockedLink : t.privateRooms.invalidLink });
     } else setState({ roomLinkProblem: problemOf(err) });
   }
 }
@@ -271,6 +277,30 @@ export async function wipeRoom(roomId: string): Promise<string | null> {
     return null;
   } catch (err) {
     if (epoch !== currentSessionEpoch() || accessEnded(err)) return null;
+    return privateRoomError(err);
+  }
+}
+
+/** Who has room access to a private room this identity created, and who is blocked. */
+export async function roomAccess(roomId: string, signal?: AbortSignal): Promise<{ list: RoomAccessList } | { error: string }> {
+  const epoch = currentSessionEpoch();
+  try {
+    return { list: await api.roomAccess(roomId, signal) };
+  } catch (err) {
+    handleAccountError(err, epoch);
+    return { error: privateRoomError(err) };
+  }
+}
+
+/** Ends one identity's room access and blocks it, or allows a blocked one again; answers why not, or null when done. */
+export async function changeRoomAccess(roomId: string, visitorId: string, change: 'remove' | 'allow'): Promise<string | null> {
+  if (sessionIsChanging()) return t.errors.other;
+  const epoch = currentSessionEpoch();
+  try {
+    await (change === 'remove' ? api.removeRoomAccess(roomId, visitorId) : api.allowRoomAccess(roomId, visitorId));
+    return null;
+  } catch (err) {
+    handleAccountError(err, epoch);
     return privateRoomError(err);
   }
 }

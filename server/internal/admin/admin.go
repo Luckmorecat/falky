@@ -79,8 +79,13 @@ type Deps struct {
 	Logger    *slog.Logger
 	Identity  *identity.Service
 	Rooms     *rooms.Service
-	// Voice is emptied once the access link is replaced.
+	// Voice is emptied once the access link is replaced, and loses those
+	// whose room access ends.
 	Voice *voice.Service
+	// Events tells live connections whose room access ends.
+	Events Events
+	// PublicOrigin is where room links lead.
+	PublicOrigin string
 	// Wipes serves the operator's wipe; without it, wiping answers 503.
 	Wipes *wipes.Service
 	// DB is the database snapshots are taken of, into SnapshotDir.
@@ -122,6 +127,7 @@ type errorBody struct {
 func Handler(deps Deps) http.Handler {
 	mux := http.NewServeMux()
 	accountRoutes(mux, deps)
+	roomAccessRoutes(mux, deps)
 	mux.HandleFunc("GET /link", func(w http.ResponseWriter, r *http.Request) {
 		link, err := deps.Identity.Link(r.Context())
 		if err != nil {

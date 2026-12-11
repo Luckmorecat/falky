@@ -31,7 +31,7 @@ func (s *server) CreatePrivateRoom(ctx context.Context, req api.CreatePrivateRoo
 }
 
 func (s *server) GetRoomLink(ctx context.Context, req api.GetRoomLinkRequestObject) (api.GetRoomLinkResponseObject, error) {
-	secret, err := s.rooms.Link(ctx, req.Id, currentVisitor(ctx).ID)
+	secret, err := s.rooms.Link(ctx, req.Id, asCreator(ctx))
 	switch {
 	case errors.Is(err, rooms.ErrNotFound):
 		return api.GetRoomLink404JSONResponse{RoomNotFoundJSONResponse: roomNotFound}, nil
@@ -43,26 +43,10 @@ func (s *server) GetRoomLink(ctx context.Context, req api.GetRoomLinkRequestObje
 	return api.GetRoomLink200JSONResponse(s.roomLink(secret)), nil
 }
 
-// ReplaceRoomLink holds the admission gate from the change until room guests'
-// voice grants in the room are fenced, so no voice admission slips between.
 func (s *server) ReplaceRoomLink(ctx context.Context, req api.ReplaceRoomLinkRequestObject) (api.ReplaceRoomLinkResponseObject, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	secret, ended, err := func() (string, []string, error) {
-		s.lifecycle.Lock()
-		defer s.lifecycle.Unlock()
-		secret, ended, err := s.rooms.ReplaceLink(ctx, req.Id, currentVisitor(ctx).ID)
-		if err != nil {
-			return "", nil, err
-		}
-		s.events.RoomAccessEnded(req.Id, api.RoomAccessEndedReasonLinkReplaced, ended...)
-		if s.voice != nil && len(ended) != 0 {
-			if err := s.voice.ValidateGrants(context.WithoutCancel(ctx)); err != nil {
-				s.logger.WarnContext(ctx, "voice grants not fenced after a room link was replaced; maintenance retries", "room", req.Id, "error", err)
-			}
-		}
-		return secret, ended, nil
-	}()
+	secret, err := s.replaceRoomLink(ctx, req.Id, asCreator(ctx), s.lockGate)
 	switch {
 	case errors.Is(err, rooms.ErrNotFound):
 		return api.ReplaceRoomLink404JSONResponse{RoomNotFoundJSONResponse: roomNotFound}, nil
@@ -71,12 +55,156 @@ func (s *server) ReplaceRoomLink(ctx context.Context, req api.ReplaceRoomLinkReq
 	case err != nil:
 		return nil, err
 	}
+	return api.ReplaceRoomLink200JSONResponse(s.roomLink(secret)), nil
+}
+
+func (s *server) ListRoomAccess(ctx context.Context, req api.ListRoomAccessRequestObject) (api.ListRoomAccessResponseObject, error) {
+	access, err := s.rooms.Access(ctx, req.Id, asCreator(ctx))
+	switch {
+	case errors.Is(err, rooms.ErrNotFound):
+		return api.ListRoomAccess404JSONResponse{RoomNotFoundJSONResponse: roomNotFound}, nil
+	case errors.Is(err, rooms.ErrNotCreator):
+		return api.ListRoomAccess403JSONResponse{NotRoomCreatorJSONResponse: notRoomCreator}, nil
+	case err != nil:
+		return nil, err
+	}
+	holders, blocked := accessBody(access)
+	return api.ListRoomAccess200JSONResponse{Access: holders, Blocked: blocked}, nil
+}
+
+func (s *server) RemoveRoomAccess(ctx context.Context, req api.RemoveRoomAccessRequestObject) (api.RemoveRoomAccessResponseObject, error) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	by := currentVisitor(ctx).ID
+	err := s.removeRoomAccess(ctx, req.Id, req.VisitorId, rooms.ByCreator(by), func() string { return by }, s.lockGate)
+	switch {
+	case errors.Is(err, rooms.ErrNotFound):
+		return api.RemoveRoomAccess404JSONResponse{RoomAccessNotFoundJSONResponse: api.RoomAccessNotFoundJSONResponse(roomNotFound)}, nil
+	case errors.Is(err, rooms.ErrNoAccess):
+		return api.RemoveRoomAccess404JSONResponse{RoomAccessNotFoundJSONResponse: roomAccessNotFound}, nil
+	case errors.Is(err, rooms.ErrNotCreator):
+		return api.RemoveRoomAccess403JSONResponse{NotRoomCreatorJSONResponse: notRoomCreator}, nil
+	case errors.Is(err, rooms.ErrIsCreator):
+		return api.RemoveRoomAccess409JSONResponse{IdentityIsRoomCreatorJSONResponse: identityIsRoomCreator}, nil
+	case err != nil:
+		return nil, err
+	}
+	return api.RemoveRoomAccess204Response{}, nil
+}
+
+func (s *server) AllowRoomAccess(ctx context.Context, req api.AllowRoomAccessRequestObject) (api.AllowRoomAccessResponseObject, error) {
+	by := currentVisitor(ctx).ID
+	allowed, err := s.rooms.Allow(ctx, req.Id, req.VisitorId, rooms.ByCreator(by))
+	switch {
+	case errors.Is(err, rooms.ErrNotFound):
+		return api.AllowRoomAccess404JSONResponse{RoomNotFoundJSONResponse: roomNotFound}, nil
+	case errors.Is(err, rooms.ErrNotCreator):
+		return api.AllowRoomAccess403JSONResponse{NotRoomCreatorJSONResponse: notRoomCreator}, nil
+	case err != nil:
+		return nil, err
+	}
+	if allowed {
+		s.logger.InfoContext(ctx, "room access allowed again", "room", req.Id, "identity", req.VisitorId, "by", by)
+	}
+	return api.AllowRoomAccess204Response{}, nil
+}
+
+// asCreator is the caller managing a private room through the room creator
+// operations.
+func asCreator(ctx context.Context) rooms.Manager {
+	return rooms.ByCreator(currentVisitor(ctx).ID)
+}
+
+// replaceRoomLink replaces the room link of the private room roomID as by.
+// lock takes the lifecycle gate, or answers the request itself and reports
+// false; the gate is held from the change until room guests' voice grants in
+// the room are fenced, so no voice admission slips between. It returns
+// errNotLocked when lock reported false.
+func (s *server) replaceRoomLink(ctx context.Context, roomID string, by rooms.Manager, lock func() bool) (string, error) {
+	var secret string
+	err := s.endRoomAccess(ctx, roomID, api.RoomAccessEndedReasonLinkReplaced, lock, func() ([]string, error) {
+		var ended []string
+		var err error
+		secret, ended, err = s.rooms.ReplaceLink(ctx, roomID, by)
+		return ended, err
+	})
+	return secret, err
+}
+
+// removeRoomAccess removes the room access of the identity identityID to the
+// private room roomID as by, and blocks it, under the lifecycle gate that lock
+// takes as replaceRoomLink describes. actor is the acting account once lock
+// took the gate, for the log, which only a removal that ended room access
+// writes.
+func (s *server) removeRoomAccess(ctx context.Context, roomID, identityID string, by rooms.Manager, actor func() string, lock func() bool) error {
+	var ended bool
+	err := s.endRoomAccess(ctx, roomID, api.RoomAccessEndedReasonAccessRemoved, lock, func() ([]string, error) {
+		var err error
+		ended, err = s.rooms.RemoveAccess(ctx, roomID, identityID, by)
+		if err != nil || !ended {
+			return nil, err
+		}
+		return []string{identityID}, nil
+	})
+	if err == nil && ended {
+		s.logger.InfoContext(ctx, "room access removed", "room", roomID, "identity", identityID, "by", actor())
+	}
+	return err
+}
+
+// lockGate takes the lifecycle gate for a change any caller may attempt.
+func (s *server) lockGate() bool {
+	s.lifecycle.Lock()
+	return true
+}
+
+// errNotLocked reports a change whose lock answered the request itself.
+var errNotLocked = errors.New("the lifecycle gate was not taken")
+
+// endRoomAccess runs change, which ends the room access to the private room
+// roomID of the identities it returns, under the lifecycle gate that lock
+// takes. Before releasing the gate it tells them, with reason, and fences
+// their voice grants; once released, it removes them from the room's voice.
+func (s *server) endRoomAccess(ctx context.Context, roomID string, reason api.RoomAccessEndedReason, lock func() bool, change func() ([]string, error)) error {
+	ended, err := func() ([]string, error) {
+		if !lock() {
+			return nil, errNotLocked
+		}
+		defer s.lifecycle.Unlock()
+		ended, err := change()
+		if err != nil {
+			return nil, err
+		}
+		s.events.RoomAccessEnded(roomID, reason, ended...)
+		if s.voice != nil && len(ended) != 0 {
+			if err := s.voice.ValidateGrants(context.WithoutCancel(ctx)); err != nil {
+				s.logger.WarnContext(ctx, "voice grants not fenced after room access ended; maintenance retries", "room", roomID, "reason", reason, "error", err)
+			}
+		}
+		return ended, nil
+	}()
+	if err != nil {
+		return err
+	}
 	if s.voice != nil && len(ended) != 0 {
 		if err := s.voice.CleanupGrants(context.WithoutCancel(ctx)); err != nil {
-			s.logger.WarnContext(ctx, "voice participants not removed after a room link was replaced; maintenance retries", "room", req.Id, "error", err)
+			s.logger.WarnContext(ctx, "voice participants not removed after room access ended; maintenance retries", "room", roomID, "reason", reason, "error", err)
 		}
 	}
-	return api.ReplaceRoomLink200JSONResponse(s.roomLink(secret)), nil
+	return nil
+}
+
+// accessBody is a's lists as the contract has them.
+func accessBody(a rooms.Access) ([]api.RoomAccessHolder, []api.BlockedIdentity) {
+	holders := make([]api.RoomAccessHolder, 0, len(a.Holders))
+	for _, h := range a.Holders {
+		holders = append(holders, api.RoomAccessHolder{VisitorId: h.ID, Name: h.Name, Kind: api.IdentityKind(h.Kind), GrantedAt: h.GrantedAt, RoomCreator: h.RoomCreator})
+	}
+	blocked := make([]api.BlockedIdentity, 0, len(a.Blocked))
+	for _, b := range a.Blocked {
+		blocked = append(blocked, api.BlockedIdentity{VisitorId: b.ID, Name: b.Name, Kind: api.IdentityKind(b.Kind), BlockedAt: b.BlockedAt})
+	}
+	return holders, blocked
 }
 
 func (s *server) PreviewRoomLink(ctx context.Context, req api.PreviewRoomLinkRequestObject) (api.PreviewRoomLinkResponseObject, error) {
@@ -131,10 +259,12 @@ func (s *server) OpenRoomLink(ctx context.Context, req api.OpenRoomLinkRequestOb
 	}
 	visitor := currentVisitor(ctx)
 	room, gained, err := s.rooms.Open(ctx, req.Body.Secret, visitor.ID)
-	if errors.Is(err, rooms.ErrInvalidLink) {
+	switch {
+	case errors.Is(err, rooms.ErrInvalidLink):
 		return api.OpenRoomLink403JSONResponse(invalidRoomLink), nil
-	}
-	if err != nil {
+	case errors.Is(err, rooms.ErrBlocked):
+		return api.OpenRoomLink403JSONResponse{Code: "room_access_blocked", Message: "your room access to this room was removed; you no longer have access to it"}, nil
+	case err != nil:
 		return nil, err
 	}
 	body := s.roomBody(room, visitor.ID)
@@ -205,7 +335,7 @@ func (s *server) roomBody(r rooms.Room, viewerID string) api.Room {
 
 // roomLink is the room link that carries secret.
 func (s *server) roomLink(secret string) api.RoomLink {
-	return api.RoomLink{Url: s.publicOrigin + "/#room=" + secret}
+	return api.RoomLink{Url: rooms.LinkURL(s.publicOrigin, secret)}
 }
 
 // visitorCookie is the visitor cookie that holds token.
@@ -222,7 +352,9 @@ func visitorCookie(token string) *http.Cookie {
 }
 
 var (
-	notRoomCreator   = api.NotRoomCreatorJSONResponse{Code: "not_room_creator", Message: "only the room creator may do this"}
-	invalidRoomLink  = api.InvalidRoomLinkJSONResponse{Code: "invalid_link", Message: "the room link is not valid"}
-	entryRateLimited = api.EntryRateLimitedJSONResponse{Code: "rate_limited", Message: "too many attempts to enter; try again later"}
+	notRoomCreator        = api.NotRoomCreatorJSONResponse{Code: "not_room_creator", Message: "only the room creator may do this"}
+	roomAccessNotFound    = api.RoomAccessNotFoundJSONResponse{Code: "room_access_not_found", Message: "the identity has no room access to the room and is not blocked in it"}
+	identityIsRoomCreator = api.IdentityIsRoomCreatorJSONResponse{Code: "identity_is_room_creator", Message: "the room creator's room access cannot be removed"}
+	invalidRoomLink       = api.InvalidRoomLinkJSONResponse{Code: "invalid_link", Message: "the room link is not valid"}
+	entryRateLimited      = api.EntryRateLimitedJSONResponse{Code: "rate_limited", Message: "too many attempts to enter; try again later"}
 )

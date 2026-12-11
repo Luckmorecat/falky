@@ -633,8 +633,9 @@ func TestAdminAPIAllowsAndDisallowsPrivateRoomsLikeTheOperatorCommands(t *testin
 	}
 }
 
-// The admin API is exactly the operations adminRoutes, pendingAdminRoutes
-// and pendingOverseerRoutes call, so the guard tests reach every one. Issuing
+// The admin API is exactly the operations adminRoutes, overseerRoutes,
+// pendingAdminRoutes and pendingOverseerRoutes call, so the guard tests reach
+// every one. Issuing
 // recovery, granting or revoking admin or overseer, re-enabling accounts,
 // snapshots and cutting a restore period short stay with the operator.
 func TestTheAdminAPIIsExactlyTheOperationsTheGuardTestsCall(t *testing.T) {
@@ -649,7 +650,8 @@ func TestTheAdminAPIIsExactlyTheOperationsTheGuardTestsCall(t *testing.T) {
 		}
 	}
 	routes := append(adminRoutes("{id}", "{invitationId}", "{accountId}"), pendingAdminRoutes("{id}")...)
-	routes = append(routes, pendingOverseerRoutes("{id}", "{visitorId}")...)
+	routes = append(routes, overseerRoutes("{id}", "{visitorId}")...)
+	routes = append(routes, pendingOverseerRoutes("{id}")...)
 	for _, route := range routes {
 		called = append(called, route.method+" "+route.path)
 	}
@@ -787,7 +789,7 @@ func TestOverseerGrantIsReadOnEveryRequestAndOnlyShownToItsOwnSession(t *testing
 	if !listedAsOverseer() {
 		t.Fatal("the account list does not mark the overseer")
 	}
-	adminCall(t, p, c, "GET", overseerPath, nil).want(t, "overseer request after the grant", 501, "not_implemented")
+	adminCall(t, p, c, "GET", overseerPath, nil).want(t, "overseer request after the grant", 200, "")
 	adminCall(t, p, c, "GET", "/api/admin/accounts", nil).want(t, "admin request from an overseer", 200, "")
 	for _, path := range []string{"/api/me", "/api/rooms"} {
 		raw, _ := accountRequest(t, p, guest, "GET", path, nil, "", 200)

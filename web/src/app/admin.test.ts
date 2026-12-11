@@ -3,7 +3,7 @@ import { ApiError } from '../api/client';
 
 const seam = vi.hoisted(() => ({ admin: true, api: {
   accountSession: vi.fn(), logout: vi.fn(), me: vi.fn(), rooms: vi.fn(), messages: vi.fn(), colours: vi.fn(),
-  adminAccessLink: vi.fn(), adminInvitations: vi.fn(), adminAccounts: vi.fn(),
+  adminAccessLink: vi.fn(), adminInvitations: vi.fn(), adminAccounts: vi.fn(), adminRemovedRooms: vi.fn(), overseerPrivateRooms: vi.fn(), overseerRemovedPrivateRooms: vi.fn(),
 } }));
 vi.mock('../api/client', async (original) => ({ ...await original<typeof import('../api/client')>(), api: seam.api }));
 vi.mock('../api/live', () => ({ LiveConnection: class { start() {} stop() {} } }));
@@ -92,7 +92,31 @@ it('loads only ordinary rooms with the admin lists', async () => {
   seam.api.rooms.mockResolvedValue([{ id: 'a', name: 'Lounge', occupancy: [] }, { id: 'p', name: 'Mine', occupancy: [], private: true }]);
   seam.api.adminAccessLink.mockResolvedValue('https://falky.test/#k=secret');
   seam.api.adminInvitations.mockResolvedValue([]); seam.api.adminAccounts.mockResolvedValue([]);
-  expect(await admin.loadAdmin()).toEqual({ link: 'https://falky.test/#k=secret', invitations: [], accounts: [], rooms: [{ id: 'a', name: 'Lounge', occupancy: [] }] });
+  const removed = { restoreDays: 7, rooms: [{ id: 'old', name: 'Old', removedAt: '2026-12-10T00:00:00Z', wipesAt: '2026-12-17T00:00:00Z' }] };
+  seam.api.adminRemovedRooms.mockResolvedValue(removed);
+  expect(await admin.loadAdmin()).toEqual({ link: 'https://falky.test/#k=secret', invitations: [], accounts: [], rooms: [{ id: 'a', name: 'Lounge', occupancy: [] }], removed });
+  expect(seam.api.overseerPrivateRooms).not.toHaveBeenCalled();
+});
+
+it('loads every private room and the removed ones only for an overseer', async () => {
+  const { admin } = await booted();
+  seam.api.adminAccessLink.mockResolvedValue('https://falky.test/#k=secret');
+  seam.api.adminInvitations.mockResolvedValue([]); seam.api.adminAccounts.mockResolvedValue([]);
+  seam.api.adminRemovedRooms.mockResolvedValue({ restoreDays: 7, rooms: [] });
+  const rooms = [{ id: 'p', name: 'Book club', creator: { visitorId: 'sam', name: 'Sam' }, lastUsedAt: '2026-12-10T00:00:00Z', wipesAt: '2027-01-09T00:00:00Z', access: [], blocked: [] }];
+  seam.api.overseerPrivateRooms.mockResolvedValue(rooms);
+  seam.api.overseerRemovedPrivateRooms.mockResolvedValue({ restoreDays: 7, rooms: [] });
+  expect((await admin.loadAdmin(undefined, true)).oversight).toEqual({ rooms, removed: { restoreDays: 7, rooms: [] } });
+});
+
+it('re-reads the session when the server says this account is no longer an overseer', async () => {
+  seam.api.accountSession.mockImplementation(async () => ({ ...session(), overseer: true }));
+  const { store, admin } = await booted();
+  expect(admin.isOverseer(store.getState())).toBe(true);
+  seam.api.accountSession.mockImplementation(async () => session());
+  await expect(admin.adminRequest(() => Promise.reject(new ApiError(403, 'overseer_required', 'no')))).rejects.toMatchObject({ code: 'overseer_required' });
+  await vi.waitFor(() => expect(admin.isOverseer(store.getState())).toBe(false));
+  expect(admin.isAdmin(store.getState())).toBe(true);
 });
 
 it('tells pending, used, revoked and expired invitations apart', async () => {

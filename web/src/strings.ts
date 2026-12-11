@@ -1,6 +1,6 @@
 import type { PaletteName } from './fx/palette';
 import type { ReactionId } from './voice/reactions';
-import type { MessageReaction } from './api/client';
+import type { IdentityKind, MessageReaction } from './api/client';
 import type { VoiceProblem } from './voice/types';
 import { de } from './i18n/de';
 import { es } from './i18n/es';
@@ -18,6 +18,9 @@ export function systemLanguage(preferred: readonly string[] = navigator.language
 }
 
 export const resolveLanguage = (choice: LanguageChoice): Language => (choice === 'system' ? systemLanguage() : choice);
+
+/** Ukrainian counts take one of three forms. */
+const ukDays = (n: number) => `${n} ${({ one: 'день', few: 'дні' } as Partial<Record<Intl.LDMLPluralRule, string>>)[new Intl.PluralRules('uk').select(n)] ?? 'днів'}`;
 
 const uk = {
   device: {
@@ -465,6 +468,24 @@ const uk = {
     serverAccessBody: 'Тобі видно всі кімнати, а приватні лишаються з тобою.',
     becameRoomGuestTitle: 'Гостьове посилання замінили',
     becameRoomGuestBody: 'Приватні кімнати, до яких маєш доступ, лишаються з тобою.',
+    overseerNotice: 'Наглядачі цього сервера бачать цю кімнату й те, хто має до неї доступ.',
+    accessTitle: 'Доступ до кімнати',
+    blockedTitle: 'Заблоковані',
+    blockedNote: 'Посилання на кімнату не впустить їх знову, доки їм не дозволять.',
+    roomCreatorMark: 'Творець кімнати',
+    kinds: { account: 'Обліковий запис', guest: 'Гість', room_guest: 'Гість кімнати' } satisfies Record<IdentityKind, string>,
+    since: (date: string) => `з ${date}`,
+    blockedSince: (date: string) => `заблоковано ${date}`,
+    removeAccess: 'Прибрати',
+    removeAccessLabel: (name: string) => `${name}: забрати доступ до кімнати`,
+    allowAgain: 'Дозволити знову',
+    allowAgainLabel: (name: string) => `${name}: дозволити знову`,
+    creatorKept: 'Доступ творця кімнати забрати не можна.',
+    accessGone: 'Доступу до цієї кімнати в них уже немає.',
+    accessRemovedBody: 'Твій доступ до кімнати забрали. Посилання на кімнату не впустить тебе знову, доки тобі не дозволять.',
+    removedTitle: (name: string) => `Кімнату «${name}» прибрано`,
+    removedBody: 'Її ще можуть відновити, доки її не стерто назавжди.',
+    blockedLink: 'Доступу до цієї кімнати в тебе більше немає. Посилання на кімнату не впустить тебе знову, доки тобі не дозволять.',
   },
   admin: {
     tab: 'Адмін',
@@ -519,6 +540,28 @@ const uk = {
     accountIsAdmin: 'Обліковий запис адміна не можна вимкнути.',
     accountGone: 'Цього облікового запису вже немає.',
     notAdmin: 'Цей обліковий запис більше не адмін.',
+    remove: 'Прибрати',
+    removeAsk: (name: string) => `Прибрати «${name}»?`,
+    removeBody: (days: number) => `Кімната одразу зникне в усіх зі списку кімнат. Ще ${ukDays(days)} будь-який адмін зможе відновити її з повідомленнями й зображеннями, а потім її буде стерто назавжди.`,
+    removeConfirm: 'Прибрати кімнату',
+    removedRooms: 'Прибрані кімнати',
+    removedRoomsNote: 'Відновлена кімната повертається з повідомленнями й зображеннями.',
+    noRemovedRooms: 'Прибраних кімнат немає.',
+    wipesOn: (date: string) => `Буде стерто назавжди ${date}`,
+    restore: 'Відновити',
+    restoreAs: (name: string) => `Назва «${name}» зайнята. Віднови кімнату під новою назвою`,
+    privateRoomsTitle: 'Приватні кімнати',
+    privateRoomsNote: 'Усі приватні кімнати цього сервера й те, хто має до них доступ. Щоб читати кімнату, потрібен доступ до неї: візьми його, і всі з доступом побачать тебе в її списку.',
+    noPrivateRooms: 'Приватних кімнат немає.',
+    privateRoomDates: (creator: string, used: string) => `Творець кімнати: ${creator} · востаннє ${used}`,
+    manage: 'Керувати',
+    takeAccess: 'Взяти доступ до кімнати',
+    tookAccess: (name: string) => `Тепер у тебе є доступ до кімнати «${name}». Вона вже серед твоїх кімнат.`,
+    removePrivateBody: (days: number) => `Кімната одразу зникне в усіх зі списку кімнат, зокрема в її творця, а посилання на неї перестане діяти. Ще ${ukDays(days)} наглядач зможе відновити її з усім, що в ній було, а потім її буде стерто назавжди.`,
+    removedPrivateRooms: 'Прибрані приватні кімнати',
+    removedPrivateNote: 'Відновлена кімната повертається з повідомленнями, посиланням на кімнату й доступом. Її творець тим часом не бачить її й не може відновити.',
+    removedPrivateDates: (creator: string, date: string) => `Творець кімнати: ${creator} · буде стерто назавжди ${date}`,
+    notOverseer: 'Цей обліковий запис більше не наглядач.',
   },
   errors: {
     invalid_link: 'Це посилання вже не діє. Попроси нове у власника сервера.',
@@ -1008,6 +1051,24 @@ const en: Strings = {
     serverAccessBody: 'You see every room and keep your private rooms.',
     becameRoomGuestTitle: 'The access link was replaced',
     becameRoomGuestBody: 'You keep the private rooms you have room access to.',
+    overseerNotice: 'Overseers of this server can see this room and who has room access to it.',
+    accessTitle: 'Room access',
+    blockedTitle: 'Blocked',
+    blockedNote: 'The room link won’t let them back in until they’re allowed again.',
+    roomCreatorMark: 'Room creator',
+    kinds: { account: 'Account', guest: 'Guest', room_guest: 'Room guest' },
+    since: (date: string) => `since ${date}`,
+    blockedSince: (date: string) => `blocked ${date}`,
+    removeAccess: 'Remove',
+    removeAccessLabel: (name: string) => `Remove ${name}’s room access`,
+    allowAgain: 'Allow again',
+    allowAgainLabel: (name: string) => `Allow ${name} again`,
+    creatorKept: 'The room creator’s room access can’t be removed.',
+    accessGone: 'They no longer have room access to this room.',
+    accessRemovedBody: 'Your room access was removed. The room link won’t let you back in unless you’re allowed again.',
+    removedTitle: (name: string) => `“${name}” was removed`,
+    removedBody: 'It may still be restored before it’s wiped for good.',
+    blockedLink: 'You no longer have access to that room. Its room link won’t let you back in unless you’re allowed again.',
   },
   admin: {
     tab: 'Admin',
@@ -1062,6 +1123,28 @@ const en: Strings = {
     accountIsAdmin: 'An admin account cannot be disabled.',
     accountGone: 'This account no longer exists.',
     notAdmin: 'This account is no longer an admin.',
+    remove: 'Remove',
+    removeAsk: (name: string) => `Remove “${name}”?`,
+    removeBody: (days: number) => `It leaves everyone’s room list at once. For ${days === 1 ? '1 day' : `${days} days`} any admin can restore it with its messages and images; then it’s wiped for good.`,
+    removeConfirm: 'Remove room',
+    removedRooms: 'Removed rooms',
+    removedRoomsNote: 'Restoring brings a room back with its messages and images.',
+    noRemovedRooms: 'No removed rooms.',
+    wipesOn: (date: string) => `Wiped for good on ${date}`,
+    restore: 'Restore',
+    restoreAs: (name: string) => `“${name}” is taken. Restore the room under a new name`,
+    privateRoomsTitle: 'Private rooms',
+    privateRoomsNote: 'Every private room on this server and who has room access to it. Reading a room needs room access: take it, and everyone with room access sees you in its list.',
+    noPrivateRooms: 'No private rooms.',
+    privateRoomDates: (creator: string, used: string) => `Room creator: ${creator} · last used ${used}`,
+    manage: 'Manage',
+    takeAccess: 'Take room access',
+    tookAccess: (name: string) => `You have room access to “${name}” now. It’s in your rooms.`,
+    removePrivateBody: (days: number) => `It leaves everyone’s room list at once, its room creator’s too, and its room link stops working. For ${days === 1 ? '1 day' : `${days} days`} an overseer can restore it with everything in it; then it’s wiped for good.`,
+    removedPrivateRooms: 'Removed private rooms',
+    removedPrivateNote: 'Restoring brings a room back with its messages, room link and room access. Meanwhile its room creator can’t see or restore it.',
+    removedPrivateDates: (creator: string, date: string) => `Room creator: ${creator} · wiped for good on ${date}`,
+    notOverseer: 'This account is no longer an overseer.',
   },
   errors: {
     invalid_link: 'This link no longer works. Ask the server owner for a new one.',

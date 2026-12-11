@@ -143,14 +143,15 @@ func Wiping(ctx context.Context, tx *sql.Tx) ([]string, error) {
 }
 
 // FinishWipe removes, within tx, what is left of the private room roomID once
-// everything else that refers to it is gone: its private room row and the room
-// itself. It fails with ErrNotWiping unless the room's wipe has begun.
+// everything else that refers to it is gone: its blocks, its private room row
+// and the room itself. It fails with ErrNotWiping unless the room's wipe has begun.
 func FinishWipe(ctx context.Context, tx *sql.Tx, roomID string) error {
 	if err := CheckWiping(ctx, tx, roomID); err != nil {
 		return err
 	}
 	for _, query := range []string{
 		"DELETE FROM room_access WHERE room_id=?",
+		"DELETE FROM room_blocks WHERE room_id=?",
 		"DELETE FROM private_rooms WHERE room_id=?",
 		"DELETE FROM rooms WHERE id=?",
 	} {

@@ -33,6 +33,10 @@ var ErrInvalidLink = errors.New("invalid room link")
 // creator.
 var ErrNotCreator = errors.New("not the room creator")
 
+// ErrBlocked reports an identity whose room access to a private room was
+// removed: its room link admits it no more until it is allowed again.
+var ErrBlocked = errors.New("blocked from the room")
+
 // WithClock makes the Service read the time from now instead of the system
 // clock.
 func WithClock(now func() time.Time) Option {
@@ -102,7 +106,8 @@ func (s *Service) Preview(ctx context.Context, secret string) (string, error) {
 // Open gives the identity identityID room access to the private room whose
 // room link has secret, and returns the room as that identity sees it and
 // whether the room access is new. Opening a link again changes nothing. It
-// fails with ErrInvalidLink.
+// fails with ErrInvalidLink, or ErrBlocked for an identity whose room access
+// to the room was removed.
 func (s *Service) Open(ctx context.Context, secret, identityID string) (Room, bool, error) {
 	var roomID string
 	var gained bool
@@ -111,7 +116,7 @@ func (s *Service) Open(ctx context.Context, secret, identityID string) (Room, bo
 		roomID, gained, err = s.admit(ctx, tx, secret, identityID)
 		return err
 	})
-	if errors.Is(err, ErrInvalidLink) {
+	if errors.Is(err, ErrInvalidLink) || errors.Is(err, ErrBlocked) {
 		return Room{}, false, err
 	}
 	if err != nil {
@@ -122,7 +127,7 @@ func (s *Service) Open(ctx context.Context, secret, identityID string) (Room, bo
 }
 
 // Admit is Open within the write transaction tx, for an identity being
-// created in it. It returns the room's ID.
+// created in it, which no block names. It returns the room's ID.
 func (s *Service) Admit(ctx context.Context, tx *sql.Tx, secret, identityID string) (string, error) {
 	roomID, _, err := s.admit(ctx, tx, secret, identityID)
 	return roomID, err
@@ -137,6 +142,13 @@ func (s *Service) admit(ctx context.Context, tx *sql.Tx, secret, identityID stri
 	if err != nil {
 		return "", false, err
 	}
+	var blocked bool
+	if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM room_blocks WHERE room_id=? AND identity_id=?)", roomID, identityID).Scan(&blocked); err != nil {
+		return "", false, err
+	}
+	if blocked {
+		return "", false, ErrBlocked
+	}
 	res, err := tx.ExecContext(ctx, `INSERT INTO room_access (identity_id, room_id, granted_at) VALUES (?, ?, ?)
 		ON CONFLICT (identity_id, room_id) DO NOTHING`, identityID, roomID, s.now().Unix())
 	if err != nil {
@@ -146,13 +158,18 @@ func (s *Service) admit(ctx context.Context, tx *sql.Tx, secret, identityID stri
 	return roomID, n == 1, err
 }
 
-// Link returns the secret of the room link of the private room roomID to its
-// room creator callerID. It fails with ErrNotFound when the room is not open
-// to the caller, as Authorize does, and ErrNotCreator when the caller is not
-// its room creator, which is everyone for an ordinary room.
-func (s *Service) Link(ctx context.Context, roomID, callerID string) (string, error) {
+// Link returns the secret of the room link of the private room roomID to by.
+// It fails with ErrNotFound when by may not manage the room: for an overseer
+// or the operator, one that is not a private room or whose wipe has begun;
+// for a room creator, one not open to them, as Authorize does; and every room
+// for a Manager built by neither ByCreator nor ByOverseer, or for ByCreator
+// without an identity. It fails with ErrNotCreator when the identity given to
+// ByCreator is not the room's room creator, which is everyone for an ordinary
+// room.
+func (s *Service) Link(ctx context.Context, roomID string, by Manager) (string, error) {
 	var secret string
-	err := s.creatorOnly(ctx, s.db.Read(), roomID, callerID, func(q identity.Querier) error {
+	q := s.db.Read()
+	err := s.manage(ctx, q, roomID, by, func() error {
 		return q.QueryRowContext(ctx, "SELECT link_secret FROM private_rooms WHERE room_id=?", roomID).Scan(&secret)
 	})
 	if errors.Is(err, ErrNotFound) || errors.Is(err, ErrNotCreator) {
@@ -167,13 +184,13 @@ func (s *Service) Link(ctx context.Context, roomID, callerID string) (string, er
 // ReplaceLink gives the private room roomID a new room link, so the old one
 // admits no one, and returns its secret. Room guests lose their room access
 // to the room, and their identities are returned; accounts and guests with
-// server access keep theirs. Only the room creator callerID may; it fails as
-// Link does.
-func (s *Service) ReplaceLink(ctx context.Context, roomID, callerID string) (string, []string, error) {
+// server access keep theirs, and blocked identities stay blocked. by may as
+// Link describes, and it fails as Link does.
+func (s *Service) ReplaceLink(ctx context.Context, roomID string, by Manager) (string, []string, error) {
 	secret, now := rand.Text(), s.now()
 	var ended []string
 	err := s.db.Write(ctx, func(tx *sql.Tx) error {
-		return s.creatorOnly(ctx, tx, roomID, callerID, func(identity.Querier) error {
+		return s.manage(ctx, tx, roomID, by, func() error {
 			if _, err := tx.ExecContext(ctx, "UPDATE private_rooms SET link_secret=?, link_hash=? WHERE room_id=?", secret, linkHash(secret), roomID); err != nil {
 				return err
 			}
@@ -362,6 +379,12 @@ func (s *Service) private(id, name, creatorID string, lastUsed int64) Room {
 		r.WipesAt = r.LastUsed.Add(s.idle)
 	}
 	return r
+}
+
+// LinkURL is the room link that carries secret, on the server reached at
+// origin.
+func LinkURL(origin, secret string) string {
+	return origin + "/#room=" + secret
 }
 
 // linkHash is what a room link is looked up by.

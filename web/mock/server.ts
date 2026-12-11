@@ -224,6 +224,20 @@ export async function startMockServer(options: { port?: number; scenario?: strin
   const connectionIdentity = (connectionId: string) => connectionId.split('.')[0]!;
   const roomSecret = () => randomBytes(12).toString('base64url');
   const privateRoomIdleMs = 30 * 86400_000;
+  const restoreDays = 7;
+  /** Removed rooms, most recently removed first; a private room keeps its room link and room access until restored or wiped. */
+  interface MockRemovedRoom { room: Schema['Room']; privateRoom?: MockPrivateRoom; removedAt: string; wipesAt: string }
+  let removedRooms: MockRemovedRoom[] = [];
+  /** Names of identities no session or account holds, such as seeded room guests. */
+  const identityNames = new Map<string, string>();
+  function identityName(identityId: string) {
+    return accounts.accountVisitor(identityId)?.name ?? sessionIdentity(identityId)?.name ?? identityNames.get(identityId)
+      ?? Object.values(state.peers).flat().find((peer) => peer.visitorId === identityId)?.name ?? 'Guest';
+  }
+  const identityKind = (identityId: string): Schema['IdentityKind'] => accounts.accountVisitor(identityId) ? 'account' : roomGuestIds.has(identityId) ? 'room_guest' : 'guest';
+  /** Whether this identity has room access to any private room, removed ones included, as they still hold it until wiped. */
+  const holdsRoomAccess = (identityId: string) => state.privateRooms.some((room) => room.access.includes(identityId)) ||
+    removedRooms.some((removed) => removed.privateRoom?.access.includes(identityId));
   function sessionIdentity(identityId: string) {
     for (const session of accounts.sessions.values()) if (session.visitor.id === identityId) return session.visitor;
     return state.visitor?.id === identityId ? state.visitor : undefined;
@@ -244,7 +258,7 @@ export async function startMockServer(options: { port?: number; scenario?: strin
   }
   function addPrivateRoom(roomName: string, creatorId: string, secret = roomSecret()): MockPrivateRoom {
     const room: Schema['Room'] = { id: id(), name: roomName, occupancy: [], private: true, wipesAt: new Date(Date.now() + privateRoomIdleMs).toISOString() };
-    const privateRoom: MockPrivateRoom = { roomId: room.id, creatorId, secret, link: roomLink(secret), access: [creatorId] };
+    const privateRoom: MockPrivateRoom = { roomId: room.id, creatorId, secret, link: roomLink(secret), access: [creatorId], createdAt: new Date().toISOString(), grantedAt: {}, blocked: [] };
     state.rooms.push(room);
     state.privateRooms.push(privateRoom);
     messages.set(room.id, []);
@@ -253,6 +267,8 @@ export async function startMockServer(options: { port?: number; scenario?: strin
   function gainRoom(identityId: string, privateRoom: MockPrivateRoom) {
     if (privateRoom.access.includes(identityId)) return;
     privateRoom.access.push(identityId);
+    privateRoom.grantedAt[identityId] = new Date().toISOString();
+    privateRoom.blocked = privateRoom.blocked.filter((entry) => entry.visitorId !== identityId);
     const identity = sessionIdentity(identityId);
     if (identity) publish('room.access.gained', roomFor(identity, roomOf(privateRoom)), undefined, toIdentities([identityId]));
   }
@@ -288,7 +304,7 @@ export async function startMockServer(options: { port?: number; scenario?: strin
     delete state.peers[roomId];
     if (state.faults.roomFull === roomId) state.faults.roomFull = null;
     const removed = new Set([...roomGuestIds].filter((identityId) => (holders.includes(identityId) || authors.has(identityId)) &&
-      !state.privateRooms.some((room) => room.access.includes(identityId)) &&
+      !holdsRoomAccess(identityId) &&
       ![...messages.values()].some((history) => history.some((message) => message.authorId === identityId))));
     publish('room.access.ended', { roomId, reason: 'wiped' }, undefined, toIdentities(holders));
     closeSockets(removed, 4001, 'Room access ended');
@@ -320,7 +336,7 @@ export async function startMockServer(options: { port?: number; scenario?: strin
     for (const [sessionToken, session] of accounts.sessions) {
       const self = session.visitor;
       if (accountsKeep && session.kind === 'account') { kept.add(sessionToken); continue; }
-      if (session.kind !== 'guest' || !(self.roomGuest || state.privateRooms.some((room) => room.access.includes(self.id)))) continue;
+      if (session.kind !== 'guest' || !(self.roomGuest || holdsRoomAccess(self.id))) continue;
       kept.add(sessionToken);
       if (!self.roomGuest) refreshed.add(self.id);
       self.roomGuest = true;
@@ -345,11 +361,118 @@ export async function startMockServer(options: { port?: number; scenario?: strin
     requests.clear();
     occupancy();
   }
+  /** Who has room access and who is blocked, as both the room creator and an overseer see them. */
+  function accessList(privateRoom: MockPrivateRoom): Schema['RoomAccessList'] {
+    return {
+      access: privateRoom.access.map((visitorId) => ({ visitorId, name: identityName(visitorId), kind: identityKind(visitorId),
+        grantedAt: privateRoom.grantedAt[visitorId] ?? privateRoom.createdAt, roomCreator: visitorId === privateRoom.creatorId })),
+      blocked: privateRoom.blocked.map(({ visitorId, at }) => ({ visitorId, name: identityName(visitorId), kind: identityKind(visitorId), blockedAt: at })),
+    };
+  }
+  /** Ends one identity's room access and blocks it, so the room link no longer lets it in. Removing a blocked identity again changes nothing. */
+  function removeRoomAccess(privateRoom: MockPrivateRoom, visitorId: string) {
+    if (visitorId === privateRoom.creatorId) throw new Refused(409, 'identity_is_room_creator', 'The room creator keeps room access');
+    const blocked = privateRoom.blocked.some((entry) => entry.visitorId === visitorId);
+    if (!privateRoom.access.includes(visitorId)) {
+      if (blocked) return;
+      throw new Refused(404, 'room_access_not_found', 'This identity has no room access to this room');
+    }
+    privateRoom.access = privateRoom.access.filter((identityId) => identityId !== visitorId);
+    delete privateRoom.grantedAt[visitorId];
+    if (!blocked) privateRoom.blocked.push({ visitorId, at: new Date().toISOString() });
+    publish('room.access.ended', { roomId: privateRoom.roomId, reason: 'access_removed' }, undefined, toIdentities([visitorId]));
+    fenceVoice(privateRoom.roomId, [visitorId]);
+    state.revision++;
+  }
+  function allowRoomAccess(privateRoom: MockPrivateRoom, visitorId: string) {
+    privateRoom.blocked = privateRoom.blocked.filter((entry) => entry.visitorId !== visitorId);
+    state.revision++;
+  }
+  /**
+   * Removes a room until it is restored or wiped: it leaves everyone's room
+   * list, its voice ends, and its name is free; its messages are kept.
+   */
+  function removeRoom(room: Schema['Room']) {
+    const privateRoom = findPrivateRoom(room.id);
+    const reached = privateRoom ? toIdentities(privateRoom.access) : (socket: WebSocket) => { const viewer = socketIdentity(socket); return !!viewer && !viewer.roomGuest; };
+    state.rooms = state.rooms.filter((candidate) => candidate !== room);
+    if (privateRoom) state.privateRooms = state.privateRooms.filter((candidate) => candidate !== privateRoom);
+    const removedAt = new Date();
+    removedRooms.unshift({ room, ...(privateRoom ? { privateRoom } : {}), removedAt: removedAt.toISOString(), wipesAt: new Date(removedAt.getTime() + restoreDays * 86400_000).toISOString() });
+    delete state.peers[room.id];
+    if (state.faults.roomFull === room.id) state.faults.roomFull = null;
+    publish('room.access.ended', { roomId: room.id, reason: 'room_removed' }, undefined, reached);
+    for (const [connectionId, roomId] of Object.entries(state.voiceConnections)) if (roomId === room.id) delete state.voiceConnections[connectionId];
+    occupancy();
+    state.revision++;
+  }
+  /** Brings a removed room back as it was; a private room's unused clock starts again. */
+  function restoreRoom(removed: MockRemovedRoom) {
+    removedRooms = removedRooms.filter((candidate) => candidate !== removed);
+    const { room, privateRoom } = removed;
+    if (privateRoom) room.wipesAt = new Date(Date.now() + privateRoomIdleMs).toISOString();
+    room.occupancy = [];
+    state.rooms.push(room);
+    if (privateRoom) state.privateRooms.push(privateRoom);
+    for (const socket of sockets.clients) {
+      const viewer = socketIdentity(socket);
+      if (viewer && sees(viewer, room.id) && socket.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify({ v: 1, type: 'room.access.gained', eventId: id(), payload: roomFor(viewer, room), timestamp: new Date().toISOString() } satisfies Schema['Event']));
+      }
+    }
+    state.revision++;
+  }
+  function removedRoom(roomId: string, wantPrivate: boolean) {
+    const removed = removedRooms.find((candidate) => candidate.room.id === roomId && !!candidate.privateRoom === wantPrivate);
+    if (!removed) throw new Refused(404, 'room_not_found', 'No such removed room');
+    return removed;
+  }
+  const creatorOf = (privateRoom: MockPrivateRoom): Schema['RoomCreator'] => ({ visitorId: privateRoom.creatorId, name: identityName(privateRoom.creatorId) });
+  function lastUsedAt(room: Schema['Room']) {
+    return new Date(new Date(room.wipesAt!).getTime() - privateRoomIdleMs).toISOString();
+  }
+  /** The overseer API: who has room access to every private room, and the same changes its room creator can make. */
+  function overseerRoute(path: string, req: IncomingMessage, res: ServerResponse) {
+    const session = accounts.requireOverseer(req);
+    const method = req.method;
+    const done = () => { res.writeHead(204).end(); };
+    if (path === '/api/admin/private-rooms' && method === 'GET') {
+      return json(res, 200, { rooms: state.privateRooms.map((privateRoom) => {
+        const room = roomOf(privateRoom);
+        return { id: room.id, name: room.name, creator: creatorOf(privateRoom), lastUsedAt: lastUsedAt(room), wipesAt: room.wipesAt!, ...accessList(privateRoom) };
+      }) } satisfies Schema['AdminPrivateRoomList']);
+    }
+    if (path === '/api/admin/removed-private-rooms' && method === 'GET') {
+      return json(res, 200, { restoreDays, rooms: removedRooms.filter((removed) => removed.privateRoom).map(({ room, privateRoom, removedAt, wipesAt }) =>
+        ({ id: room.id, name: room.name, creator: creatorOf(privateRoom!), removedAt, wipesAt })) } satisfies Schema['AdminRemovedPrivateRoomList']);
+    }
+    const restore = /^\/api\/admin\/removed-private-rooms\/([^/]+)\/restore$/.exec(path);
+    if (restore && method === 'POST') { restoreRoom(removedRoom(decodeURIComponent(restore[1]!), true)); return done(); }
+    const route = /^\/api\/admin\/private-rooms\/([^/]+)(?:\/(link|access|blocked)(?:\/([^/]+))?)?$/.exec(path);
+    const privateRoom = route ? findPrivateRoom(decodeURIComponent(route[1]!)) : undefined;
+    if (!route || !privateRoom) throw new Refused(404, route ? 'room_not_found' : 'not_found', 'No such private room');
+    const [, , part, target] = route;
+    const visitorId = target === undefined ? undefined : decodeURIComponent(target);
+    if (!part && method === 'DELETE') { removeRoom(roomOf(privateRoom)); return done(); }
+    if (part === 'link' && (method === 'GET' || method === 'POST')) {
+      if (method === 'POST') replaceRoomLink(privateRoom);
+      return json(res, 200, { url: privateRoom.link } satisfies Schema['RoomLink']);
+    }
+    if (part === 'access' && !visitorId && method === 'POST') {
+      gainRoom(session.visitor.id, privateRoom);
+      state.revision++;
+      return json(res, 200, roomFor(session.visitor, roomOf(privateRoom)));
+    }
+    if (part === 'access' && visitorId && method === 'DELETE') { removeRoomAccess(privateRoom, visitorId); return done(); }
+    if (part === 'blocked' && visitorId && method === 'DELETE') { allowRoomAccess(privateRoom, visitorId); return done(); }
+    throw new Refused(404, 'not_found', 'No such mock route');
+  }
   function ordinaryRoomNamed(roomName: string, except?: string) {
     return state.rooms.some((room) => room.id !== except && !findPrivateRoom(room.id) && room.name.toLowerCase() === roomName.toLowerCase());
   }
   /** The admin API: the fixture guards it, as the server does, before any route is matched. */
   function adminRoute(path: string, req: IncomingMessage, res: ServerResponse, input: Record<string, unknown>) {
+    if (/^\/api\/admin\/(?:removed-)?private-rooms(?:\/|$)/.test(path)) return overseerRoute(path, req, res);
     accounts.requireAdmin(req);
     const method = req.method;
     if (path === '/api/admin/rooms' && method === 'POST') {
@@ -372,6 +495,26 @@ export async function startMockServer(options: { port?: number; scenario?: strin
       publish('room.changed', { id: room.id, name: room.name }, room.id);
       state.revision++;
       return json(res, 200, { id: room.id, name: room.name } satisfies Schema['AdminRoom']);
+    }
+    if (rename && method === 'DELETE') {
+      const room = state.rooms.find((candidate) => candidate.id === decodeURIComponent(rename[1]!) && !findPrivateRoom(candidate.id));
+      if (!room) throw new Refused(404, 'room_not_found', 'No such room');
+      removeRoom(room);
+      res.writeHead(204).end();
+      return;
+    }
+    if (path === '/api/admin/removed-rooms' && method === 'GET') {
+      return json(res, 200, { restoreDays, rooms: removedRooms.filter((removed) => !removed.privateRoom).map(({ room, removedAt, wipesAt }) =>
+        ({ id: room.id, name: room.name, removedAt, wipesAt })) } satisfies Schema['AdminRemovedRoomList']);
+    }
+    const restore = /^\/api\/admin\/removed-rooms\/([^/]+)\/restore$/.exec(path);
+    if (restore && method === 'POST') {
+      const removed = removedRoom(decodeURIComponent(restore[1]!), false);
+      const roomName = input.name === undefined ? removed.room.name : cleanName(input.name);
+      if (ordinaryRoomNamed(roomName)) throw new Refused(409, 'name_taken', 'Another room has this name');
+      removed.room.name = roomName;
+      restoreRoom(removed);
+      return json(res, 200, { id: removed.room.id, name: removed.room.name } satisfies Schema['AdminRoom']);
     }
     if (path === '/api/admin/link' && method === 'GET') return json(res, 200, { link: `${publicOrigin}/#k=${accessSecret}` } satisfies Schema['AdminAccessLink']);
     if (path === '/api/admin/link/rotate' && method === 'POST') {
@@ -456,9 +599,12 @@ export async function startMockServer(options: { port?: number; scenario?: strin
     }
     messages.clear();
     for (const [roomId, history] of fixtureMessages) messages.set(roomId, scenario === 'quiet' ? [] : structuredClone(history));
-    state.rooms = state.rooms.filter((room) => roomIds.includes(room.id));
+    state.rooms = [...state.rooms, ...removedRooms.map((removed) => removed.room)].filter((room) => roomIds.includes(room.id))
+      .sort((one, other) => roomIds.indexOf(one.id) - roomIds.indexOf(other.id));
     state.privateRooms = [];
+    removedRooms = [];
     roomGuestIds.clear();
+    identityNames.clear();
     if (scenario === 'private-room' || scenario === 'room-guest' || scenario === 'room-link') seedPrivateRoom(scenario);
     for (const [attachmentId, stored] of attachments) {
       if (fixtureAttachmentIds.has(attachmentId)) stored.meta.availability = 'posted';
@@ -473,12 +619,34 @@ export async function startMockServer(options: { port?: number; scenario?: strin
     token = randomBytes(24).toString('hex');
     accounts.reset();
     devices.reset();
-    if (scenario === 'admin' && state.visitor) seedAdmin(state.visitor);
+    if ((scenario === 'admin' || scenario === 'overseer') && state.visitor) seedAdmin(state.visitor);
+    if (scenario === 'overseer') seedOversight();
     if (state.visitor) startSession(state.visitor);
   }
   function startSession(self: Schema['Visitor']) {
-    if (state.scenario === 'account' || state.scenario === 'private-room' || state.scenario === 'admin') accounts.seedAccount(token, self, state.scenario === 'admin' ? { admin: true } : {});
+    if (state.scenario === 'account' || state.scenario === 'private-room' || state.scenario === 'admin' || state.scenario === 'overseer') {
+      accounts.seedAccount(token, self, state.scenario === 'admin' ? { admin: true } : state.scenario === 'overseer' ? { overseer: true } : {});
+    }
     else accounts.guest(token, self);
+  }
+  /**
+   * For an overseer: Sam's Book club, where Jo is a room guest and Lee is
+   * blocked; Robin's Studio, removed; and the Games room, removed.
+   */
+  function seedOversight() {
+    const leeId = id();
+    identityNames.set(joId, 'Jo').set(leeId, 'Lee');
+    assignColour(joId); assignColour(leeId);
+    roomGuestIds.add(joId).add(leeId);
+    const club = addPrivateRoom('Book club', samId, 'mock-overseer-room-link');
+    const week = 7 * 86400_000;
+    club.createdAt = new Date(Date.now() - 2 * week).toISOString();
+    club.access.push(joId);
+    club.grantedAt[joId] = new Date(Date.now() - week).toISOString();
+    club.blocked.push({ visitorId: leeId, at: new Date(Date.now() - 86400_000).toISOString() });
+    messages.get(club.roomId)!.push({ id: id(), roomId: club.roomId, authorId: samId, authorName: 'Sam', body: 'Chapter four tonight?', deleted: false, reactions: [], attachments: [], createdAt: new Date().toISOString() });
+    removeRoom(roomOf(addPrivateRoom('Studio', robinId, 'mock-overseer-removed-link')));
+    removeRoom(state.rooms.find((room) => room.id === roomIds[1])!);
   }
   /** Book club: Alex's own private room, or Sam's with Alex as a room guest; Jo is a room guest in either. */
   function seedPrivateRoom(scenario: 'private-room' | 'room-guest' | 'room-link') {
@@ -486,6 +654,7 @@ export async function startMockServer(options: { port?: number; scenario?: strin
     const creator = scenario === 'private-room' && self ? { identityId: self.id, name: self.name } : { identityId: samId, name: 'Sam' };
     const privateRoom = addPrivateRoom('Book club', creator.identityId, 'mock-room-link');
     roomGuestIds.add(joId);
+    identityNames.set(joId, 'Jo');
     privateRoom.access.push(joId);
     assignColour(joId);
     if (self && scenario === 'private-room') self.mayCreatePrivateRooms = true;
@@ -557,7 +726,7 @@ export async function startMockServer(options: { port?: number; scenario?: strin
     }
     if (url.pathname === '/__mock' && req.method === 'GET') return json(res, 200, {
       scenarios, endpoints: { bootstrap: 'POST /__mock/bootstrap {scenario?}', state: 'GET /__mock/state', reset: 'POST /__mock/reset {scenario?}', action: 'POST /__mock/action' },
-      actions: ['colour', 'message', 'participants', 'faults', 'name-conflict', 'revoke', 'voice-disconnect', 'expire-attachments', 'account-fault', 'expire-proof', 'device-fault', 'device-expire', 'knock', 'private-room', 'replace-room-link', 'wipe-room'],
+      actions: ['colour', 'message', 'participants', 'faults', 'name-conflict', 'revoke', 'voice-disconnect', 'expire-attachments', 'account-fault', 'expire-proof', 'device-fault', 'device-expire', 'knock', 'private-room', 'replace-room-link', 'wipe-room', 'remove-room', 'remove-access'],
       faults: state.faults,
       lifecycle: 'Same-scenario bootstrap preserves state. Reset advances generation; poll state independently of /api/live. Mock media disconnect releases exact connected presence in the current generation; it does not model durable authorization.',
     });
@@ -644,6 +813,14 @@ export async function startMockServer(options: { port?: number; scenario?: strin
         if (!privateRoom) throw new Refused(404, 'room_not_found', 'No such private room');
         if (input.type === 'wipe-room') wipeRoom(privateRoom);
         else replaceRoomLink(privateRoom);
+      } else if (input.type === 'remove-room') {
+        const room = state.rooms.find((candidate) => candidate.id === input.roomId);
+        if (!room) throw new Refused(404, 'room_not_found', 'No such room');
+        removeRoom(room);
+      } else if (input.type === 'remove-access') {
+        const privateRoom = typeof input.roomId === 'string' ? findPrivateRoom(input.roomId) : undefined;
+        if (!privateRoom || !state.visitor) throw new Refused(404, 'room_not_found', 'No such private room');
+        removeRoomAccess(privateRoom, state.visitor.id);
       } else if (input.type === 'message') {
         const history = typeof input.roomId === 'string' ? messages.get(input.roomId) : undefined;
         if (!history) throw new Refused(404, 'room_not_found', 'No such room');
@@ -709,6 +886,7 @@ export async function startMockServer(options: { port?: number; scenario?: strin
       guest.roomGuest = true;
       roomGuestIds.add(guest.id);
       privateRoom.access.push(guest.id);
+      privateRoom.grantedAt[guest.id] = new Date().toISOString();
       state.visitor = guest;
       token = randomBytes(24).toString('hex');
       accounts.guest(token, guest);
@@ -730,6 +908,7 @@ export async function startMockServer(options: { port?: number; scenario?: strin
     if (scoped && !sees(state.visitor, scoped[1]!)) throw new Refused(404, 'room_not_found', 'No such room');
     if (url.pathname === '/api/room-links/open' && req.method === 'POST') {
       const privateRoom = linkedRoom(input.secret);
+      if (privateRoom.blocked.some((entry) => entry.visitorId === state.visitor!.id)) throw new Refused(403, 'room_access_blocked', 'This identity’s room access was removed');
       gainRoom(state.visitor.id, privateRoom);
       state.revision++;
       return json(res, 200, roomFor(state.visitor, roomOf(privateRoom)));
@@ -755,6 +934,18 @@ export async function startMockServer(options: { port?: number; scenario?: strin
       publish('room.access.gained', room, undefined, toIdentities([state.visitor.id]));
       state.revision++;
       return json(res, 201, { room, link: { url: privateRoom.link } } satisfies Schema['CreatedPrivateRoom']);
+    }
+    const accessRoute = /^\/api\/rooms\/([^/]+)\/(access|blocked)(?:\/([^/]+))?$/.exec(url.pathname);
+    if (accessRoute) {
+      const privateRoom = creatorsRoom(decodeURIComponent(accessRoute[1]!), state.visitor.id);
+      const visitorId = accessRoute[3] === undefined ? undefined : decodeURIComponent(accessRoute[3]);
+      if (accessRoute[2] === 'access' && !visitorId && req.method === 'GET') return json(res, 200, accessList(privateRoom));
+      if (visitorId && req.method === 'DELETE') {
+        if (accessRoute[2] === 'access') removeRoomAccess(privateRoom, visitorId);
+        else allowRoomAccess(privateRoom, visitorId);
+        res.writeHead(204).end();
+        return;
+      }
     }
     const linkRoute = /^\/api\/rooms\/([^/]+)\/link$/.exec(url.pathname);
     if (linkRoute && (req.method === 'GET' || req.method === 'POST')) {

@@ -1098,7 +1098,7 @@ func TestAGuestWhoseSessionExpiredLosesRoomAccessWithAReplacedLink(t *testing.T)
 	gus := p.guest(t, "Gus")
 	openRoomLink(t, gus, secretOf(t, bookClub.Link))
 
-	_, ended, err := p.rooms.ReplaceLink(t.Context(), bookClub.Room.Id, alice.id)
+	_, ended, err := p.rooms.ReplaceLink(t.Context(), bookClub.Room.Id, rooms.ByCreator(alice.id))
 	if err != nil {
 		t.Fatalf("ReplaceLink: %v", err)
 	}

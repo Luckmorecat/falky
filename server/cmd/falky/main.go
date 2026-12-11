@@ -8,6 +8,11 @@
 //	falky room rename <id> <name>   rename a room in the running server
 //	falky room list-private         list private rooms, their creators and when each is wiped
 //	falky room wipe <id>            wipe a private room and everything in it
+//	falky room access <id>          list who has room access to a private room and who is blocked in it
+//	falky room remove-access <id> <identity-id>  end an identity's room access to a private room and block it
+//	falky room allow-access <id> <identity-id>   let a blocked identity in by the room link again
+//	falky room link <id>            print a private room's room link
+//	falky room replace-link <id>    replace a private room's room link, ending room guests' room access, and print it
 //	falky link show                 print the access link of the running server
 //	falky link rotate               replace the access link, ending guest access, and print it
 //	falky admin grant <account-id>  let an account manage the server from the app
@@ -62,6 +67,11 @@ commands:
   room rename <id> <name>   rename a room in the running server
   room list-private         list private rooms, their creators and when each is wiped
   room wipe <id>            wipe a private room and everything in it
+  room access <id>          list who has room access to a private room and who is blocked in it
+  room remove-access <id> <identity-id>  end an identity's room access to a private room and block it
+  room allow-access <id> <identity-id>   let a blocked identity in by the room link again
+  room link <id>            print a private room's room link
+  room replace-link <id>    replace a private room's room link, ending room guests' room access, and print it
   link show                 print the access link of the running server
   link rotate               replace the access link, ending guest access, and print it
   invitation create         create a seven-day single-use account invitation
@@ -158,6 +168,11 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdin i
 		operator = func(ctx context.Context, cfg platform.Config, _ io.Writer) error {
 			return admin.NewClient(cfg.AdminSocket).WipeRoom(ctx, args[2])
 		}
+	case len(args) >= 3 && args[0] == "room" && (len(args) == 3 && slices.Contains([]string{"access", "link", "replace-link"}, args[1]) || len(args) == 4 && slices.Contains([]string{"remove-access", "allow-access"}, args[1])):
+		command = strings.Join(args[:2], " ")
+		operator = func(ctx context.Context, cfg platform.Config, out io.Writer) error {
+			return roomAccessCommand(ctx, cfg, out, args[1:])
+		}
 	case slices.Equal(args, []string{"link", "show"}):
 		operator = linkShow
 	case slices.Equal(args, []string{"link", "rotate"}):
@@ -233,6 +248,35 @@ func privateRooms(ctx context.Context, cfg platform.Config, stdout io.Writer) er
 		return err
 	}
 	return json.NewEncoder(stdout).Encode(list)
+}
+
+// roomAccessCommand runs the room command args, which manages a private
+// room's room access or room link in the running server as an overseer does.
+func roomAccessCommand(ctx context.Context, cfg platform.Config, stdout io.Writer, args []string) error {
+	c := admin.NewClient(cfg.AdminSocket)
+	var link string
+	var err error
+	switch args[0] {
+	case "access":
+		access, err := c.RoomAccess(ctx, args[1])
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(stdout).Encode(access)
+	case "remove-access":
+		return c.RemoveRoomAccess(ctx, args[1], args[2])
+	case "allow-access":
+		return c.AllowRoomAccess(ctx, args[1], args[2])
+	case "link":
+		link, err = c.RoomLink(ctx, args[1])
+	default:
+		link, err = c.ReplaceRoomLink(ctx, args[1])
+	}
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(stdout, link)
+	return err
 }
 
 // linkShow prints the access link the running server answers with.
@@ -474,6 +518,7 @@ func serveOn(ctx context.Context, logger *slog.Logger, cfg platform.Config, db *
 	})
 	adminHandler := admin.Handler(admin.Deps{
 		Lifecycle: lifecycle, Logger: logger, Identity: ident, Rooms: rs,
+		Voice: vs, Events: events, PublicOrigin: cfg.PublicOrigin,
 		DB: db, SnapshotDir: cfg.SnapshotDir, Wipes: ws,
 	})
 
