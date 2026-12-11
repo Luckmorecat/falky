@@ -102,11 +102,15 @@ func TestRedeemerMigrationMatchesOnlyUnambiguousEarlierRedemptions(t *testing.T)
 			id      string
 			created int64
 		}{
-			{"alone", 100}, {"second-early", 299},
-			{"twin-a", 200}, {"twin-b", 200},
-			{"neighbour-a", 399}, {"neighbour-b", 400},
+			{"alone", 100},
+			{"second-early", 299},
+			{"twin-a", 200},
+			{"twin-b", 200},
+			{"neighbour-a", 399},
+			{"neighbour-b", 400},
 			{"claimed-twice", 500},
-			{"chain-a", 600}, {"chain-b", 601},
+			{"chain-a", 600},
+			{"chain-b", 601},
 		} {
 			if _, err := tx.ExecContext(t.Context(), "INSERT INTO identities(id,name,created_at) VALUES(?,?,'2026-11-09T12:00:00Z')", account.id, "Name "+account.id); err != nil {
 				return err
@@ -119,11 +123,15 @@ func TestRedeemerMigrationMatchesOnlyUnambiguousEarlierRedemptions(t *testing.T)
 			id       string
 			redeemed any
 		}{
-			{"1-alone", 100}, {"2-second-late", 300},
-			{"3-twin", 200}, {"4-twin", 200},
+			{"1-alone", 100},
+			{"2-second-late", 300},
+			{"3-twin", 200},
+			{"4-twin", 200},
 			{"5-two-accounts", 400},
-			{"6-claims", 500}, {"7-claims", 501},
-			{"8-chain", 601}, {"9-chain", 602},
+			{"6-claims", 500},
+			{"7-claims", 501},
+			{"8-chain", 601},
+			{"9-chain", 602},
 			{"pending", nil},
 		} {
 			if _, err := tx.ExecContext(t.Context(), "INSERT INTO account_invitations(id,token_hash,created_at,expires_at,redeemed_at) VALUES(?,?,50,1000,?)", invitation.id, []byte(invitation.id), invitation.redeemed); err != nil {
