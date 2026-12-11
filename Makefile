@@ -10,7 +10,7 @@ WEB_API_GEN := src/api/schema.gen.ts
 WEB_API_FRESH := node_modules/.cache/schema.gen.ts
 SCHEMA_OUT ?= artifacts/schema
 
-.PHONY: check check-server check-web check-deploy fmt lint lint-api check-generated test test-integration smoke generate generate-web schema
+.PHONY: check check-server warm-server check-web check-deploy fmt lint lint-api check-generated test test-integration smoke generate generate-web schema
 
 # The complete application check gate. CI runs the two components in parallel.
 check:
@@ -27,6 +27,15 @@ check-server:
 	@$(MAKE) --no-print-directory lint
 	@$(MAKE) --no-print-directory test
 	$(IN_SERVER) go tool govulncheck ./...
+
+# Compiles what check-server compiles without running it. CI uses it to fill
+# the Go caches that pull requests restore.
+warm-server:
+	$(IN_SERVER) go build ./...
+	$(IN_SERVER) go vet ./...
+	$(IN_SERVER) go test -race -run '^$$' ./...
+	$(IN_SERVER) $(OAPI_CODEGEN) -version
+	$(IN_SERVER) go tool govulncheck -version
 
 # Deployment safety and workflow validation, independent of application checks.
 check-deploy:

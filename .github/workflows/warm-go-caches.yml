@@ -1,0 +1,34 @@
+name: Warm Go caches
+
+# Pull requests can read caches only from their own ref and from master, and a
+# cache nobody reads for seven days is evicted. Master pushes that reuse an
+# earlier backend check never read them, so this run keeps master's copies alive.
+on:
+  schedule:
+    - cron: '23 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: warm-go-caches
+  cancel-in-progress: false
+
+jobs:
+  warm:
+    name: Warm
+    if: github.repository == 'Luckmorecat/falky' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pinned tools
+        uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
+      - name: Restore Go caches
+        uses: ./.github/actions/go-cache
+      - name: Compile what the backend checks compile
+        run: make warm-server
