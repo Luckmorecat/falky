@@ -425,6 +425,18 @@ func roomScopedCalls(t *testing.T, p publicServer) []roomScopedCall {
 			r, err := b.api.WipeRoomWithResponse(ctx, room)
 			return result(r.StatusCode(), r.Body, err)
 		}},
+		{"listRoomAccess", func(b browser, room, _ string) (int, []byte) {
+			r, err := b.api.ListRoomAccessWithResponse(ctx, room)
+			return result(r.StatusCode(), r.Body, err)
+		}},
+		{"removeRoomAccess", func(b browser, room, _ string) (int, []byte) {
+			r, err := b.api.RemoveRoomAccessWithResponse(ctx, room, b.id)
+			return result(r.StatusCode(), r.Body, err)
+		}},
+		{"allowRoomAccess", func(b browser, room, _ string) (int, []byte) {
+			r, err := b.api.AllowRoomAccessWithResponse(ctx, room, b.id)
+			return result(r.StatusCode(), r.Body, err)
+		}},
 	}
 }
 

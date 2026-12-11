@@ -18,7 +18,17 @@ tags:
     description: >-
       Server management by admin accounts: ordinary rooms, the access link,
       account invitations and accounts. Every operation requires an admin account
-      whose session verified a passkey in the last five minutes.
+      whose session verified a passkey in the last five minutes. An overseer
+      can do everything an admin can.
+  - name: overseer
+    description: >-
+      Oversight of every private room by overseer accounts, the tier above
+      admin: listing private rooms and who has room access, their room links,
+      managing room access, and removing and restoring private rooms. Every
+      operation requires an overseer account whose session verified a passkey
+      in the last five minutes. Reading a private room's messages and
+      attachments, joining its voice and receiving its events still need room
+      access.
   - name: health
     description: Process and dependency health, on the internal listener.
   - name: visitors
@@ -841,6 +851,7 @@ paths:
                       revision: 1
                   kind: account
                   admin: false
+                  overseer: false
                   expiresAt: '2027-02-07T12:00:00Z'
                 recoveryCodes:
                 - acid acorn acre acts afar affix aged agent agile aging agony ahead
@@ -927,6 +938,7 @@ paths:
                       revision: 1
                   kind: account
                   admin: false
+                  overseer: false
                   expiresAt: '2027-02-07T12:00:00Z'
                 recoveryCodes: []
         default:
@@ -1010,6 +1022,7 @@ paths:
                     revision: 1
                 kind: account
                 admin: false
+                overseer: false
                 expiresAt: '2027-02-07T12:00:00Z'
         default:
           $ref: '#/components/responses/Error'
@@ -1304,8 +1317,9 @@ paths:
       summary: Create an ordinary room.
       description: >-
         Creates an ordinary room as `falky room create` does; connected
-        visitors the room is open to receive it as `room.changed`. Requires an
-        admin account with a recent passkey proof.
+        visitors the room is open to receive it as `room.changed`. A removed
+        room's name is free to use. Requires an admin account with a recent
+        passkey proof.
       requestBody:
         description: The new room's name.
         required: true
@@ -1344,9 +1358,9 @@ paths:
       description: >-
         Renames an ordinary room as `falky room rename` does; connected
         visitors the room is open to receive the new name as `room.changed`. A
-        room may change the case of its own name, and a private room answers
-        as a room that does not exist. Requires an admin account with a recent
-        passkey proof.
+        room may change the case of its own name, and a private room or a
+        removed room answers as a room that does not exist. Requires an admin
+        account with a recent passkey proof.
       requestBody:
         description: The room's new name.
         required: true
@@ -1371,6 +1385,105 @@ paths:
           $ref: "#/components/responses/RoomNotFound"
         "409":
           description: Another ordinary room has this name (`name_taken`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: adminRemoveRoom
+      tags: [admin]
+      summary: Remove an ordinary room, restorably.
+      description: >-
+        Removes an ordinary room as `falky room remove` does. At once it is
+        gone for everyone: it leaves every room list, its ID answers as a room
+        that does not exist, its voice ends, and every identity with server
+        access is sent `room.access.ended` with reason `room_removed`. Its
+        messages and attachments are kept, and its name is free for another
+        room at once. Any admin can restore it until the operator's restore
+        period ends; then it is wiped for good. The last ordinary room may be
+        removed too. A private room answers as a room that does not exist.
+        Requires an admin account with a recent passkey proof.
+      responses:
+        "204":
+          description: The room is removed.
+        "401":
+          $ref: "#/components/responses/VisitorRequired"
+        "403":
+          $ref: "#/components/responses/AdminRefused"
+        "404":
+          $ref: "#/components/responses/RoomNotFound"
+        default:
+          $ref: "#/components/responses/Error"
+  /api/admin/removed-rooms:
+    get:
+      operationId: adminListRemovedRooms
+      tags: [admin]
+      summary: List removed ordinary rooms.
+      description: >-
+        Lists the removed ordinary rooms that can still be restored, as `falky
+        room list-removed` lists them, most recently removed first, each with
+        when it was removed and when it will be wiped, together with the
+        restore period's length in days. Removed private rooms are not listed
+        here. Requires an admin account with a recent passkey
+        proof.
+      responses:
+        "200":
+          description: The removed ordinary rooms.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminRemovedRoomList"
+        "401":
+          $ref: "#/components/responses/VisitorRequired"
+        "403":
+          $ref: "#/components/responses/AdminRefused"
+        default:
+          $ref: "#/components/responses/Error"
+  /api/admin/removed-rooms/{id}/restore:
+    parameters:
+      - $ref: "#/components/parameters/RoomId"
+    post:
+      operationId: adminRestoreRoom
+      tags: [admin]
+      summary: Restore a removed ordinary room.
+      description: >-
+        Restores a removed ordinary room as `falky room restore` does, under
+        the same ID with its messages and attachments. Connected visitors the
+        room is open to are sent `room.access.gained` with the room. It keeps
+        its name unless the body gives a new one; a name another ordinary room
+        has taken meanwhile is refused with `name_taken`, and restoring under
+        another name then succeeds. A room that is not removed, a private room,
+        and a room whose restore period has ended answer as a room that does
+        not exist. Requires an admin account with a recent passkey proof.
+      requestBody:
+        description: >-
+          Optional: the name to restore the room under instead of its own.
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminRestoreRoom"
+      responses:
+        "200":
+          description: The room was restored; the body is the room as it now is.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminRoom"
+        "400":
+          $ref: "#/components/responses/InvalidName"
+        "401":
+          $ref: "#/components/responses/VisitorRequired"
+        "403":
+          $ref: "#/components/responses/AdminRefused"
+        "404":
+          $ref: "#/components/responses/RoomNotFound"
+        "409":
+          description: >-
+            Another ordinary room has the name to restore under (`name_taken`);
+            restore under another name.
           content:
             application/json:
               schema:
@@ -1508,8 +1621,8 @@ paths:
       summary: List accounts.
       description: >-
         Lists every account, oldest first, with whether it is disabled, whether
-        it is an admin and whether it may create private rooms. Requires an
-        admin account with a recent passkey proof.
+        it is an admin, whether it is an overseer and whether it may create
+        private rooms. Requires an admin account with a recent passkey proof.
       responses:
         "200":
           description: Every account.
@@ -1539,9 +1652,9 @@ paths:
       description: >-
         Disables an account as `falky account disable` does: its sessions,
         live-update connections, voice and pending recovery end, and it can
-        never sign in again. An admin account, the caller's own included, is
-        refused and nothing changes. Requires an admin account with a recent
-        passkey proof.
+        never sign in again. An admin or overseer account, the caller's own
+        included, is refused and nothing changes. Requires an admin account
+        with a recent passkey proof.
       responses:
         "204":
           description: The account is disabled.
@@ -1556,7 +1669,9 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "409":
-          description: The account is an admin, and an admin cannot be disabled from the app (`account_is_admin`).
+          description: >-
+            The account is an admin or an overseer, and neither can be disabled
+            from the app (`account_is_admin`).
           content:
             application/json:
               schema:
@@ -1620,6 +1735,259 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Error"
+  /api/admin/private-rooms:
+    get:
+      operationId: overseerListPrivateRooms
+      tags: [overseer]
+      summary: List every private room.
+      description: >-
+        Lists every private room that is neither removed nor being wiped, in
+        the order they were created: its name, room creator, last use and wipe
+        date, as `falky room list-private` shows them, and the identities with
+        room access to it and the blocked identities, as `falky room access`
+        shows them. Nothing is said about what
+        is inside a room: reading its messages and attachments, joining its
+        voice and receiving its events need room access, as for anyone (see
+        `POST /api/admin/private-rooms/{id}/access`). Requires an overseer
+        account with a recent passkey proof.
+      responses:
+        "200":
+          description: Every private room.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminPrivateRoomList"
+        "401":
+          $ref: "#/components/responses/VisitorRequired"
+        "403":
+          $ref: "#/components/responses/OverseerRefused"
+        default:
+          $ref: "#/components/responses/Error"
+  /api/admin/private-rooms/{id}:
+    parameters:
+      - $ref: "#/components/parameters/RoomId"
+    delete:
+      operationId: overseerRemovePrivateRoom
+      tags: [overseer]
+      summary: Remove a private room, restorably.
+      description: >-
+        Removes a private room as `falky room remove` does. At once it is gone
+        for everyone: every identity with room access, its room creator
+        included, is sent `room.access.ended` with reason `room_removed` and
+        loses it from their room list, its ID answers as a room that does not
+        exist, its room link admits no one and its voice ends. Its messages,
+        attachments, room access, room link, blocked identities and room
+        guests are kept, and it no longer counts toward its room creator's
+        five private rooms. Only an overseer can restore it, until the
+        operator's restore period ends; then it is wiped for good. An ordinary
+        room answers as a room that does not exist. Requires an overseer
+        account with a recent passkey proof.
+      responses:
+        "204":
+          description: The private room is removed.
+        "401":
+          $ref: "#/components/responses/VisitorRequired"
+        "403":
+          $ref: "#/components/responses/OverseerRefused"
+        "404":
+          $ref: "#/components/responses/RoomNotFound"
+        default:
+          $ref: "#/components/responses/Error"
+  /api/admin/private-rooms/{id}/link:
+    parameters:
+      - $ref: "#/components/parameters/RoomId"
+    get:
+      operationId: overseerGetRoomLink
+      tags: [overseer]
+      summary: Read any private room's room link.
+      description: >-
+        Returns the current room link of any private room, as `GET
+        /api/rooms/{id}/link` returns it to its room creator and as `falky room
+        link` prints it. A removed room and an ordinary room answer as a room
+        that does not exist. Requires an overseer account with a recent
+        passkey proof.
+      responses:
+        "200":
+          description: The current room link.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoomLink"
+        "401":
+          $ref: "#/components/responses/VisitorRequired"
+        "403":
+          $ref: "#/components/responses/OverseerRefused"
+        "404":
+          $ref: "#/components/responses/RoomNotFound"
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: overseerReplaceRoomLink
+      tags: [overseer]
+      summary: Replace any private room's room link.
+      description: >-
+        Gives any private room a new room link, with the same effects as its
+        room creator replacing it (`POST /api/rooms/{id}/link`) and as `falky
+        room replace-link`: the old link answers `invalid_link`, room guests
+        lose their room access and are sent `room.access.ended` with reason
+        `link_replaced`, and their voice in the room ends. Blocked identities
+        stay blocked. A removed room and an ordinary room answer as a room that
+        does not exist. Requires an overseer account with a recent passkey
+        proof.
+      responses:
+        "200":
+          description: The new room link.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoomLink"
+        "401":
+          $ref: "#/components/responses/VisitorRequired"
+        "403":
+          $ref: "#/components/responses/OverseerRefused"
+        "404":
+          $ref: "#/components/responses/RoomNotFound"
+        default:
+          $ref: "#/components/responses/Error"
+  /api/admin/private-rooms/{id}/access:
+    parameters:
+      - $ref: "#/components/parameters/RoomId"
+    post:
+      operationId: overseerTakeRoomAccess
+      tags: [overseer]
+      summary: Take room access to any private room.
+      description: >-
+        Gives the calling overseer room access to any private room and returns
+        the room as the overseer now sees it. From then on the room is in the
+        overseer's room list, the overseer appears in its room access list
+        like anyone with room access, and can read its messages and
+        attachments and join its voice. When the room access is new, the
+        overseer's live connections receive `room.access.gained`; taking it
+        again changes nothing. A block never binds an overseer: taking room
+        access also ends the overseer's own block in the room. The operator
+        has no command for this, as the operator is not an identity. A removed
+        room and an ordinary room answer as a room that does not exist.
+        Requires an overseer account with a recent passkey proof.
+      responses:
+        "200":
+          description: The private room, which the overseer now has room access to.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Room"
+        "401":
+          $ref: "#/components/responses/VisitorRequired"
+        "403":
+          $ref: "#/components/responses/OverseerRefused"
+        "404":
+          $ref: "#/components/responses/RoomNotFound"
+        default:
+          $ref: "#/components/responses/Error"
+  /api/admin/private-rooms/{id}/access/{visitorId}:
+    parameters:
+      - $ref: "#/components/parameters/RoomId"
+      - $ref: "#/components/parameters/VisitorId"
+    delete:
+      operationId: overseerRemoveRoomAccess
+      tags: [overseer]
+      summary: Remove one identity's room access to any private room.
+      description: >-
+        Removes one identity's room access to any private room and blocks it,
+        with the same effects as its room creator doing so (`DELETE
+        /api/rooms/{id}/access/{visitorId}`) and as `falky room remove-access`.
+        Requires an overseer account with a recent passkey proof.
+      responses:
+        "204":
+          description: The identity's room access ended, and it is blocked.
+        "401":
+          $ref: "#/components/responses/VisitorRequired"
+        "403":
+          $ref: "#/components/responses/OverseerRefused"
+        "404":
+          $ref: "#/components/responses/RoomAccessNotFound"
+        "409":
+          $ref: "#/components/responses/IdentityIsRoomCreator"
+        default:
+          $ref: "#/components/responses/Error"
+  /api/admin/private-rooms/{id}/blocked/{visitorId}:
+    parameters:
+      - $ref: "#/components/parameters/RoomId"
+      - $ref: "#/components/parameters/VisitorId"
+    delete:
+      operationId: overseerAllowRoomAccess
+      tags: [overseer]
+      summary: Allow a blocked identity into any private room again.
+      description: >-
+        Ends one identity's block in any private room, with the same effects
+        as its room creator doing so (`DELETE
+        /api/rooms/{id}/blocked/{visitorId}`) and as `falky room
+        allow-access`; allowing an identity that is not blocked changes
+        nothing. Requires an overseer account with a recent passkey proof.
+      responses:
+        "204":
+          description: The identity is no longer blocked.
+        "401":
+          $ref: "#/components/responses/VisitorRequired"
+        "403":
+          $ref: "#/components/responses/OverseerRefused"
+        "404":
+          $ref: "#/components/responses/RoomNotFound"
+        default:
+          $ref: "#/components/responses/Error"
+  /api/admin/removed-private-rooms:
+    get:
+      operationId: overseerListRemovedPrivateRooms
+      tags: [overseer]
+      summary: List removed private rooms.
+      description: >-
+        Lists the removed private rooms that can still be restored, most
+        recently removed first, each with its room creator, when it was
+        removed and when it will be wiped, together with the restore period's
+        length in days. `falky room list-removed` lists
+        them together with removed ordinary rooms. Requires an overseer
+        account with a recent passkey proof.
+      responses:
+        "200":
+          description: The removed private rooms.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminRemovedPrivateRoomList"
+        "401":
+          $ref: "#/components/responses/VisitorRequired"
+        "403":
+          $ref: "#/components/responses/OverseerRefused"
+        default:
+          $ref: "#/components/responses/Error"
+  /api/admin/removed-private-rooms/{id}/restore:
+    parameters:
+      - $ref: "#/components/parameters/RoomId"
+    post:
+      operationId: overseerRestorePrivateRoom
+      tags: [overseer]
+      summary: Restore a removed private room.
+      description: >-
+        Restores a removed private room as `falky room restore` does, with
+        everything it had: its messages and attachments, the same room link,
+        the same room access, room guests included, and the same blocked
+        identities. Each identity with room access to it is sent
+        `room.access.gained`. Restoring counts as using the room, so its idle
+        wipe starts over, and it may take its room creator past five private
+        rooms. Only an overseer may; its room creator cannot. A room that is
+        not removed, an ordinary room, and a room whose restore period has
+        ended answer as a room that does not exist. Requires an overseer
+        account with a recent passkey proof.
+      responses:
+        "204":
+          description: The private room is restored.
+        "401":
+          $ref: "#/components/responses/VisitorRequired"
+        "403":
+          $ref: "#/components/responses/OverseerRefused"
+        "404":
+          $ref: "#/components/responses/RoomNotFound"
         default:
           $ref: "#/components/responses/Error"
   /api/rooms/{id}/attachments:
@@ -2036,10 +2404,11 @@ paths:
         Returns the rooms open to the caller, in the order they were created,
         each with the participants in its voice: every ordinary room when the
         caller has server access, and the private rooms the caller has room
-        access to. A room guest gets only their private rooms. Ordinary rooms
-        look as they always have; a private room carries `private`, `wipesAt`
-        and `isCreator`. The operator or an admin creates and renames ordinary
-        rooms.
+        access to. A room guest gets only their private rooms. Removed rooms
+        are not listed, not even to a private room's room creator. Ordinary
+        rooms look as they always have; a private room carries `private`,
+        `wipesAt` and `isCreator`. The operator or an admin creates, renames,
+        removes and restores ordinary rooms.
       responses:
         "200":
           description: The rooms open to the caller.
@@ -2092,7 +2461,8 @@ paths:
         "409":
           description: >-
             The caller has five private rooms already (`private_room_limit`);
-            another can be created once one is wiped.
+            another can be created once one is wiped or removed. Removed
+            rooms do not count.
           content:
             application/json:
               schema:
@@ -2108,18 +2478,20 @@ paths:
       summary: Wipe a private room.
       description: >-
         Wipes a private room for good: the room, its messages and their
-        reactions, its attachments and their files, room access, the room link
-        and voice grants are removed, and its voice ends. Each identity that
+        reactions, its attachments and their files, room access, blocked
+        identities, the room link and voice grants are removed, and its voice
+        ends. Each identity that
         had room access receives `room.access.ended` with reason `wiped`. A
         room guest left with no room access and with no messages or
         attachments anywhere is removed with its sessions: its live
         connections receive that event and then close with code 4001, and its
         cookie is refused from then on. Afterwards the room's ID answers as a
         room that does not exist and its room link answers `invalid_link`.
-        Only the room creator may; a room the caller may not see answers as a
-        room that does not exist. The operator can wipe private rooms too, and
-        the server wipes a private room that stays unused for the operator's
-        idle period.
+        Only the room creator may; a room the caller may not see, a removed
+        room included, answers as a room that does not exist. The operator can
+        wipe private rooms too, and the server wipes a private room that stays
+        unused for the operator's idle period. Unlike removing a room, wiping
+        cannot be undone.
       responses:
         "204":
           description: The room is wiped.
@@ -2141,7 +2513,8 @@ paths:
       description: >-
         Returns the current room link of a private room to its room creator.
         Anyone else who may see the room is refused; a room the caller may not
-        see answers as a room that does not exist.
+        see answers as a room that does not exist. An overseer reads any
+        private room's link through `GET /api/admin/private-rooms/{id}/link`.
       responses:
         "200":
           description: The current room link.
@@ -2167,8 +2540,10 @@ paths:
         to the room: their live connections receive `room.access.ended` and
         stop receiving the room's events at once, and they leave its voice no
         later than the next maintenance pass. Accounts and guests with server
-        access keep theirs. Only the room creator may; a room the caller may
-        not see answers as a room that does not exist.
+        access keep theirs, and blocked identities stay blocked. Only the room
+        creator may; a room the caller may not see answers as a room that does
+        not exist. An overseer replaces any private room's link through `POST
+        /api/admin/private-rooms/{id}/link`.
       responses:
         "200":
           description: The new room link.
@@ -2176,6 +2551,96 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/RoomLink"
+        "401":
+          $ref: "#/components/responses/VisitorRequired"
+        "403":
+          $ref: "#/components/responses/NotRoomCreator"
+        "404":
+          $ref: "#/components/responses/RoomNotFound"
+        default:
+          $ref: "#/components/responses/Error"
+  /api/rooms/{id}/access:
+    parameters:
+      - $ref: "#/components/parameters/RoomId"
+    get:
+      operationId: listRoomAccess
+      tags: [rooms]
+      summary: List who has room access to a private room, and who is blocked.
+      description: >-
+        Returns to its room creator the identities with room access to a
+        private room and the blocked identities, as `falky room access` prints
+        them. Anyone else who may see the room is refused; a room the caller
+        may not see answers as a room that does not exist. An overseer sees
+        every private room's lists through `GET /api/admin/private-rooms`.
+      responses:
+        "200":
+          description: Who has room access, and who is blocked.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoomAccessList"
+        "401":
+          $ref: "#/components/responses/VisitorRequired"
+        "403":
+          $ref: "#/components/responses/NotRoomCreator"
+        "404":
+          $ref: "#/components/responses/RoomNotFound"
+        default:
+          $ref: "#/components/responses/Error"
+  /api/rooms/{id}/access/{visitorId}:
+    parameters:
+      - $ref: "#/components/parameters/RoomId"
+      - $ref: "#/components/parameters/VisitorId"
+    delete:
+      operationId: removeRoomAccess
+      tags: [rooms]
+      summary: Remove one identity's room access and block it.
+      description: >-
+        Ends one identity's room access to a private room at once, as `falky
+        room remove-access` does: its live connections receive
+        `room.access.ended` with reason `access_removed` and stop receiving the
+        room's events, the room leaves its room list, and its voice in the room
+        ends. The identity is also blocked: opening the room link again
+        answers `room_access_blocked` until it is allowed again. A room guest
+        whose last room access this was keeps its identity. Removing a blocked
+        identity again changes nothing. The room creator's own room access
+        cannot be removed. An overseer's room access can be, but the overseer
+        may take it again. Only the room creator may; a room the caller may not
+        see answers as a room that does not exist. An overseer removes room
+        access in any private room through `DELETE
+        /api/admin/private-rooms/{id}/access/{visitorId}`.
+      responses:
+        "204":
+          description: The identity's room access ended, and it is blocked.
+        "401":
+          $ref: "#/components/responses/VisitorRequired"
+        "403":
+          $ref: "#/components/responses/NotRoomCreator"
+        "404":
+          $ref: "#/components/responses/RoomAccessNotFound"
+        "409":
+          $ref: "#/components/responses/IdentityIsRoomCreator"
+        default:
+          $ref: "#/components/responses/Error"
+  /api/rooms/{id}/blocked/{visitorId}:
+    parameters:
+      - $ref: "#/components/parameters/RoomId"
+      - $ref: "#/components/parameters/VisitorId"
+    delete:
+      operationId: allowRoomAccess
+      tags: [rooms]
+      summary: Allow a blocked identity into a private room again.
+      description: >-
+        Ends one identity's block in a private room, as `falky room
+        allow-access` does, so opening the room link gives it room access
+        again. It does not itself give room access back. Allowing an identity
+        that is not blocked changes nothing. Only the room creator may; a room
+        the caller may not see answers as a room that does not exist. An
+        overseer allows identities into any private room through `DELETE
+        /api/admin/private-rooms/{id}/blocked/{visitorId}`.
+      responses:
+        "204":
+          description: The identity is no longer blocked.
         "401":
           $ref: "#/components/responses/VisitorRequired"
         "403":
@@ -2269,8 +2734,11 @@ paths:
         Gives the caller, of any kind, room access to the room link's private
         room and returns the room. Room access is remembered, so opening a link
         again changes nothing. When the room access is new, the caller's live
-        connections receive `room.access.gained`. Attempts are limited per
-        client IP together with the entry operations.
+        connections receive `room.access.gained`. An identity whose room
+        access was removed is blocked and refused until it is allowed again;
+        entering as a new room guest (`POST /api/room-links/enter`) is not
+        affected by blocks. Attempts are limited per client IP together with
+        the entry operations.
       requestBody:
         description: The room link's secret.
         required: true
@@ -2288,7 +2756,15 @@ paths:
         "401":
           $ref: "#/components/responses/VisitorRequired"
         "403":
-          $ref: "#/components/responses/InvalidRoomLink"
+          description: >-
+            The secret is no private room's room link (`invalid_link`), as for
+            `POST /api/room-links/preview`; or the caller is blocked in the
+            room (`room_access_blocked`): someone removed its room access, so
+            it no longer has access to that room. Nothing changes.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "429":
           $ref: "#/components/responses/EntryRateLimited"
         default:
@@ -2982,6 +3458,14 @@ components:
       schema:
         type: string
         example: 01JBX7A2K9D4F6H8M0P3R5T7VW
+    VisitorId:
+      name: visitorId
+      in: path
+      required: true
+      description: The permanent ID of an identity, as room access lists show it.
+      schema:
+        type: string
+        example: 01JBX6Z8Q3M5W2K7R9T4V1C0DE
     MessageId:
       name: messageId
       in: path
@@ -3055,7 +3539,8 @@ components:
     RoomNotFound:
       description: >-
         No room has this ID (`room_not_found`). A private room the caller has
-        no room access to, and for a room guest every ordinary room, answers
+        no room access to, a removed room (even to the room creator, who keeps
+        room access to it), and for a room guest every ordinary room, answer
         the same.
       content:
         application/json:
@@ -3072,7 +3557,8 @@ components:
     InvalidRoomLink:
       description: >-
         The secret is no private room's room link (`invalid_link`): wrong,
-        replaced, or its room was wiped. Nothing changes and no cookie is set.
+        replaced, or its room was removed or wiped. Nothing changes and no
+        cookie is set.
       content:
         application/json:
           schema:
@@ -3085,11 +3571,40 @@ components:
             $ref: "#/components/schemas/Error"
     AdminRefused:
       description: >-
-        The session is a guest's or an account's that is not an admin
-        (`admin_required`), or the admin's session has not verified a passkey
-        in the last five minutes (`recent_proof_required`); the admin
-        check comes first. A change from another origin is
+        The session is a guest's or an account's that is neither an admin nor
+        an overseer (`admin_required`), or the admin's session has not
+        verified a passkey in the last five minutes (`recent_proof_required`);
+        the admin check comes first. A change from another origin is
         `origin_forbidden`.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    OverseerRefused:
+      description: >-
+        The session is a guest's or an account's that is neither an admin nor
+        an overseer (`admin_required`); or an admin's that is not an overseer
+        (`overseer_required`); or the overseer's session has not verified a
+        passkey in the last five minutes (`recent_proof_required`). The
+        checks run in that order, so only an overseer is ever asked for a
+        proof. A change from another origin is `origin_forbidden`.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    RoomAccessNotFound:
+      description: >-
+        No room has this ID (`room_not_found`), answered as `RoomNotFound`
+        describes; or the identity has no room access to the room and is not
+        blocked in it (`room_access_not_found`).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    IdentityIsRoomCreator:
+      description: >-
+        The identity is the room's room creator, whose room access cannot be
+        removed (`identity_is_room_creator`). Nothing changes.
       content:
         application/json:
           schema:
@@ -3471,7 +3986,16 @@ components:
           example: false
         admin:
           type: boolean
-          description: Whether the account is an admin.
+          description: >-
+            Whether the account is an admin, so that it may use the admin API
+            and cannot be disabled from the app. True for an overseer too, who
+            can do everything an admin can.
+          example: false
+        overseer:
+          type: boolean
+          description: >-
+            True when the account is an overseer, and then `admin` is true too;
+            false or absent otherwise.
           example: false
         privateRooms:
           type: boolean
@@ -3494,7 +4018,272 @@ components:
               name: Alice
               disabled: false
               admin: true
+              overseer: false
               privateRooms: false
+    AdminRestoreRoom:
+      type: object
+      description: How to restore a removed ordinary room.
+      properties:
+        name:
+          $ref: "#/components/schemas/Name"
+    AdminRemovedRoom:
+      type: object
+      description: A removed ordinary room that can still be restored.
+      required: [id, name, removedAt, wipesAt]
+      properties:
+        id:
+          type: string
+          description: The room's ID, which it keeps when restored.
+          example: 01JBX7A2K9D4F6H8M0P3R5T7VW
+        name:
+          type: string
+          description: >-
+            The name the room had when it was removed. Another ordinary room
+            may have taken it since.
+          example: Games
+        removedAt:
+          type: string
+          format: date-time
+          description: When the room was removed.
+          example: "2026-12-10T18:30:05Z"
+        wipesAt:
+          type: string
+          format: date-time
+          description: When the room will be wiped for good unless it is restored first.
+          example: "2026-12-17T18:30:05Z"
+    AdminRemovedRoomList:
+      type: object
+      description: The removed ordinary rooms, and how long a removed room can be restored for.
+      required: [rooms, restoreDays]
+      properties:
+        restoreDays:
+          type: integer
+          minimum: 1
+          description: >-
+            How many days a room can be restored for after it is removed, the
+            operator's restore period. A room removed now is wiped this many days
+            from now unless it is restored first.
+          example: 7
+        rooms:
+          type: array
+          description: The rooms, most recently removed first.
+          items:
+            $ref: "#/components/schemas/AdminRemovedRoom"
+          example:
+            - id: 01JBX7A2K9D4F6H8M0P3R5T7VW
+              name: Games
+              removedAt: "2026-12-10T18:30:05Z"
+              wipesAt: "2026-12-17T18:30:05Z"
+    RoomCreator:
+      type: object
+      description: A private room's room creator, an account.
+      required: [visitorId, name]
+      properties:
+        visitorId:
+          type: string
+          description: The account's permanent ID.
+          example: 01JBX6Z8Q3M5W2K7R9T4V1C0DE
+        name:
+          type: string
+          description: The account's name now.
+          example: Alice
+    AdminPrivateRoom:
+      type: object
+      description: >-
+        A private room as overseers see it: who created it, when it was last
+        used and is wiped, and who has or is refused room access. Nothing of
+        what is inside it.
+      required: [id, name, creator, lastUsedAt, wipesAt, access, blocked]
+      properties:
+        id:
+          type: string
+          description: The room's ID.
+          example: 01JBX7A2K9D4F6H8M0P3R5T7VW
+        name:
+          type: string
+          description: The private room's name.
+          example: Book club
+        creator:
+          $ref: "#/components/schemas/RoomCreator"
+        lastUsedAt:
+          type: string
+          format: date-time
+          description: When the room was last used, by a message posted in it or someone in its voice.
+          example: "2026-12-04T18:30:05Z"
+        wipesAt:
+          type: string
+          format: date-time
+          description: When it will be wiped if it stays unused.
+          example: "2027-01-03T18:30:05Z"
+        access:
+          type: array
+          description: The identities with room access, in the order they gained it.
+          items:
+            $ref: "#/components/schemas/RoomAccessHolder"
+          example:
+            - visitorId: 01JBX6Z8Q3M5W2K7R9T4V1C0DE
+              name: Alice
+              kind: account
+              grantedAt: "2026-11-04T18:30:05Z"
+              roomCreator: true
+        blocked:
+          type: array
+          description: The blocked identities, in the order they were blocked.
+          items:
+            $ref: "#/components/schemas/BlockedIdentity"
+          example: []
+    AdminPrivateRoomList:
+      type: object
+      description: Every private room that is neither removed nor being wiped.
+      required: [rooms]
+      properties:
+        rooms:
+          type: array
+          description: The private rooms, in the order they were created.
+          items:
+            $ref: "#/components/schemas/AdminPrivateRoom"
+          example:
+            - id: 01JBX7A2K9D4F6H8M0P3R5T7VW
+              name: Book club
+              creator: {visitorId: 01JBX6Z8Q3M5W2K7R9T4V1C0DE, name: Alice}
+              lastUsedAt: "2026-12-04T18:30:05Z"
+              wipesAt: "2027-01-03T18:30:05Z"
+              access:
+                - visitorId: 01JBX6Z8Q3M5W2K7R9T4V1C0DE
+                  name: Alice
+                  kind: account
+                  grantedAt: "2026-11-04T18:30:05Z"
+                  roomCreator: true
+              blocked: []
+    AdminRemovedPrivateRoom:
+      type: object
+      description: A removed private room that an overseer can still restore.
+      required: [id, name, creator, removedAt, wipesAt]
+      properties:
+        id:
+          type: string
+          description: The room's ID, which it keeps when restored.
+          example: 01JBX7A2K9D4F6H8M0P3R5T7VW
+        name:
+          type: string
+          description: The private room's name.
+          example: Book club
+        creator:
+          $ref: "#/components/schemas/RoomCreator"
+        removedAt:
+          type: string
+          format: date-time
+          description: When the room was removed.
+          example: "2026-12-10T18:30:05Z"
+        wipesAt:
+          type: string
+          format: date-time
+          description: When the room will be wiped for good unless it is restored first.
+          example: "2026-12-17T18:30:05Z"
+    AdminRemovedPrivateRoomList:
+      type: object
+      description: The removed private rooms, and how long a removed room can be restored for.
+      required: [rooms, restoreDays]
+      properties:
+        restoreDays:
+          type: integer
+          minimum: 1
+          description: >-
+            How many days a room can be restored for after it is removed, the
+            operator's restore period. A room removed now is wiped this many days
+            from now unless it is restored first.
+          example: 7
+        rooms:
+          type: array
+          description: The rooms, most recently removed first.
+          items:
+            $ref: "#/components/schemas/AdminRemovedPrivateRoom"
+          example:
+            - id: 01JBX7A2K9D4F6H8M0P3R5T7VW
+              name: Book club
+              creator: {visitorId: 01JBX6Z8Q3M5W2K7R9T4V1C0DE, name: Alice}
+              removedAt: "2026-12-10T18:30:05Z"
+              wipesAt: "2026-12-17T18:30:05Z"
+    IdentityKind:
+      type: string
+      description: >-
+        What kind of identity it is: `account`, a passkey account; `guest`, a
+        guest with server access; `room_guest`, a room guest, which sees only
+        the private rooms it has room access to.
+      enum: [account, guest, room_guest]
+      example: account
+    RoomAccessHolder:
+      type: object
+      description: An identity with room access to a private room.
+      required: [visitorId, name, kind, grantedAt, roomCreator]
+      properties:
+        visitorId:
+          type: string
+          description: The identity's permanent ID.
+          example: 01JBX6Z8Q3M5W2K7R9T4V1C0DE
+        name:
+          type: string
+          description: The identity's name now.
+          example: Bob
+        kind:
+          $ref: "#/components/schemas/IdentityKind"
+        grantedAt:
+          type: string
+          format: date-time
+          description: When it gained room access.
+          example: "2026-11-04T18:30:05Z"
+        roomCreator:
+          type: boolean
+          description: Whether it is the room's room creator, whose room access cannot be removed.
+          example: false
+    BlockedIdentity:
+      type: object
+      description: >-
+        An identity whose room access to a private room was removed, and which
+        the room link no longer admits until it is allowed again.
+      required: [visitorId, name, kind, blockedAt]
+      properties:
+        visitorId:
+          type: string
+          description: The identity's permanent ID.
+          example: 01JBX6Z8Q3M5W2K7R9T4V1C0DE
+        name:
+          type: string
+          description: The identity's name now.
+          example: Bob
+        kind:
+          $ref: "#/components/schemas/IdentityKind"
+        blockedAt:
+          type: string
+          format: date-time
+          description: When its room access was removed.
+          example: "2026-12-10T18:30:05Z"
+    RoomAccessList:
+      type: object
+      description: Who has room access to a private room, and who is blocked.
+      required: [access, blocked]
+      properties:
+        access:
+          type: array
+          description: The identities with room access, in the order they gained it.
+          items:
+            $ref: "#/components/schemas/RoomAccessHolder"
+          example:
+            - visitorId: 01JBX6Z8Q3M5W2K7R9T4V1C0DE
+              name: Alice
+              kind: account
+              grantedAt: "2026-11-04T18:30:05Z"
+              roomCreator: true
+        blocked:
+          type: array
+          description: The blocked identities, in the order they were blocked.
+          items:
+            $ref: "#/components/schemas/BlockedIdentity"
+          example:
+            - visitorId: 01JBX6Z9R4N6X3L8S0U5W2D1EF
+              name: Bob
+              kind: guest
+              blockedAt: "2026-12-10T18:30:05Z"
     AccountEmpty:
       type: object
       additionalProperties: false
@@ -3616,9 +4405,15 @@ components:
           example: account
         admin:
           type: boolean
-          description: Whether this session's own account is an admin, read on every request; always false
-            for a guest. No response outside the admin API says whether an
-            identity is an admin.
+          description: Whether this session's own account may use the admin API, read on every request;
+            always false for a guest. True for an overseer too, who can do everything an admin can. No
+            response outside the admin API says whether another identity is an admin or an overseer.
+          example: false
+        overseer:
+          type: boolean
+          description: True when this session's own account is an overseer and may use the overseer
+            operations, read on every request, and then `admin` is true too; false or absent otherwise,
+            always for a guest.
           example: false
         expiresAt:
           x-go-type-skip-optional-pointer: false
@@ -3638,6 +4433,7 @@ components:
             revision: 1
         kind: account
         admin: false
+        overseer: false
         expiresAt: '2027-02-07T12:00:00Z'
     RecoveryCodes:
       type: object
@@ -3691,6 +4487,7 @@ components:
               revision: 1
           kind: account
           admin: false
+          overseer: false
           expiresAt: '2027-02-07T12:00:00Z'
         recoveryCodes: *id004
     AccountPasskey:
@@ -3967,7 +4764,11 @@ components:
             `attachment_capacity`, `attachment_processing`, `attachment_unavailable` and
             `upload_timeout`; each operation documents their status and meaning. Admin operations
             also use `admin_required`, `recent_proof_required`, `invitation_not_found`,
-            `account_not_found` and `account_is_admin`.
+            `account_not_found` and `account_is_admin`; overseer operations also use
+            `overseer_required` (an admin that is not an overseer). Room access management uses
+            `room_access_not_found` (the identity has no room access and is not blocked) and
+            `identity_is_room_creator` (the room creator's room access cannot be removed), and
+            opening a room link uses `room_access_blocked` (the caller's room access was removed).
           example: not_found
         message:
           type: string
@@ -4395,7 +5196,9 @@ components:
         `AttachmentsExpired`, `room.access.gained` a `Room`, `room.access.ended`
         a `RoomAccessEnded`. Events about a private room reach only identities
         with room access to it, and a room guest receives no event about an
-        ordinary room. Private `account.signin.requested` reaches only the exact issuing
+        ordinary room. `room.access.gained` and `room.access.ended` also tell
+        the identities with server access that an ordinary room was restored
+        or removed. Private `account.signin.requested` reaches only the exact issuing
         session; `account.signin.state_changed` reaches only its bound candidate. Both carry
         a sanitized `SignInRequest` with durable version. Issuer reconnect snapshots repeat
         its links requests in stable creation/identifier order. Private `knock` reaches only the
@@ -4471,9 +5274,11 @@ components:
         that can see that identity: those with server access see each other, and a
         room guest and another identity see each other while both have room
         access to the same private room; private `room.access.gained`, this
-        identity gained room access to a private room (its payload is the `Room`
-        as this identity sees it); private `room.access.ended`, this identity's
-        room access ended (its payload is the `RoomAccessEnded`);
+        identity gained room access to a private room, or a removed room it
+        may see was restored (its payload is the `Room` as this identity sees
+        it); private `room.access.ended`, this identity can no longer see a
+        room: its room access ended, or the room was removed (its payload is
+        the `RoomAccessEnded`);
         `attachments.expired`, posted files expired in this room (its payload is
         `AttachmentsExpired`); private `account.signin.requested` and
         `account.signin.state_changed` carry `SignInRequest`. Private `knock` reaches only the
@@ -4574,21 +5379,29 @@ components:
     RoomAccessEnded:
       type: object
       description: >-
-        This identity's room access to a private room ended; the room leaves
-        its room list, and none of the room's events reach it any more.
+        This identity can no longer see a room: its room access to a private
+        room ended, or the room, private or ordinary, was removed. The room
+        leaves its room list, its voice in the room ends, and none of the
+        room's events reach it any more. Sent to each identity that loses the
+        room, one by one: for a removed ordinary room, to every identity with
+        server access.
       required: [roomId, reason]
       properties:
         roomId:
           type: string
-          description: The private room's ID.
+          description: The room's ID.
           example: 01JBX7A2K9D4F6H8M0P3R5T7VW
         reason:
           type: string
           description: >-
-            `link_replaced`: the room creator replaced the room link, which
-            ends room guests' room access; `wiped`: the room was wiped and is
-            gone.
-          enum: [link_replaced, wiped]
+            `link_replaced`: the room creator or an overseer replaced the room
+            link, which ends room guests' room access; `wiped`: the room was
+            wiped and is gone; `access_removed`: the room creator or an
+            overseer removed this identity's room access, and it is blocked
+            from opening the room link again; `room_removed`: an admin removed
+            the ordinary room, or an overseer removed the private room, which
+            may be restored later.
+          enum: [link_replaced, wiped, access_removed, room_removed]
           example: link_replaced
     CreatePrivateRoomRequest:
       type: object

@@ -132,7 +132,7 @@ func (s *server) OpenRoomLink(ctx context.Context, req api.OpenRoomLinkRequestOb
 	visitor := currentVisitor(ctx)
 	room, gained, err := s.rooms.Open(ctx, req.Body.Secret, visitor.ID)
 	if errors.Is(err, rooms.ErrInvalidLink) {
-		return api.OpenRoomLink403JSONResponse{InvalidRoomLinkJSONResponse: invalidRoomLink}, nil
+		return api.OpenRoomLink403JSONResponse(invalidRoomLink), nil
 	}
 	if err != nil {
 		return nil, err
