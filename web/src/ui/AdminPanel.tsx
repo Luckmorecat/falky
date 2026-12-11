@@ -1,7 +1,7 @@
 import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { api, type AdminAccount, type AdminInvitation, type AdminNewInvitation, type Room } from '../api/client';
 import { reauthenticate } from '../app/accounts';
-import { adminRequest, invitationStatus, loadAdmin, proofRequired, type AdminData } from '../app/admin';
+import { adminRequest, invitationStatus, loadAdmin, proofRequired, setPrivateRooms, type AdminData } from '../app/admin';
 import { t } from '../strings';
 import { accountError, useAccountUI } from './AccountFlow';
 import { Button } from './Button';
@@ -243,7 +243,7 @@ function AccountRow({ account, disabled, act }: { account: AdminAccount; disable
       </span>
     </div>}
     {!account.disabled && <div className="admin-toggle">
-      <Toggle label={t.admin.privateRooms} aria-label={t.admin.privateRoomsFor(account.name)} checked={account.privateRooms} disabled={disabled} onChange={allowed => { setError(''); void act(() => api.adminSetPrivateRooms(account.id, allowed), setError); }} />
+      <Toggle label={t.admin.privateRooms} aria-label={t.admin.privateRoomsFor(account.name)} checked={account.privateRooms} disabled={disabled} onChange={allowed => { setError(''); void act(() => setPrivateRooms(account.id, allowed), setError); }} />
     </div>}
     {error && <p className="field-err admin-status" role="alert">{error}</p>}
   </div>;
