@@ -5,15 +5,19 @@ A private, self-hosted place for a small circle of friends to chat, talk by voic
 ## People and access
 
 **Access link**:
-The reusable secret link that admits guests to this server. Replacing it ends guest access while accounts keep theirs.
-_Avoid_: Account invitation, password
+The reusable secret link that admits guests to this server. Replacing it ends the access it gave guests while accounts keep theirs and room guests keep their rooms.
+_Avoid_: Account invitation, password, room link
 
 **Identity**:
 A lasting identity that owns messages and attachments, whether a guest or an account. Becoming an account preserves that identity.
 _Avoid_: Visitor, user, member
 
 **Guest**:
-An identity admitted through the access link and remembered by one browser. Entering afresh in another browser creates a different guest.
+An identity admitted through the access link or a room link and remembered by one browser. Entering afresh in another browser creates a different guest.
+
+**Room guest**:
+A guest admitted only through room links, who sees nothing of this server beyond the private rooms they have room access to. Opening the access link makes them an ordinary guest with the same identity.
+_Avoid_: Outsider, external guest
 
 **Account**:
 An identity with durable access established by accepting an account invitation and enrolling a passkey. The same account can use several browsers and keeps its name while away or disabled.
@@ -54,7 +58,7 @@ The person with shell access to the host who runs the server and its `falky` com
 _Avoid_: Admin, owner
 
 **Admin**:
-An account the operator has allowed to manage rooms, the access link, account invitations and accounts from inside the app. Only the operator grants or revokes it, and recovery stays with the operator.
+An account the operator has allowed to manage ordinary rooms, the access link, account invitations and accounts from inside the app; it holds none of a room creator's powers over private rooms. Only the operator grants or revokes it, and recovery stays with the operator.
 _Avoid_: Operator, moderator, owner
 
 **Connected**:
@@ -62,7 +66,7 @@ Someone is connected while they have the app open. This is never shown to others
 _Avoid_: Online, present, active
 
 **Name**:
-What an identity is called, unique among connected identities. Accounts reserve their names even while away; a guest using a newly claimed account name receives another name.
+What an identity is called, unique among connected identities. Accounts reserve their names even while away; a guest using a newly claimed account name receives another name. A room guest's name never keeps anyone else from theirs: on a clash the room guest receives another name.
 _Avoid_: Handle, username, nickname
 
 **Profile**:
@@ -73,6 +77,34 @@ An identity's visual appearance and personal decoration, separate from their nam
 **Room**:
 A named place where people talk by voice and chat. Every room has both.
 _Avoid_: Channel, voice channel, server, lobby
+
+**Private room**:
+A room that only identities with room access to it can see or enter, created by an account the operator allows to. It is wiped once it has gone unused for long enough.
+_Avoid_: Hidden room, temporary room, secret room
+
+**Ordinary room**:
+A room that is not private, open to every account and every guest admitted through the access link. Room guests never see it.
+_Avoid_: Public room, normal room
+
+**Room link**:
+The reusable secret link that gives whoever opens it room access to one private room, admitting them as a room guest if they are not on this server. Replacing it ends room guests' room access to that room while other identities keep theirs.
+_Avoid_: Access link, invite
+
+**Room access**:
+An identity's lasting permission to see and enter one private room, gained by opening its room link.
+_Avoid_: Membership, member, admission
+
+**Room creator**:
+The account that created a private room; it alone replaces the room link or wipes the room.
+_Avoid_: Owner, admin, host
+
+**Used**:
+A private room is used whenever someone is in its voice or posts a message in it. Looking at it does not count.
+_Avoid_: Active, alive
+
+**Wipe**:
+Removing a private room for good with its messages, attachments, room access and room link.
+_Avoid_: Archive, close, expire
 
 **Message**:
 Text, attachments, or both that someone posts in a room's chat, shown under the name they had when posting.

@@ -214,11 +214,14 @@ type AccountInfo struct {
 	Disabled   bool
 	Admin      bool
 	Generation int64
+	// PrivateRooms is the operator's mark that the account may create
+	// private rooms.
+	PrivateRooms bool
 }
 
 func (s *Service) AccountInfo(ctx context.Context, id string) (AccountInfo, error) {
 	var a AccountInfo
-	err := s.db.Read().QueryRowContext(ctx, "SELECT v.id,v.name,a.disabled,a.admin,a.generation FROM accounts a JOIN identities v ON v.id=a.identity_id WHERE a.identity_id=?", id).Scan(&a.ID, &a.Name, &a.Disabled, &a.Admin, &a.Generation)
+	err := s.db.Read().QueryRowContext(ctx, "SELECT v.id,v.name,a.disabled,a.admin,a.generation,a.private_rooms FROM accounts a JOIN identities v ON v.id=a.identity_id WHERE a.identity_id=?", id).Scan(&a.ID, &a.Name, &a.Disabled, &a.Admin, &a.Generation, &a.PrivateRooms)
 	if errors.Is(err, sql.ErrNoRows) {
 		return AccountInfo{}, ErrNoVisitor
 	}
@@ -227,7 +230,7 @@ func (s *Service) AccountInfo(ctx context.Context, id string) (AccountInfo, erro
 
 // Accounts lists account references for the operator and for admins.
 func (s *Service) Accounts(ctx context.Context) ([]AccountInfo, error) {
-	rows, err := s.db.Read().QueryContext(ctx, "SELECT v.id,v.name,a.disabled,a.admin,a.generation FROM accounts a JOIN identities v ON v.id=a.identity_id ORDER BY a.created_at,v.id")
+	rows, err := s.db.Read().QueryContext(ctx, "SELECT v.id,v.name,a.disabled,a.admin,a.generation,a.private_rooms FROM accounts a JOIN identities v ON v.id=a.identity_id ORDER BY a.created_at,v.id")
 	if err != nil {
 		return nil, err
 	}
@@ -235,7 +238,7 @@ func (s *Service) Accounts(ctx context.Context) ([]AccountInfo, error) {
 	result := []AccountInfo{}
 	for rows.Next() {
 		var a AccountInfo
-		if err := rows.Scan(&a.ID, &a.Name, &a.Disabled, &a.Admin, &a.Generation); err != nil {
+		if err := rows.Scan(&a.ID, &a.Name, &a.Disabled, &a.Admin, &a.Generation, &a.PrivateRooms); err != nil {
 			return nil, err
 		}
 		result = append(result, a)

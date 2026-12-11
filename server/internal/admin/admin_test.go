@@ -258,6 +258,15 @@ func TestTheClientCreatesAndRenamesRooms(t *testing.T) {
 	}
 }
 
+func TestWipingARoomIsUnavailableWithoutWipes(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "admin.sock")
+	serve(t, listen(t, path), newDeps(t))
+	err := admin.NewClient(path).WipeRoom(t.Context(), "01JBX7A2K9D4F6H8M0P3R5T7VW")
+	if err == nil || !strings.Contains(err.Error(), "wiping rooms is unavailable") {
+		t.Errorf("WipeRoom without Wipes = %v, want it unavailable", err)
+	}
+}
+
 func TestTheClientReportsWhyARoomChangeIsRefused(t *testing.T) {
 	deps := newDeps(t)
 	path := filepath.Join(t.TempDir(), "admin.sock")

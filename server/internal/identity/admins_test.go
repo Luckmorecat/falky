@@ -21,7 +21,7 @@ func TestAdminMigrationLeavesExistingAccountsWithoutTheFlag(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, entry := range entries {
-		if entry.Name() >= "0018" {
+		if entry.Name() >= "0021" {
 			continue
 		}
 		body, err := fs.ReadFile(identity.Migrations(), entry.Name())

@@ -22,6 +22,7 @@ import (
 	"github.com/kisshot/falky/server/internal/rooms"
 	"github.com/kisshot/falky/server/internal/voice"
 	"github.com/kisshot/falky/server/internal/voice/voicetest"
+	"github.com/kisshot/falky/server/internal/wipes"
 )
 
 // publicServer is the public listener over TLS (the visitor cookie is
@@ -40,6 +41,9 @@ type publicServer struct {
 	livekit     *voicetest.LiveKit
 	events      Events
 	attachments *attachments.Store
+	// attachmentRoot is the root the attachment store keeps its files under.
+	attachmentRoot string
+	wipes          *wipes.Service
 	// clock is the time identity reads, which the test moves by hand.
 	clock *clock
 	// logs holds what the server logged.
@@ -90,6 +94,9 @@ const (
 	testRoomCap       = 8
 )
 
+// testIdlePeriod is how long the test server's private rooms may go unused.
+const testIdlePeriod = 30 * 24 * time.Hour
+
 // startPublic serves the public listener, limiting entering to enterBurst
 // attempts per client IP with no refill during the test, and posting
 // generously.
@@ -124,7 +131,7 @@ func startPublicAttachments(t *testing.T, enterBurst, postBurst int, attachmentO
 		t.Fatalf("Migrate: %v", err)
 	}
 	clk := &clock{now: time.Now()}
-	ident := identity.New(db, testOrigin, append(identityOptions, identity.WithClock(clk.Now))...)
+	ident := identity.New(db, testOrigin, append([]identity.Option{identity.WithRoomAccess(rooms.HasRoomAccess)}, append(identityOptions, identity.WithClock(clk.Now))...)...)
 	if err := ident.InitializeColours(t.Context()); err != nil {
 		t.Fatalf("InitializeColours: %v", err)
 	}
@@ -140,7 +147,8 @@ func startPublicAttachments(t *testing.T, enterBurst, postBurst int, attachmentO
 	start := time.Now()
 	hub := realtime.New(realtime.WithConnectedFunc(ident.ColourConnected))
 	events := Events{Hub: hub, Logger: logger}
-	store, err := attachments.New(db, filepath.Join(t.TempDir(), "attachments"), append([]attachments.Option{attachments.WithClock(clk.Now), attachments.WithExpiryPublisher(events.AttachmentsExpired)}, attachmentOptions...)...)
+	attachmentRoot := filepath.Join(t.TempDir(), "attachments")
+	store, err := attachments.New(db, attachmentRoot, append([]attachments.Option{attachments.WithClock(clk.Now), attachments.WithExpiryPublisher(events.AttachmentsExpired)}, attachmentOptions...)...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,12 +157,13 @@ func startPublicAttachments(t *testing.T, enterBurst, postBurst int, attachmentO
 			t.Error(err)
 		}
 	})
-	rs := rooms.New(db, rooms.WithPublisher(events.RoomChanged), rooms.WithNameCheck(ident.NameTaken))
+	rs := rooms.New(db, rooms.WithPublisher(events.RoomChanged), rooms.WithNameCheck(ident.NameTaken), rooms.WithClock(clk.Now), rooms.WithIdlePeriod(testIdlePeriod))
 	lk := voicetest.New()
 	vs := voice.New(lk, ident, rs, voice.Config{
 		URL: testLiveKitURL, APIKey: testLiveKitKey, APISecret: testLiveKitSecret, RoomCap: testRoomCap,
 	}, voice.WithDB(db), voice.WithPublisher(events.OccupancyChanged))
 	lifecycle := &Lifecycle{}
+	ws := wipes.New(wipes.Deps{Rooms: rs, Identity: ident, Attachments: store, Voice: vs, Gate: lifecycle, Wiped: events.RoomWiped, Logger: logger})
 	h := New(Deps{
 		Lifecycle:   lifecycle,
 		Logger:      logger,
@@ -162,10 +171,13 @@ func startPublicAttachments(t *testing.T, enterBurst, postBurst int, attachmentO
 		Metrics:     platform.NewMetrics().Handler(),
 		Identity:    ident,
 		Attachments: store,
+		Wipes:       ws,
 		Rooms:       rs,
 		Voice:       vs,
 		Chat: chat.New(db,
 			chat.WithAttachments(store),
+			chat.WithUse(rooms.Use),
+			chat.WithClock(clk.Now),
 			chat.WithPostLimit(platform.NewLimiter(postBurst, time.Hour, func() time.Time { return start })),
 			chat.WithPublisher(events.MessageCreated),
 			chat.WithUpdatePublisher(events.MessageUpdated)),
@@ -186,7 +198,7 @@ func startPublicAttachments(t *testing.T, enterBurst, postBurst int, attachmentO
 	})
 	return publicServer{
 		db: db, srv: srv, internal: internal, secret: strings.TrimPrefix(link, testOrigin+"/#k="),
-		identity: ident, rooms: rs, attachments: store, voice: vs, livekit: lk, events: events, clock: clk, logs: logs, lifecycle: lifecycle,
+		identity: ident, rooms: rs, attachments: store, voice: vs, livekit: lk, events: events, clock: clk, logs: logs, lifecycle: lifecycle, wipes: ws, attachmentRoot: attachmentRoot,
 	}
 }
 

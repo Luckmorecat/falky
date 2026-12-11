@@ -131,6 +131,8 @@ class IsolationTests(unittest.TestCase):
             server = config["services"]["falky"]
             self.assertEqual(server["environment"]["FALKY_ATTACHMENT_ROOT"], "/data/attachments")
             self.assertEqual(server["environment"]["FALKY_ATTACHMENT_POSTED_BYTES"], "5000000000")
+            self.assertEqual(server["environment"]["FALKY_PRIVATE_ROOM_ATTACHMENT_BYTES"], "500000000")
+            self.assertEqual(server["environment"]["FALKY_PRIVATE_ROOM_IDLE_DAYS"], "30")
             self.assertEqual({m["target"] for m in server["volumes"]}, {"/data", "/snapshots"})
 
     def test_livekit_compose_identity_changes_only_with_its_configuration(self):

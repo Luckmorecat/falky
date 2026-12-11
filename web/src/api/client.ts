@@ -24,6 +24,10 @@ export type AttachmentsExpired = Schemas['AttachmentsExpired'];
 export type Knock = Schemas['Knock'];
 export type MessageReply = Schemas['MessageReply'];
 export type MessageReaction = Schemas['MessageReaction'];
+export type RoomAccessEnded = Schemas['RoomAccessEnded'];
+export type RoomLink = Schemas['RoomLink'];
+export type CreatedPrivateRoom = Schemas['CreatedPrivateRoom'];
+export type RoomEntry = Schemas['RoomEntry'];
 
 /** A live update, narrowed by its type. Unknown types are ignored by callers. */
 export type LiveEvent = { eventId: string; timestamp: string; roomId?: string } & (
@@ -35,6 +39,8 @@ export type LiveEvent = { eventId: string; timestamp: string; roomId?: string } 
   | { type: 'access.revoked'; payload: AccessRevoked }
   | { type: 'visitor.colour.changed'; payload: VisitorColour }
   | { type: 'knock'; payload: Knock }
+  | { type: 'room.access.gained'; payload: Room }
+  | { type: 'room.access.ended'; payload: RoomAccessEnded }
 );
 
 /** A refused or failed request. `code` is the contract's error code, or `network`. */
@@ -157,11 +163,19 @@ export const api = {
   regenerateRecovery: (signal?: AbortSignal) => call<Schemas['RecoveryCodes']>('POST', '/api/accounts/recovery-codes', {}, signal),
   logout: () => call<Schemas['AccountEmpty']>('POST', '/api/accounts/logout', {}),
   enter: (secret: string, name: string) => call<Visitor>('POST', '/api/enter', { secret, name }),
+  openAccessLink: (secret: string) => call<Visitor>('POST', '/api/access-link/open', { secret }),
+  previewRoomLink: (secret: string, signal?: AbortSignal) => call<Schemas['RoomLinkPreview']>('POST', '/api/room-links/preview', { secret }, signal),
+  enterByRoomLink: (secret: string, name: string) => call<RoomEntry>('POST', '/api/room-links/enter', { secret, name }),
+  openRoomLink: (secret: string) => call<Room>('POST', '/api/room-links/open', { secret }),
   me: () => call<Visitor>('GET', '/api/me'),
   rename: (name: string) => call<Visitor>('PATCH', '/api/me', { name }),
   setColour: (palette: Schemas['PaletteName']) => call<VisitorColour>('PUT', '/api/me/colour', { palette }),
   colours: (visitorIds: string[]) => call<Schemas['VisitorColourList']>('POST', '/api/visitor-colours', { visitorIds }).then((r) => r.colours),
   rooms: () => call<Schemas['RoomList']>('GET', '/api/rooms').then((r) => r.rooms),
+  createPrivateRoom: (name: string) => call<CreatedPrivateRoom>('POST', '/api/rooms', { name }),
+  roomLink: (roomId: string, signal?: AbortSignal) => call<RoomLink>('GET', `/api/rooms/${encodeURIComponent(roomId)}/link`, undefined, signal),
+  replaceRoomLink: (roomId: string) => call<RoomLink>('POST', `/api/rooms/${encodeURIComponent(roomId)}/link`),
+  wipeRoom: (roomId: string) => call<void>('DELETE', `/api/rooms/${encodeURIComponent(roomId)}`),
   /** Newest first with `before` or neither; oldest first with `after`. */
   messages: (roomId: string, q: { before?: string; after?: string; limit?: number } = {}) => {
     const params = new URLSearchParams();

@@ -1,0 +1,48 @@
+/* Private rooms: the mark under the room's name, its details, and creating one */
+.room-private { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; margin-top: 6px;
+  height: 26px; padding: 0 12px 0 9px; border-radius: calc(13px * var(--corner)); background: var(--fill); color: var(--text-2); font-size: 13px; white-space: nowrap;
+  pointer-events: auto; transition: opacity 160ms ease, background-color 160ms ease, color 160ms ease; }
+.room-private span { overflow: hidden; text-overflow: ellipsis; }
+.room-private svg.i { width: 14px; height: 14px; }
+@media (hover:hover) and (pointer:fine) { .room-private:hover { background: var(--fill-2); color: var(--text); } }
+.rooms-open .room-private { opacity: 0; pointer-events: none; }
+
+.room-now-lock, .room-lock { flex: none; display: grid; place-items: center; color: var(--text-2); }
+.room-now-lock svg.i { width: 20px; height: 20px; }
+.room-lock svg.i { width: 14px; height: 14px; }
+.room-lock .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.room.room-create { width: auto; }
+.room-create .chip { display: grid; place-items: center; border-radius: var(--round); background: var(--fill); color: var(--text-2); }
+.room-create .room-name { color: var(--text-2); }
+
+/* Concentric with the buttons in its corners: the radius is theirs plus the padding. */
+.room-dialog { --room-dialog-inner: calc(24px * var(--corner)); --room-dialog-pad: 24px;
+  width: min(420px, calc(100vw - 32px)); padding: var(--room-dialog-pad); border-radius: calc(var(--room-dialog-inner) + var(--room-dialog-pad));
+  overflow-wrap: anywhere; text-align: start; pointer-events: auto; }
+.room-dialog p { margin-top: 10px; color: var(--text-2); font-size: 14px; line-height: 1.5; }
+.room-dialog .field-err { margin-top: 12px; }
+.room-dialog .room-dialog-kicker { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; font-size: 13px; }
+.room-dialog-kicker svg.i { width: 14px; height: 14px; }
+.room-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 24px; }
+.room-dialog-actions .btn2 { border-radius: var(--room-dialog-inner); }
+.room-dialog-go { background: var(--invert); color: var(--on-invert); font-weight: 600; }
+.room-dialog-field, .room-link { display: grid; gap: 8px; margin-top: 18px; font-size: 13px; color: var(--text-2); }
+.room-dialog-field input { width: 100%; height: 46px; border: 0; border-radius: var(--room-dialog-inner); background: var(--fill); color: var(--text); padding: 0 16px; font-size: 15px; outline-offset: 0; }
+
+/* The copy button sits inside the link's plate, so the plate's radius is the button's plus the inset. */
+.room-link-plate { --room-link-inset: 5px; display: flex; align-items: center; gap: 6px; padding: var(--room-link-inset) var(--room-link-inset) var(--room-link-inset) 16px;
+  border-radius: calc(var(--room-dialog-inner) + var(--room-link-inset)); background: var(--fill); }
+.room-link-plate input { flex: 1; min-width: 0; height: 36px; border: 0; background: none; color: var(--text); font-size: 13px; outline-offset: 2px; text-overflow: ellipsis; }
+.room-link-plate .btn2 { display: inline-flex; align-items: center; gap: 6px; height: 40px; border-radius: var(--room-dialog-inner); background: var(--raised-2); }
+.room-link-plate .btn2 svg.i { width: 16px; height: 16px; }
+
+.room-gone { max-width: 360px; pointer-events: auto; }
+.room-gone p + p { margin-top: 8px; }
+
+@media (max-width: 1000px) {
+  .room-private { margin-top: 4px; height: 24px; border-radius: calc(12px * var(--corner)); font-size: 12px; }
+}
+@media (max-width: 480px) {
+  .room-dialog { --room-dialog-pad: 20px; }
+  .room-dialog-actions .btn2 { flex: 1 1 auto; }
+}

@@ -7,6 +7,9 @@
 .auth-heading h1 { font-size: 32px; line-height: 1.14; font-weight: 500; letter-spacing: -.035em; text-wrap: balance; }
 .auth-heading h1:focus { outline: none; }
 .auth-heading p { font-size: 15px; line-height: 1.6; color: var(--text-2); margin-top: 14px; text-wrap: pretty; }
+.auth-heading .auth-kicker { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 10px; font-size: 13px; line-height: 1.4; }
+.auth-kicker svg.i { width: 15px; height: 15px; }
+.auth-room-gone strong { display: block; color: var(--text); font-weight: 550; }
 .auth-actions, .auth-fields { display: flex; flex-direction: column; gap: 14px; margin: 30px auto 0; max-width: 320px; }
 .auth-content .go { width: 100%; padding: 0 18px; font-size: 14px; }
 .auth-text { font-size: 13px; color: var(--text-2); padding: 6px 0; border-radius: 8px; align-self: center; }

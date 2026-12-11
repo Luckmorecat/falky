@@ -134,15 +134,21 @@ func sameOriginUncached(w http.ResponseWriter, r *http.Request, origin, kind str
 	return true
 }
 
-// sessionBody is session as its own browser sees it. When the admin flag
-// cannot be read it reports no admin rather than fail: sign-ins that call it
-// have already committed credentials, and the admin API checks the flag again.
+// sessionBody is session as its own browser sees it. Sign-ins answer with it
+// after committing credentials, so a failure to read the identity's markers
+// only leaves them out, and a failure to read the admin flag reports no admin;
+// the admin API checks the flag again on every request.
 func (s *server) sessionBody(ctx context.Context, session identity.Session) api.AccountSession {
+	visitor, err := s.visitorBody(ctx, session.Visitor)
+	if err != nil {
+		s.logger.ErrorContext(ctx, "identity markers not read", "identity", session.Visitor.ID, "error", err)
+		visitor = s.visitorFields(session.Visitor, identity.Markers{})
+	}
 	admin, err := s.identity.Admin(ctx, session)
 	if err != nil {
 		s.logger.ErrorContext(ctx, "read admin flag", "error", err)
 	}
-	body := api.AccountSession{Visitor: s.visitorBody(session.Visitor), Kind: api.AccountSessionKind(session.Kind), Admin: admin}
+	body := api.AccountSession{Visitor: visitor, Kind: api.AccountSessionKind(session.Kind), Admin: admin}
 	if !session.ExpiresAt.IsZero() {
 		expiry := session.ExpiresAt
 		body.ExpiresAt = &expiry

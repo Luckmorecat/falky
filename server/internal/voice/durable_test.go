@@ -406,7 +406,8 @@ func TestAccountSessionResetRejectsPersistedVoiceAndPreservesGuestGrant(t *testi
 			t.Fatal(err)
 		}
 		for _, entry := range entries {
-			if entry.Name() >= "0013" {
+			// The current code seeds the fixture and reads private rooms.
+			if entry.Name() >= "0013" && entry.Name() != "0018_private_rooms.sql" {
 				continue
 			}
 			raw, err := fs.ReadFile(source, entry.Name())
@@ -429,6 +430,11 @@ func TestAccountSessionResetRejectsPersistedVoiceAndPreservesGuestGrant(t *testi
 		t.Fatal(err)
 	}
 	if err := db.Write(t.Context(), func(tx *sql.Tx) error {
+		// The current code reads a guest session's access generation, which
+		// 0019 adds after 0013 rebuilds sessions; this stands in for it.
+		if _, err := tx.ExecContext(t.Context(), "ALTER TABLE sessions ADD COLUMN access_generation INTEGER"); err != nil {
+			return err
+		}
 		for _, id := range []string{"account", "guest"} {
 			if _, err := tx.ExecContext(t.Context(), "INSERT INTO identities(id,name,created_at) VALUES(?,?,?)", id, id, now.Format(time.RFC3339Nano)); err != nil {
 				return err
@@ -443,7 +449,11 @@ func TestAccountSessionResetRejectsPersistedVoiceAndPreservesGuestGrant(t *testi
 			if id == "account" {
 				owner = id
 			}
-			if _, err := tx.ExecContext(t.Context(), "INSERT INTO sessions(id,token_hash,identity_id,account_id,generation,created_at,expires_at) VALUES(?,?,?,?,1,?,?)", id+"-session", hash[:], id, owner, now.Unix(), now.Add(24*time.Hour).Unix()); err != nil {
+			var access any
+			if owner == nil {
+				access = 1
+			}
+			if _, err := tx.ExecContext(t.Context(), "INSERT INTO sessions(id,token_hash,identity_id,account_id,generation,created_at,expires_at,access_generation) VALUES(?,?,?,?,1,?,?,?)", id+"-session", hash[:], id, owner, now.Unix(), now.Add(24*time.Hour).Unix(), access); err != nil {
 				return err
 			}
 		}

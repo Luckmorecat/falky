@@ -1,7 +1,7 @@
 /** Dev-only simulator protocol. Public API responses retain the generated contract. */
 import type { components } from '../src/api/schema.gen';
 export type Schema = components['schemas'];
-export const scenarios = ['populated', 'account', 'entry', 'quiet', 'remote-share', 'same-person', 'signed-out'] as const;
+export const scenarios = ['populated', 'account', 'entry', 'quiet', 'remote-share', 'same-person', 'signed-out', 'private-room', 'room-guest', 'room-link'] as const;
 export type Scenario = (typeof scenarios)[number];
 export interface MockPeer {
   connectionId: string;
@@ -27,6 +27,15 @@ export interface MockFaults {
   voiceReconnecting: boolean;
   audioBlocked?: boolean;
 }
+/** A private room's side of the mock: who made it, its room link, and who has room access. */
+export interface MockPrivateRoom {
+  roomId: string;
+  creatorId: string;
+  secret: string;
+  link: string;
+  /** Identities with room access, the room creator included. */
+  access: string[];
+}
 export interface MockState {
   instanceId: string;
   generation: number;
@@ -36,7 +45,9 @@ export interface MockState {
   visitor: Schema['Visitor'] | null;
   /** Connected mock media, independent of production grant authorization. */
   voiceConnections: Record<string, string>;
+  /** Every room, ordinary and private; the API lists only those the caller may see. */
   rooms: Schema['Room'][];
+  privateRooms: MockPrivateRoom[];
   peers: Record<string, MockPeer[]>;
   faults: MockFaults;
   accessLink: string;
@@ -55,4 +66,9 @@ export type MockAction =
   | { type: 'name-conflict'; active: boolean }
   | { type: 'revoke' }
   | { type: 'voice-disconnect'; generation: number; connectionId: string }
-  | { type: 'knock'; roomId: string; name: string };
+  | { type: 'knock'; roomId: string; name: string }
+  /** Someone else's private room that this session's identity gains room access to, as if by a room link opened elsewhere. */
+  | { type: 'private-room'; name: string }
+  /** The room creator replaces the room link, or wipes the room, from elsewhere. */
+  | { type: 'replace-room-link'; roomId: string }
+  | { type: 'wipe-room'; roomId: string };

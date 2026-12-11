@@ -55,7 +55,7 @@ export function AccountPanel({ active, onScan, scanFocusRequested, onScanFocused
     {session && <SettingsGroup title={t.account.you}>
       <div className="account-card">
         <Orb seed={session.visitor.id} palette={palette} still />
-        <div><strong>{session.visitor.name}</strong><p className="set-note">{session.kind === 'account' ? t.account.kindAccount : t.account.kindGuest}</p></div>
+        <div><strong>{session.visitor.name}</strong><p className="set-note">{session.kind === 'account' ? t.account.kindAccount : session.visitor.roomGuest ? t.privateRooms.roomGuestKind : t.account.kindGuest}</p></div>
       </div>
       {session.kind === 'account' && <div className="account-row">
         <dl className="auth-account-id"><dt>{t.account.accountId}</dt><dd>{session.visitor.id}</dd></dl>

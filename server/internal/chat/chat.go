@@ -110,6 +110,7 @@ type Service struct {
 	publish     func(Message)
 	update      func(Message)
 	reactLimit  *platform.Limiter
+	use         func(ctx context.Context, tx *sql.Tx, roomID string, at time.Time) error
 	// publishing holds each Post from its write until it has published, so
 	// messages are published in the order they are committed.
 	publishing sync.Mutex
@@ -148,6 +149,13 @@ func WithUpdatePublisher(publish func(Message)) Option {
 // visitor ID. Without it, reacting is not limited.
 func WithReactLimit(limiter *platform.Limiter) Option {
 	return func(s *Service) { s.reactLimit = limiter }
+}
+
+// WithUse makes Post call use, within its transaction, for each message it
+// creates, with the room and the message's time. An error from use stops the
+// message, and Post returns it wrapped.
+func WithUse(use func(ctx context.Context, tx *sql.Tx, roomID string, at time.Time) error) Option {
+	return func(s *Service) { s.use = use }
 }
 
 // WithAttachments joins ordered drafts and quota changes to the message transaction.
@@ -231,6 +239,12 @@ func (s *Service) Reply(ctx context.Context, author identity.Visitor, roomID, re
 				return err
 			}
 		}
+		now := s.now().UTC().Truncate(time.Millisecond)
+		if s.use != nil {
+			if err := s.use(ctx, tx, roomID, now); err != nil {
+				return err
+			}
+		}
 		if s.postLimit != nil && !s.postLimit.Allow(author.ID) {
 			return ErrRateLimited
 		}
@@ -240,7 +254,6 @@ func (s *Service) Reply(ctx context.Context, author identity.Visitor, roomID, re
 		if err := tx.QueryRowContext(ctx, "SELECT coalesce(max(id), '') FROM messages").Scan(&newest); err != nil {
 			return err
 		}
-		now := s.now().UTC().Truncate(time.Millisecond)
 		id, err := nextID(now, newest)
 		if err != nil {
 			return err

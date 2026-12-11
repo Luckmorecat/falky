@@ -14,6 +14,7 @@ import { IconButton } from './IconButton';
 import { Icon } from './Icon';
 import type { Settings as SettingsDialog } from './Settings';
 import type { useTalk } from './useTalk';
+import './Dialog.css';
 import './Dock.css';
 
 /** The control center and the settings it opens, which outlast any change between its states. */
@@ -238,7 +239,7 @@ function LeaveButton() {
       </button>
       <dialog
         ref={dialog}
-        className="leave-confirm"
+        className="leave-confirm confirm-dialog"
         aria-labelledby="leave-confirm-title"
         onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }}
       >

@@ -98,7 +98,7 @@ export class AccountFixture {
         const chosen = typeof input.name === 'string' ? input.name.trim() : '';
         if (!chosen || [...chosen].length > 32 || /[\p{Cc}\p{Cf}]/u.test(chosen)) throw new FixtureError(400, 'invalid_name');
         const session = this.resolve(req);
-        visitor = session?.kind === 'guest' ? { ...session.visitor, name: chosen } : this.hooks.visitor(chosen);
+        visitor = session?.kind === 'guest' ? { ...session.visitor, name: chosen, ...(session.visitor.roomGuest ? { roomGuest: false } : {}) } : this.hooks.visitor(chosen);
       } else if (kind === 'recovery') {
         account = this.accounts.get(String(input.accountId));
         const normalized = String(input.proof).trim().toLowerCase().split(/\s+/).join(' ');

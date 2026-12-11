@@ -338,6 +338,10 @@ func TestAdminAPIManagesRoomsLikeTheOperatorCommands(t *testing.T) {
 	adminCall(t, p, a.admin, "PATCH", "/api/admin/rooms/"+games.ID, map[string]any{"name": ""}).want(t, "rename to an empty name", 400, "invalid_name")
 	adminCall(t, p, a.admin, "PATCH", "/api/admin/rooms/01JBX6Z8Q3M5W2K7R9T4V1C0DE", map[string]any{"name": "Nowhere"}).want(t, "rename an unknown room", 404, "room_not_found")
 
+	club := createPrivate(t, p.account(t, "Alice", true), "Book club")
+	adminCall(t, p, a.admin, "PATCH", "/api/admin/rooms/"+club.Room.Id, map[string]any{"name": "Den 2"}).want(t, "rename a private room", 404, "room_not_found")
+	adminCall(t, p, a.admin, "POST", "/api/admin/rooms", map[string]any{"name": "Book club"}).want(t, "create an ordinary room named as a private one", 201, "")
+
 	logs := p.logs.String()
 	for _, want := range []string{`"msg":"admin created room"`, `"msg":"admin renamed room"`, `"room":"` + room.Id + `"`, `"by":"` + a.adminID + `"`} {
 		if !strings.Contains(logs, want) {
@@ -350,6 +354,11 @@ func TestAdminAPIRotatesTheAccessLinkLikeTheOperatorCommand(t *testing.T) {
 	p := startPublic(t, 100)
 	a := newAdmin(t, p, "Admin")
 	room := p.createRoom(t, "Voice")
+	secret := secretOf(t, createPrivate(t, p.account(t, "Alice", true), "Book club").Link)
+	rita, _ := p.roomGuest(t, secret, "Rita")
+	fred := p.guest(t, "Fred")
+	openRoomLink(t, fred, secret)
+	fredLive := p.connectLive(t, fred.http)
 	b, guest := p.browserWithHTTP(t)
 	guestVisitor := p.enter(t, b, "Guest")
 	guestLive, adminLive := p.connectLive(t, guest), p.connectLive(t, a.admin)
@@ -376,11 +385,18 @@ func TestAdminAPIRotatesTheAccessLinkLikeTheOperatorCommand(t *testing.T) {
 	if got := p.livekit.Removed(); !slices.Equal(got, []voice.Participant{guestVoice}) {
 		t.Errorf("removed from voice %+v, want the guest", got)
 	}
-	me, err := b.GetMeWithResponse(t.Context())
+	gone, err := b.GetMeWithResponse(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantError(t, "guest after rotation", me.StatusCode(), me.Body, 401, "visitor_required")
+	wantError(t, "guest after rotation", gone.StatusCode(), gone.Body, 401, "visitor_required")
+	if got := me(t, rita.api); got.Id != rita.id || !got.RoomGuest {
+		t.Errorf("room guest after rotation = %+v, want it kept as a room guest", got)
+	}
+	readClosed(t, fredLive, websocket.StatusGoingAway)
+	if got := me(t, fred.api); got.Id != fred.id || !got.RoomGuest {
+		t.Errorf("guest with room access after rotation = %+v, want the same identity as a room guest", got)
+	}
 	accountRequest(t, p, a.admin, "GET", "/api/me", nil, "", 200)
 	p.createRoom(t, "Still live")
 	for e := nextEvent(t, adminLive); e.Type != api.EventTypeRoomChanged; e = nextEvent(t, adminLive) {
