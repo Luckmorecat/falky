@@ -478,6 +478,9 @@ func TestAdminAPIManagesInvitationsWithoutListingBearerLinks(t *testing.T) {
 	if !list[0].Revoked || !list[1].Redeemed || list[1].Revoked {
 		t.Fatalf("invitations = %+v, want the first revoked and the second redeemed", list)
 	}
+	if by := list[1].Redemption; list[0].Redemption != nil || by == nil || by.AccountName != "Welcome" || by.AccountId == "" || by.Location != nil {
+		t.Fatalf("redemptions = %+v and %+v, want only the second, by Welcome, with no location lookup configured", list[0].Redemption, by)
+	}
 
 	logs := p.logs.String()
 	for _, want := range []string{`"msg":"admin created invitation"`, `"msg":"admin revoked invitation"`, `"invitation":"` + invite.Id + `"`, `"by":"` + a.adminID + `"`} {

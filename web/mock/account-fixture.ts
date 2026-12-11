@@ -7,7 +7,7 @@ export class FixtureError extends Error {
 }
 interface Session { visitor: Schema['Visitor']; kind: 'guest' | 'account'; expiresAt: string; proofAt: number; proofKey?: string }
 interface Account { visitor: Schema['Visitor']; keys: Schema['AccountPasskey'][]; phrase: string; admin?: boolean; disabled?: boolean }
-interface Invitation { id: string; secret: string; createdAt: string; expiresAt: string; revoked: boolean }
+interface Invitation { id: string; secret: string; createdAt: string; expiresAt: string; revoked: boolean; redemption?: Schema['AdminInvitationRedemption'] }
 interface Ceremony { kind: string; token: string; visitor?: Schema['Visitor']; account?: Account; challenge: string; proof?: string; invitation?: string }
 const fixtureWords = 'acid acorn acre acts afar affix aged agent agile aging agony yo-yo'.split(' ');
 
@@ -72,14 +72,14 @@ export class AccountFixture {
     return { id: invitation.id, link: `${origin}/#invite=${secret}`, createdAt: invitation.createdAt, expiresAt: invitation.expiresAt };
   }
   adminInvitations(): Schema['AdminInvitation'][] {
-    return [...this.invitations.values()].map(({ id, secret, createdAt, expiresAt, revoked }) => ({ id, createdAt, expiresAt, redeemed: this.usedInvitations.has(secret), revoked }));
+    return [...this.invitations.values()].map(({ id, secret, createdAt, expiresAt, revoked, redemption }) => ({ id, createdAt, expiresAt, redeemed: this.usedInvitations.has(secret), revoked, ...(redemption && { redemption }) }));
   }
   revokeInvitation(id: string) {
     const invitation = this.invitations.get(id);
     if (!invitation || !this.invitationOpen(invitation.secret)) throw new FixtureError(404, 'invitation_not_found');
     invitation.revoked = true;
   }
-  redeemInvitation(id: string) { const invitation = this.invitations.get(id); if (invitation) this.usedInvitations.add(invitation.secret); }
+  redeemInvitation(id: string, redemption: Schema['AdminInvitationRedemption']) { const invitation = this.invitations.get(id); if (invitation) { this.usedInvitations.add(invitation.secret); invitation.redemption = redemption; } }
   revokeInvitationNow(id: string) { const invitation = this.invitations.get(id); if (invitation) invitation.revoked = true; }
   private invitationOpen(secret: string) {
     if (this.usedInvitations.has(secret)) return false;
@@ -195,6 +195,8 @@ export class AccountFixture {
       if (this.usedInvitations.has(ceremony.invitation!)) throw new FixtureError(403, 'invalid_proof');
       if ([...this.accounts.values()].some((account) => account.visitor.id !== ceremony.visitor!.id && account.visitor.name.toLowerCase() === ceremony.visitor!.name.toLowerCase())) throw new FixtureError(409, 'name_taken');
       this.usedInvitations.add(ceremony.invitation!);
+      const invitation = [...this.invitations.values()].find(({ secret }) => secret === ceremony.invitation);
+      if (invitation) invitation.redemption = { at: new Date().toISOString(), accountId: ceremony.visitor!.id, accountName: ceremony.visitor!.name, ip: '203.0.113.42', location: { countryCode: 'UA', city: 'Kyiv' } };
     }
     if (kind === 'recovery' && ceremony.proof !== undefined && ceremony.proof !== ceremony.account!.phrase) throw new FixtureError(403, 'invalid_proof');
     const account: Account = ceremony.account ?? { visitor: ceremony.visitor!, keys: [], phrase: '' };
