@@ -83,7 +83,7 @@ it('checks the authoritative cookie session at acknowledgement and reconciles a 
   const { adoptSession, reconcileSession } = await import('./controller');
   vi.mocked(adoptSession).mockClear();
   vi.stubGlobal('fetch', async () => Response.json({ visitor: { id: 'other' }, kind: 'account' }));
-  await completeEnrollment({ session: { visitor: { id: 'captured' } as never, kind: 'account' }, recoveryCodes: ['acorn actor adapt aerial affair agent agile agony ahead aisle alarm yo-yo'], sessionEpoch: session.epoch });
+  await completeEnrollment({ session: { visitor: { id: 'captured' } as never, kind: 'account', admin: false }, recoveryCodes: ['acorn actor adapt aerial affair agent agile agony ahead aisle alarm yo-yo'], sessionEpoch: session.epoch });
   expect(adoptSession).not.toHaveBeenCalled();
   expect(reconcileSession).toHaveBeenCalled();
 });
@@ -92,7 +92,7 @@ it('reconciles a stale enrollment acknowledgement instead of stranding the save 
   const { completeEnrollment } = await import('./accounts');
   const { reconcileSession } = await import('./controller');
   vi.mocked(reconcileSession).mockClear();
-  await expect(completeEnrollment({ session: { visitor: { id: 'captured' } as never, kind: 'account' }, recoveryCodes: [], sessionEpoch: session.epoch - 1 })).resolves.toBeUndefined();
+  await expect(completeEnrollment({ session: { visitor: { id: 'captured' } as never, kind: 'account', admin: false }, recoveryCodes: [], sessionEpoch: session.epoch - 1 })).resolves.toBeUndefined();
   expect(reconcileSession).toHaveBeenCalledOnce();
 });
 

@@ -163,13 +163,29 @@ func (s *Service) accountEffects(ctx context.Context, tx *sql.Tx, id string, gen
 }
 
 func (s *Service) DisableAccount(ctx context.Context, accountID string) (Effects, error) {
+	return s.disableAccount(ctx, accountID, false)
+}
+
+// DisableAccountUnlessAdmin is DisableAccount that fails with
+// ErrAccountIsAdmin, changing nothing, when the account holds the admin flag.
+// The flag is read in the disabling transaction, so a concurrent grant cannot
+// slip past it.
+func (s *Service) DisableAccountUnlessAdmin(ctx context.Context, accountID string) (Effects, error) {
+	return s.disableAccount(ctx, accountID, true)
+}
+
+func (s *Service) disableAccount(ctx context.Context, accountID string, refuseAdmin bool) (Effects, error) {
 	var effects Effects
 	err := s.db.Write(ctx, func(tx *sql.Tx) error {
 		var generation int64
-		if err := tx.QueryRowContext(ctx, "SELECT generation FROM accounts WHERE identity_id=?", accountID).Scan(&generation); errors.Is(err, sql.ErrNoRows) {
+		var admin bool
+		if err := tx.QueryRowContext(ctx, "SELECT generation,admin FROM accounts WHERE identity_id=?", accountID).Scan(&generation, &admin); errors.Is(err, sql.ErrNoRows) {
 			return ErrNoVisitor
 		} else if err != nil {
 			return err
+		}
+		if refuseAdmin && admin {
+			return ErrAccountIsAdmin
 		}
 		var err error
 		effects, err = s.accountEffects(ctx, tx, accountID, generation+1, true)
@@ -196,6 +212,7 @@ type AccountInfo struct {
 	ID         string
 	Name       string
 	Disabled   bool
+	Admin      bool
 	Generation int64
 	// PrivateRooms is the operator's mark that the account may create
 	// private rooms.
@@ -204,16 +221,16 @@ type AccountInfo struct {
 
 func (s *Service) AccountInfo(ctx context.Context, id string) (AccountInfo, error) {
 	var a AccountInfo
-	err := s.db.Read().QueryRowContext(ctx, "SELECT v.id,v.name,a.disabled,a.generation,a.private_rooms FROM accounts a JOIN identities v ON v.id=a.identity_id WHERE a.identity_id=?", id).Scan(&a.ID, &a.Name, &a.Disabled, &a.Generation, &a.PrivateRooms)
+	err := s.db.Read().QueryRowContext(ctx, "SELECT v.id,v.name,a.disabled,a.admin,a.generation,a.private_rooms FROM accounts a JOIN identities v ON v.id=a.identity_id WHERE a.identity_id=?", id).Scan(&a.ID, &a.Name, &a.Disabled, &a.Admin, &a.Generation, &a.PrivateRooms)
 	if errors.Is(err, sql.ErrNoRows) {
 		return AccountInfo{}, ErrNoVisitor
 	}
 	return a, err
 }
 
-// Accounts lists account references for the protected operator transport.
+// Accounts lists account references for the operator and for admins.
 func (s *Service) Accounts(ctx context.Context) ([]AccountInfo, error) {
-	rows, err := s.db.Read().QueryContext(ctx, "SELECT v.id,v.name,a.disabled,a.generation,a.private_rooms FROM accounts a JOIN identities v ON v.id=a.identity_id ORDER BY a.created_at,v.id")
+	rows, err := s.db.Read().QueryContext(ctx, "SELECT v.id,v.name,a.disabled,a.admin,a.generation,a.private_rooms FROM accounts a JOIN identities v ON v.id=a.identity_id ORDER BY a.created_at,v.id")
 	if err != nil {
 		return nil, err
 	}
@@ -221,7 +238,7 @@ func (s *Service) Accounts(ctx context.Context) ([]AccountInfo, error) {
 	result := []AccountInfo{}
 	for rows.Next() {
 		var a AccountInfo
-		if err := rows.Scan(&a.ID, &a.Name, &a.Disabled, &a.Generation, &a.PrivateRooms); err != nil {
+		if err := rows.Scan(&a.ID, &a.Name, &a.Disabled, &a.Admin, &a.Generation, &a.PrivateRooms); err != nil {
 			return nil, err
 		}
 		result = append(result, a)

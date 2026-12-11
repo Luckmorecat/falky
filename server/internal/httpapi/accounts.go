@@ -20,14 +20,16 @@ const ceremonyCookie = "__Host-falky-ceremony"
 
 func accountProtection(next http.Handler, origin string, limit *platform.Limiter, signIns *SignInLimits) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Admin requests take no attempt limit: each one needs an admin
+		// account with a recent passkey proof.
+		if strings.HasPrefix(r.URL.Path, "/api/admin/") && !sameOriginUncached(w, r, origin, "admin") {
+			return
+		}
 		if strings.HasPrefix(r.URL.Path, "/api/accounts/") {
-			w.Header().Set("Cache-Control", "no-store")
-			w.Header().Set("Pragma", "no-cache")
+			if !sameOriginUncached(w, r, origin, "account") {
+				return
+			}
 			if r.Method != http.MethodGet {
-				if r.Header.Get("Origin") != origin {
-					writeError(w, 403, "origin_forbidden", "account operations require this server's exact origin")
-					return
-				}
 				attempts := limit
 				if r.URL.Path == "/api/accounts/signin-requests" && r.Method == http.MethodPost {
 					attempts = signIns.LinkAttempts
@@ -119,16 +121,34 @@ func (s *server) accountError(ctx context.Context, err error) bool {
 	return true
 }
 
-// sessionBody is session as the contract shows it. Enrollment answers with it
-// after committing, so a failure to read the identity's markers only leaves
-// them out.
+// sameOriginUncached marks the response uncacheable and refuses a change
+// whose Origin is not this server's exact origin, naming kind in the refusal.
+// It reports whether the request may go on.
+func sameOriginUncached(w http.ResponseWriter, r *http.Request, origin, kind string) bool {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Pragma", "no-cache")
+	if r.Method != http.MethodGet && r.Header.Get("Origin") != origin {
+		writeError(w, 403, "origin_forbidden", kind+" operations require this server's exact origin")
+		return false
+	}
+	return true
+}
+
+// sessionBody is session as its own browser sees it. Sign-ins answer with it
+// after committing credentials, so a failure to read the identity's markers
+// only leaves them out, and a failure to read the admin flag reports no admin;
+// the admin API checks the flag again on every request.
 func (s *server) sessionBody(ctx context.Context, session identity.Session) api.AccountSession {
 	visitor, err := s.visitorBody(ctx, session.Visitor)
 	if err != nil {
 		s.logger.ErrorContext(ctx, "identity markers not read", "identity", session.Visitor.ID, "error", err)
 		visitor = s.visitorFields(session.Visitor, identity.Markers{})
 	}
-	body := api.AccountSession{Visitor: visitor, Kind: api.AccountSessionKind(session.Kind)}
+	admin, err := s.identity.Admin(ctx, session)
+	if err != nil {
+		s.logger.ErrorContext(ctx, "read admin flag", "error", err)
+	}
+	body := api.AccountSession{Visitor: visitor, Kind: api.AccountSessionKind(session.Kind), Admin: admin}
 	if !session.ExpiresAt.IsZero() {
 		expiry := session.ExpiresAt
 		body.ExpiresAt = &expiry

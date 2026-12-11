@@ -44,14 +44,22 @@ The existing account session granting account access to a candidate. A sign-in l
 _Avoid_: Phone, owner
 
 **Account invitation**:
-A single-use invitation from the operator to become an account. It is separate from the shared access link.
+A single-use invitation from the operator or an admin to become an account. It is separate from the shared access link.
 _Avoid_: Access link, recovery link
 
 **Recovery**:
 Replacing an account's passkeys using a recovery code or an operator-issued recovery link. It preserves the account's identity, name and history while ending its previous access.
 
 **Disabled account**:
-An account whose access the operator has ended, with its identity, name and messages retained.
+An account whose access the operator or an admin has ended, with its identity, name and messages retained.
+
+**Operator**:
+The person with shell access to the host who runs the server and its `falky` commands. The operator can do everything an admin can and more.
+_Avoid_: Admin, owner
+
+**Admin**:
+An account the operator has allowed to manage ordinary rooms, the access link, account invitations and accounts, including which accounts may create private rooms, from inside the app; it holds none of a room creator's powers over private rooms. Only the operator grants or revokes it, and recovery stays with the operator.
+_Avoid_: Operator, moderator, owner
 
 **Connected**:
 Someone is connected while they have the app open. This is never shown to others.
@@ -71,8 +79,12 @@ A named place where people talk by voice and chat. Every room has both.
 _Avoid_: Channel, voice channel, server, lobby
 
 **Private room**:
-A room that only identities with room access to it can see or enter, created by an account the operator allows to. It is wiped once it has gone unused for long enough.
+A room that only identities with room access to it can see or enter, created by an account the operator or an admin allows to. It is wiped once it has gone unused for long enough.
 _Avoid_: Hidden room, temporary room, secret room
+
+**Ordinary room**:
+A room that is not private, open to every account and every guest admitted through the access link. Room guests never see it.
+_Avoid_: Public room, normal room
 
 **Room link**:
 The reusable secret link that gives whoever opens it room access to one private room, admitting them as a room guest if they are not on this server. Replacing it ends room guests' room access to that room while other identities keep theirs.

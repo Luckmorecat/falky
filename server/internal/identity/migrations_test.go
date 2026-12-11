@@ -75,7 +75,7 @@ func TestIdentityAndSessionMigrationsPreserveGuestsAndResetAccountAccess(t *test
 			}); err != nil {
 				t.Fatal(err)
 			}
-			expected := 7
+			expected := 8
 			if name != "before_identity_rename" {
 				body, err := fs.ReadFile(identity.Migrations(), "0008_identity_profiles.sql")
 				if err != nil {
@@ -89,7 +89,7 @@ func TestIdentityAndSessionMigrationsPreserveGuestsAndResetAccountAccess(t *test
 				if applied, err := db.Migrate(t.Context(), intermediate); err != nil || applied != 1 {
 					t.Fatalf("identity rename = %d, %v", applied, err)
 				}
-				expected = 6
+				expected = 7
 			}
 			var beforeID string
 			var beforeHash []byte
@@ -110,7 +110,7 @@ func TestIdentityAndSessionMigrationsPreserveGuestsAndResetAccountAccess(t *test
 				if err := db.Read().QueryRowContext(t.Context(), "SELECT id,token_hash,generation,created_at,expires_at FROM sessions WHERE identity_id='guest'").Scan(&beforeID, &beforeHash, &beforeGeneration, &beforeCreated, &beforeExpiry); err != nil {
 					t.Fatal(err)
 				}
-				expected = 5
+				expected = 6
 			}
 			all, err := platform.LoadMigrations(identity.Migrations())
 			if err != nil {
@@ -295,7 +295,7 @@ func TestSignInIndexUpgradePreservesAlreadyMigratedAccessAndHistory(t *testing.T
 	for _, tc := range []struct {
 		firstMigration string
 		applied        int
-	}{{"0014", 2}, {"0015", 1}} {
+	}{{"0014", 3}, {"0015", 2}} {
 		t.Run("before_"+tc.firstMigration, func(t *testing.T) {
 			testSignInIndexUpgrade(t, tc.firstMigration, tc.applied)
 		})

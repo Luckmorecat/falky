@@ -3,6 +3,7 @@ package admin
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 
@@ -75,6 +76,33 @@ func accountRoutes(mux *http.ServeMux, deps Deps) {
 		}
 		writeJSON(w, 200, struct{}{})
 	})
+	mux.HandleFunc("POST /accounts/{id}/admin", func(w http.ResponseWriter, r *http.Request) {
+		setAdmin(w, r, deps, true)
+	})
+	mux.HandleFunc("DELETE /accounts/{id}/admin", func(w http.ResponseWriter, r *http.Request) {
+		setAdmin(w, r, deps, false)
+	})
+}
+
+func setAdmin(w http.ResponseWriter, r *http.Request, deps Deps, admin bool) {
+	id := r.PathValue("id")
+	err := deps.Identity.SetAdmin(r.Context(), id, admin)
+	switch {
+	case errors.Is(err, identity.ErrNoVisitor):
+		writeJSON(w, http.StatusNotFound, errorBody{Error: fmt.Sprintf("no account has the ID %q", id)})
+	case errors.Is(err, identity.ErrDisabled):
+		writeJSON(w, http.StatusConflict, errorBody{Error: fmt.Sprintf("account %q is disabled and cannot be an admin", id)})
+	case err != nil:
+		deps.Logger.Error("admin: set admin flag", "error", err)
+		writeJSON(w, http.StatusInternalServerError, errorBody{Error: "cannot change the admin flag"})
+	default:
+		if admin {
+			deps.Logger.Info("admin granted", "account", id)
+		} else {
+			deps.Logger.Info("admin revoked", "account", id)
+		}
+		writeJSON(w, http.StatusOK, struct{}{})
+	}
 }
 
 func adminAccountError(w http.ResponseWriter, err error) bool {
@@ -137,4 +165,17 @@ func (c *Client) IssueRecovery(ctx context.Context, id string) (identity.Recover
 	var out identity.RecoveryGrant
 	err := c.do(ctx, http.MethodPost, "/accounts/"+url.PathEscape(id)+"/recovery", nil, &out)
 	return out, err
+}
+
+// GrantAdmin lets the account id manage the server from the app.
+func (c *Client) GrantAdmin(ctx context.Context, id string) error {
+	var out struct{}
+	return c.do(ctx, http.MethodPost, "/accounts/"+url.PathEscape(id)+"/admin", nil, &out)
+}
+
+// RevokeAdmin takes the admin flag from the account id; its next admin
+// request is refused.
+func (c *Client) RevokeAdmin(ctx context.Context, id string) error {
+	var out struct{}
+	return c.do(ctx, http.MethodDelete, "/accounts/"+url.PathEscape(id)+"/admin", nil, &out)
 }

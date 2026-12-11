@@ -566,10 +566,12 @@ to intended guests:
 ./compose.sh exec falky /falky link rotate
 ```
 
-An account is excluded with `account disable`, below. Rotation cannot exclude
-an account, and disabling an account cannot prevent its holder using a valid
-shared link to enter as a new guest. Preserve the raw LiveKit private-network
-boundary; bypassing Falky's RTC guard defeats immediate token fencing.
+An admin can rotate the link from the app with the same effects; see
+[Admins](#admins). An account is excluded with `account disable`, below.
+Rotation cannot exclude an account, and disabling an account cannot prevent its
+holder using a valid shared link to enter as a new guest. Preserve the raw
+LiveKit private-network boundary; bypassing Falky's RTC guard defeats immediate
+token fencing.
 
 To replace a compromised LiveKit signing pair as well, generate new values:
 
@@ -689,8 +691,8 @@ ten-second bound even if the clock crosses that deadline during admission.
 
 These commands use the existing owner-only Unix admin socket in the running
 server (`FALKY_ADMIN_SOCKET`, default `falky-admin.sock`, container-configured).
-They do not expose a public administration API. Use the selected instance's
-`./compose.sh`; in local Compose use `docker compose exec` instead:
+Use the selected instance's `./compose.sh`; in local Compose use
+`docker compose exec` instead:
 
 ```sh
 ./compose.sh exec falky /falky invitation create
@@ -699,7 +701,13 @@ They do not expose a public administration API. Use the selected instance's
 ./compose.sh exec falky /falky account list
 ./compose.sh exec falky /falky account disable ACCOUNT_ID
 ./compose.sh exec falky /falky account recover ACCOUNT_ID
+./compose.sh exec falky /falky admin grant ACCOUNT_ID
+./compose.sh exec falky /falky admin revoke ACCOUNT_ID
 ```
+
+An account the operator makes an admin can also do part of this work from the
+app, through the public admin API under `/api/admin/*`; see [Admins](#admins)
+for what it can and cannot do. Everything else needs the host.
 
 Creation prints one single-use seven-day `/#invite=<bearer>` link. It is not
 restricted by email and is separate from the reusable guest link. Listing shows
@@ -709,21 +717,23 @@ a guest cookie. If a valid guest cookie is present, verified enrollment upgrades
 that same identity and preserves messages, drafts and colour. Signing into an
 existing account switches identity without merging guest ownership.
 
-The private account list provides IDs/names/disabled status for operator work;
-there is no public roster. Accounts reserve names while offline or disabled.
-An account claiming a guest name moves affected guests to generated alternatives
-and refreshes their connected clients. Names at the time of message publication
-remain unchanged in history.
+The private account list provides IDs, names, disabled and admin status and
+the private room mark for operator work. Admins see the same list in the app;
+there is no roster for other accounts or guests. Accounts reserve names
+while offline or disabled. An account claiming a guest name moves affected
+guests to generated alternatives and refreshes their connected clients. Names at
+the time of message publication remain unchanged in history.
 
 Keep `FALKY_PUBLIC_ORIGIN` and its hostname stable: passkeys bind to that RP
 hostname and exact origin. Accounts use discoverable passkeys with required user
 verification, never email/password/OAuth. Multiple individually labeled passkeys
-are supported. Management and code regeneration require recent authentication in the same
-session within five minutes: an actual passkey proof, or device approval whose
-approver held such a proof at approval. Device approval cannot chain that proof.
-Last-key removal is refused. Removing a passkey revokes sessions originally
-signed in with it and sessions device-approved from that origin, including
-chains and unredeemed approvals. A credential used only for later
+are supported. Management, code regeneration and every admin request require
+recent authentication: a passkey proof in the same session within the last five
+minutes. Device approval never provides that proof, whatever the approver's
+state; a device-approved browser must verify with one of the account's passkeys
+first. Last-key removal is refused. Removing a passkey revokes sessions
+originally signed in with it and sessions device-approved from that origin,
+including chains and unredeemed approvals. A credential used only for later
 reauthentication does not revoke that session, but its latest proof becomes
 unusable. Recovery/disable ends all affected account sessions. Account cookies expire server-side
 after 90 days absolute; logout ends only that browser's exact session and all of
@@ -786,9 +796,10 @@ requires the permanent account ID and twelve-word phrase, both included in the
 recovery kit; operator recovery links preserve their exact bearer proof. After
 enrollment, recovery or phrase regeneration, the person must acknowledge saving
 both fields before continuing. Settings provides sign out, account switching,
-passkey list/add/remove and phrase regeneration. Sensitive mutations follow the
-server's recent-verification requirement. Voice retains the independent
-connection model above for both guests and accounts.
+passkey list/add/remove and phrase regeneration, plus the Admin tab for
+[admins](#admins). Sensitive mutations follow the server's recent-verification
+requirement. Voice retains the independent connection model above for both
+guests and accounts.
 
 The additive `0007_accounts.sql` migration retains existing IDs, guest history
 and ownership. `0008_identity_profiles.sql` renames the lasting identity table to
@@ -825,11 +836,11 @@ sessions retain their normal absolute lifetime.
 
 ### Private rooms
 
-Accounts the operator marks may each create up to five private rooms. A private
-room is open only to identities with room access: its room creator and whoever
-opened its room link. Room guests, who entered by a room link alone, see only
-the private rooms they have room access to. These commands use the admin socket
-as above:
+Accounts the operator or an [admin](#admins) marks may each create up to five
+private rooms. A private room is open only to identities with room access: its
+room creator and whoever opened its room link. Room guests, who entered by a
+room link alone, see only the private rooms they have room access to. These
+commands use the admin socket as above:
 
 ```sh
 ./compose.sh exec falky /falky account allow-private-rooms ACCOUNT_ID
@@ -838,14 +849,17 @@ as above:
 ./compose.sh exec falky /falky room wipe ROOM_ID
 ```
 
-`account list` shows the mark. A change applies from the account's next request
-without a restart. Disallowing stops new private rooms only; the account's
-existing rooms carry on until they are wiped. `room list-private` prints JSON:
-each private room's ID, name, room creator ID and name, last use, wipe date, and
-`Wiping` while a wipe is still finishing. It names rooms and their creators;
-keep its output private. `room wipe` wipes one private room at once, whoever
-created it, and refuses ordinary rooms. The room creator can also wipe their
-room in the app.
+`account list` shows the mark. An admin can also allow and disallow an account
+from the app, with the same effect. A change applies from the account's next
+request without a restart. Disallowing stops new private rooms only; the
+account's existing rooms carry on until they are wiped. `room list-private`
+prints JSON: each private room's ID, name, room creator ID and name, last use,
+wipe date, and `Wiping` while a wipe is still finishing. It names rooms and
+their creators; keep its output private. `room wipe` wipes one private room at
+once, whoever created it, and refuses ordinary rooms. The room creator can also
+wipe their room in the app. Listing all private rooms and wiping any of them
+stay with the operator: the Admin tab does neither, and an admin wipes only the
+private rooms it created, as any room creator does.
 
 A private room is used when a message is posted in it and while anyone is in its
 voice; reading it, opening its link or staying connected does not count.
@@ -902,6 +916,86 @@ existing room ordinary and every existing session and its access. `serve` or
 `falky migrate` applies them. Snapshot before upgrading: an older binary cannot
 restore the newer migration set, and rolling back means restoring that snapshot
 with the older binary, losing private rooms made since.
+
+### Admins
+
+An admin is an account allowed to manage the server from the Admin tab in the
+app's Settings, which only admins see. Only the operator makes one, from the
+host; grant it only to people you would trust with the access link and with
+removing accounts:
+
+```sh
+./compose.sh exec falky /falky account list   # find the account ID
+./compose.sh exec falky /falky admin grant ACCOUNT_ID
+./compose.sh exec falky /falky admin revoke ACCOUNT_ID
+```
+
+Both print a confirmation. An unknown account ID fails with a message naming it
+and a non-zero exit, and `admin grant` refuses a disabled account, since
+disablement is permanent. Granting an admin again or revoking a non-admin
+changes nothing. The flag is checked on every admin request: after a revoke the
+account's next admin request is refused without signing it out, and after a
+grant its next session fetch reports it as an admin and the app shows the
+Admin tab. `account list` shows the flag as `Admin`. An account keeps the flag
+through recovery. Grant and revoke each log one line (`admin granted`,
+`admin revoked`) with the account ID.
+
+From the app an admin can:
+
+- list, create and rename ordinary rooms, with the same name rules and live
+  updates as `room create` and `room rename`;
+- show and copy the access link, and rotate it with the same effects as
+  `link rotate` (see [Rotate guest access](#rotate-guest-access));
+- create an account invitation, whose link is shown only once; list
+  invitations by status, creation and expiry, never their links; and revoke a
+  pending one;
+- list accounts with their disabled and admin status and private room mark, and
+  disable an account that is not an admin. Disabling has the same effects as
+  `account disable` and is permanent: neither the app nor the CLI can re-enable
+  an account;
+- allow and disallow an account creating private rooms, with the same effect as
+  `account allow-private-rooms` and `account disallow-private-rooms` (see
+  [Private rooms](#private-rooms)). For a disabled account the tab shows the
+  mark but offers no control; the admin API still accepts the change, as those
+  commands do, and the mark has no effect there.
+
+An admin cannot, from the app, grant or revoke admin, issue a recovery link,
+re-enable an account, delete a room, take a snapshot, restore, migrate or check
+health. Listing and wiping private rooms stay with the operator
+(`room list-private`, `room wipe`): the Admin tab neither lists nor wipes
+private rooms, and an admin, like any account, sees only the private rooms it
+has room access to and wipes only those it created.
+
+Recovery always needs the host: an account that has lost its passkeys and its
+recovery phrase needs the operator's `account recover`. The app never disables
+an admin, the caller included, and answers 409 `account_is_admin`. To remove an
+admin, revoke the flag first and then disable the account from the app or the
+CLI. `falky account disable` still disables an admin directly; that account
+keeps its `Admin` marker in `account list` but has no powers, because its
+sessions are gone, it cannot sign in again, and the admin API accepts only an
+enabled account.
+
+Every admin request, reads included, needs recent authentication (above): a
+passkey proof in that browser's session within the last five minutes. Without
+it the server answers 403 `recent_proof_required`, and the tab asks the admin
+to verify with a passkey before carrying on. A browser signed in by device
+approval has no proof until it verifies; any of the account's passkeys works.
+Adding a passkey there needs a proof too, so verify with a synced passkey, a
+security key or a passkey on a phone, or use a device that has one of the
+account's passkeys. A guest or an account that is not an admin
+gets 403 `admin_required` and is never asked to verify; a request with no
+session, including from a disabled account, gets 401 `visitor_required`.
+Admin changes must come from the exact public origin, and admin responses are
+never cached (`no-store`). The [OpenAPI contract](../api/openapi.yaml) lists
+the endpoints.
+
+Each successful change writes one `info` log line naming the action, its target
+and the acting account ID (`by`): `admin created room`, `admin renamed room`,
+`admin rotated access link`, `admin created invitation`,
+`admin revoked invitation`, `admin disabled account`,
+`admin allowed private rooms` and `admin disallowed private rooms`. Access
+links and invitation links or tokens are never logged. There is no stored
+history of admin actions; keep the server logs (below) if you need a record.
 
 ### Logs and host state
 

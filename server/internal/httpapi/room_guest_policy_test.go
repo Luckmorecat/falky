@@ -98,22 +98,33 @@ var roomGuestPolicies = map[string]roomGuestPolicy{
 	"getAttachmentContent": attachmentScoped,
 	"cancelAttachment":     attachmentScoped,
 
-	"createPrivateRoom":       refusedAsGuest,
-	"createSignInLink":        refusedAsGuest,
-	"getSignInLink":           refusedAsGuest,
-	"revokeSignInLink":        refusedAsGuest,
-	"approveSignInLink":       refusedAsGuest,
-	"denySignInRequest":       refusedAsGuest,
-	"previewQRSignIn":         refusedAsGuest,
-	"approveQRSignIn":         refusedAsGuest,
-	"denyQRSignIn":            refusedAsGuest,
-	"beginReauthentication":   refusedAsGuest,
-	"finishReauthentication":  refusedAsGuest,
-	"beginAddPasskey":         refusedAsGuest,
-	"finishAddPasskey":        refusedAsGuest,
-	"regenerateRecoveryCodes": refusedAsGuest,
-	"listPasskeys":            refusedAsGuest,
-	"removePasskey":           refusedAsGuest,
+	"createPrivateRoom":         refusedAsGuest,
+	"createSignInLink":          refusedAsGuest,
+	"getSignInLink":             refusedAsGuest,
+	"revokeSignInLink":          refusedAsGuest,
+	"approveSignInLink":         refusedAsGuest,
+	"denySignInRequest":         refusedAsGuest,
+	"previewQRSignIn":           refusedAsGuest,
+	"approveQRSignIn":           refusedAsGuest,
+	"denyQRSignIn":              refusedAsGuest,
+	"beginReauthentication":     refusedAsGuest,
+	"finishReauthentication":    refusedAsGuest,
+	"beginAddPasskey":           refusedAsGuest,
+	"finishAddPasskey":          refusedAsGuest,
+	"regenerateRecoveryCodes":   refusedAsGuest,
+	"listPasskeys":              refusedAsGuest,
+	"removePasskey":             refusedAsGuest,
+	"adminCreateRoom":           refusedAsGuest,
+	"adminRenameRoom":           refusedAsGuest,
+	"adminGetAccessLink":        refusedAsGuest,
+	"adminRotateAccessLink":     refusedAsGuest,
+	"adminCreateInvitation":     refusedAsGuest,
+	"adminListInvitations":      refusedAsGuest,
+	"adminRevokeInvitation":     refusedAsGuest,
+	"adminListAccounts":         refusedAsGuest,
+	"adminDisableAccount":       refusedAsGuest,
+	"adminAllowPrivateRooms":    refusedAsGuest,
+	"adminDisallowPrivateRooms": refusedAsGuest,
 
 	"lookupVisitorColours": sameForAnyone,
 	"getAttachmentLimits":  sameForAnyone,
@@ -214,7 +225,7 @@ func TestEveryOperationDeclaresWhatARoomGuestGets(t *testing.T) {
 func contractRequest(t *testing.T, p publicServer, hc *http.Client, o contractOperation, body string, address int) (int, []byte) {
 	t.Helper()
 	path := o.path
-	for _, param := range []string{"{id}", "{linkId}", "{requestId}", "{credentialId}", "{messageId}"} {
+	for _, param := range []string{"{id}", "{linkId}", "{requestId}", "{credentialId}", "{messageId}", "{invitationId}", "{accountId}"} {
 		path = strings.ReplaceAll(path, param, "01JBX6Z8Q3M5W2K7R9T4V1C0DE")
 	}
 	path = strings.ReplaceAll(path, "{reaction}", string(api.MessageReactionHeart))

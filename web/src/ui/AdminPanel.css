@@ -1,0 +1,20 @@
+/* The link plate sits one plate inset short of the card's gap, so its corners stay concentric with the card's. */
+.admin-plate { --room-dialog-inner: calc(24px * var(--corner)); --admin-inset: 5px; display: grid; gap: 6px; padding: calc(var(--gap) - var(--admin-inset)); }
+.admin-plate .room-link-plate { --room-link-inset: var(--admin-inset); }
+.admin-plate .room-link { margin-top: 0; }
+.admin-plate .room-link > label, .admin-plate > .set-note { padding-inline-start: calc(18px - var(--gap) + var(--admin-inset)); font-size: 13px; }
+
+.admin-panel .account-actions .btn2 { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+
+.admin-confirm { align-items: flex-start; flex-wrap: wrap; }
+.admin-confirm > div { flex: 1 1 220px; }
+.admin-confirm > .account-actions { flex: none; }
+/* Sized to its label so Cancel stays beside it; a percentage width would wrap the pair. */
+.admin-confirm .go { width: auto; padding-inline: 22px; }
+.admin-toggle { padding: 0 var(--gap) 6px 18px; }
+.admin-status { padding: 0 var(--gap) var(--gap) 18px; }
+.admin-panel .auth-error.admin-error { margin: 0 var(--gap) var(--gap); border-radius: calc(24px * var(--corner)); }
+
+@media (max-width: 480px) {
+  .admin-confirm > div { flex: none; }
+}

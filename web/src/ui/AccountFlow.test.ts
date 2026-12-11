@@ -79,7 +79,7 @@ it('keeps the invitation form mounted during a retryable name conflict', async (
 
 it('adopts registration only after acknowledging the genuine server kit', async () => {
   links = { invitation: 'unconsumed-invitation' };
-  const enrollment = { session: { kind: 'account' as const, visitor: { id: 'permanent-id', name: 'Sam', nameTaken: false, colour: { visitorId: 'permanent-id', palette: 'sky' as const, revision: 1 } }, expiresAt: '2027-01-01T00:00:00Z' }, recoveryCodes: ['one two three four five six seven eight nine ten eleven yo-yo'], sessionEpoch: 2 };
+  const enrollment = { session: { kind: 'account' as const, admin: false, visitor: { id: 'permanent-id', name: 'Sam', nameTaken: false, colour: { visitorId: 'permanent-id', palette: 'sky' as const, revision: 1 } }, expiresAt: '2027-01-01T00:00:00Z' }, recoveryCodes: ['one two three four five six seven eight nine ten eleven yo-yo'], sessionEpoch: 2 };
   vi.mocked(register).mockImplementation(async () => { links = {}; return enrollment; });
   await act(async () => root.render(createElement(AccountFlowProvider, { children: createElement(Harness) })));
   const dialog = host.querySelector<HTMLDialogElement>('dialog.auth-dialog')!;
@@ -103,7 +103,7 @@ it('offers a newly captured invitation after an earlier entry flow was explicitl
 
 it('retains a QR approval handoff through authentication and consumes it only for review', async () => {
   deviceEntry = { type: 'qr', token: 'memory-only-request' };
-  vi.mocked(authenticate).mockImplementation(async () => { accountSession = { kind: 'account', visitor: { id: 'actual-account' } }; return { session: { kind: 'account', visitor: { id: 'actual-account', name: 'Sam', nameTaken: false, colour: { visitorId: 'actual-account', palette: 'sky', revision: 1 } } }, recoveryCodes: [] }; });
+  vi.mocked(authenticate).mockImplementation(async () => { accountSession = { kind: 'account', visitor: { id: 'actual-account' } }; return { session: { kind: 'account', admin: false, visitor: { id: 'actual-account', name: 'Sam', nameTaken: false, colour: { visitorId: 'actual-account', palette: 'sky', revision: 1 } } }, recoveryCodes: [] }; });
   await act(async () => root.render(createElement(AccountFlowProvider, { children: createElement(Harness) })));
   expect(host.querySelector('.device-dialog')?.textContent).not.toContain('Review request');
   expect(deviceEntry?.token).toBe('memory-only-request');
