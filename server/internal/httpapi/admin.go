@@ -30,7 +30,10 @@ func (s *server) admin(ctx context.Context) (identity.Session, bool) {
 	return identity.Session{}, false
 }
 
-var roomNameTaken = api.Error{Code: "name_taken", Message: "another room has this name"}
+var (
+	roomNameTaken   = api.Error{Code: "name_taken", Message: "another room has this name"}
+	accountNotFound = api.Error{Code: "account_not_found", Message: "no account has this ID"}
+)
 
 func (s *server) AdminCreateRoom(ctx context.Context, req api.AdminCreateRoomRequestObject) (api.AdminCreateRoomResponseObject, error) {
 	by, ok := s.admin(ctx)
@@ -86,17 +89,19 @@ func (s *server) AdminGetAccessLink(ctx context.Context, _ api.AdminGetAccessLin
 // refused callers never queue, and again once it holds the gate, because an
 // operator change ahead in the queue may have disabled the caller, revoked
 // its flag, or let its proof lapse. When it reports false it has answered the
-// request and released the gate.
-func (s *server) lockAsAdmin(ctx context.Context) (identity.Session, bool) {
+// request and released the gate; it releases the gate also when the recheck
+// panics, since a held gate would stall all admission until a restart.
+func (s *server) lockAsAdmin(ctx context.Context) (by identity.Session, ok bool) {
 	if _, ok := s.admin(ctx); !ok {
 		return identity.Session{}, false
 	}
 	s.lifecycle.Lock()
-	by, ok := s.admin(ctx)
-	if !ok {
-		s.lifecycle.Unlock()
-	}
-	return by, ok
+	defer func() {
+		if !ok {
+			s.lifecycle.Unlock()
+		}
+	}()
+	return s.admin(ctx)
 }
 
 // AdminRotateAccessLink replaces the link under the lifecycle gate, as the
@@ -174,7 +179,7 @@ func (s *server) AdminListAccounts(ctx context.Context, _ api.AdminListAccountsR
 	}
 	body := api.AdminListAccounts200JSONResponse{Accounts: make([]api.AdminAccount, 0, len(accounts))}
 	for _, a := range accounts {
-		body.Accounts = append(body.Accounts, api.AdminAccount{Id: a.ID, Name: a.Name, Disabled: a.Disabled, Admin: a.Admin})
+		body.Accounts = append(body.Accounts, api.AdminAccount{Id: a.ID, Name: a.Name, Disabled: a.Disabled, Admin: a.Admin, PrivateRooms: a.PrivateRooms})
 	}
 	return body, nil
 }
@@ -191,7 +196,7 @@ func (s *server) AdminDisableAccount(ctx context.Context, req api.AdminDisableAc
 	effects, err := s.identity.DisableAccountUnlessAdmin(ctx, req.AccountId)
 	switch {
 	case errors.Is(err, identity.ErrNoVisitor):
-		return api.AdminDisableAccount404JSONResponse{Code: "account_not_found", Message: "no account has this ID"}, nil
+		return api.AdminDisableAccount404JSONResponse(accountNotFound), nil
 	case errors.Is(err, identity.ErrAccountIsAdmin):
 		return api.AdminDisableAccount409JSONResponse{Code: "account_is_admin", Message: "an admin account cannot be disabled from the app"}, nil
 	case err != nil:
@@ -202,4 +207,40 @@ func (s *server) AdminDisableAccount(ctx context.Context, req api.AdminDisableAc
 		return nil, err
 	}
 	return api.AdminDisableAccount204Response{}, nil
+}
+
+// AdminAllowPrivateRooms and AdminDisallowPrivateRooms change the mark as the
+// operator commands do, without the lifecycle gate: the mark applies from the
+// account's next request and ends nothing already running. Like the commands,
+// they mark a disabled account too, where the mark has no effect.
+func (s *server) AdminAllowPrivateRooms(ctx context.Context, req api.AdminAllowPrivateRoomsRequestObject) (api.AdminAllowPrivateRoomsResponseObject, error) {
+	by, ok := s.admin(ctx)
+	if !ok {
+		return nil, nil
+	}
+	err := s.identity.SetPrivateRooms(ctx, req.AccountId, true)
+	switch {
+	case errors.Is(err, identity.ErrNoVisitor):
+		return api.AdminAllowPrivateRooms404JSONResponse(accountNotFound), nil
+	case err != nil:
+		return nil, err
+	}
+	s.logger.InfoContext(ctx, "admin allowed private rooms", "account", req.AccountId, "by", by.Visitor.ID)
+	return api.AdminAllowPrivateRooms204Response{}, nil
+}
+
+func (s *server) AdminDisallowPrivateRooms(ctx context.Context, req api.AdminDisallowPrivateRoomsRequestObject) (api.AdminDisallowPrivateRoomsResponseObject, error) {
+	by, ok := s.admin(ctx)
+	if !ok {
+		return nil, nil
+	}
+	err := s.identity.SetPrivateRooms(ctx, req.AccountId, false)
+	switch {
+	case errors.Is(err, identity.ErrNoVisitor):
+		return api.AdminDisallowPrivateRooms404JSONResponse(accountNotFound), nil
+	case err != nil:
+		return nil, err
+	}
+	s.logger.InfoContext(ctx, "admin disallowed private rooms", "account", req.AccountId, "by", by.Visitor.ID)
+	return api.AdminDisallowPrivateRooms204Response{}, nil
 }

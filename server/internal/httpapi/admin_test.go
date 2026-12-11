@@ -95,6 +95,8 @@ func adminRoutes(roomID, invitationID, accountID string) []adminRoute {
 		{"POST", "/api/admin/invitations", nil, 201},
 		{"DELETE", "/api/admin/invitations/" + invitationID, nil, 204},
 		{"GET", "/api/admin/accounts", nil, 200},
+		{"PUT", "/api/admin/accounts/" + accountID + "/private-rooms", nil, 204},
+		{"DELETE", "/api/admin/accounts/" + accountID + "/private-rooms", nil, 204},
 		{"POST", "/api/admin/accounts/" + accountID + "/disable", nil, 204},
 	}
 }
@@ -196,8 +198,8 @@ func TestAdminAPIRefusesEveryCallerWhoIsNotAnEnabledAdmin(t *testing.T) {
 	if got := listedInvitations(t, p, a.admin, invite.ID); len(got) != 1 || got[0].Revoked {
 		t.Errorf("invitation after refusals = %+v, want it pending", got)
 	}
-	if info, err := p.identity.AccountInfo(t.Context(), memberID); err != nil || info.Disabled {
-		t.Errorf("member after refusals = %+v, %v; want enabled", info, err)
+	if info, err := p.identity.AccountInfo(t.Context(), memberID); err != nil || info.Disabled || info.PrivateRooms {
+		t.Errorf("member after refusals = %+v, %v; want enabled and not allowed private rooms", info, err)
 	}
 }
 
@@ -536,6 +538,104 @@ func TestAdminAPIListsAndDisablesAccountsButNeverAnAdmin(t *testing.T) {
 	}
 	if strings.Count(logs, `"msg":"admin disabled account"`) != 1 {
 		t.Errorf("logs record a refused disabling as a change:\n%s", logs)
+	}
+}
+
+func TestAdminAPIAllowsAndDisallowsPrivateRoomsLikeTheOperatorCommands(t *testing.T) {
+	p := startPublic(t, 100)
+	a := newAdmin(t, p, "Admin")
+	alice := p.account(t, "Alice", false)
+	former := p.account(t, "Former", false)
+	if _, err := p.identity.DisableAccount(t.Context(), former.id); err != nil {
+		t.Fatal(err)
+	}
+	marks := func() map[string]api.AdminAccount {
+		res := adminCall(t, p, a.admin, "GET", "/api/admin/accounts", nil)
+		res.want(t, "list accounts", 200, "")
+		if !strings.Contains(string(res.body), `"privateRooms":`) {
+			t.Fatalf("account list %s does not carry the private room mark", res.body)
+		}
+		var list api.AdminAccountList
+		res.decode(t, &list)
+		byID := map[string]api.AdminAccount{}
+		for _, account := range list.Accounts {
+			byID[account.Id] = account
+		}
+		return byID
+	}
+	mark := "/api/admin/accounts/" + alice.id + "/private-rooms"
+
+	if marks()[alice.id].PrivateRooms || me(t, alice.api).MayCreatePrivateRooms {
+		t.Fatal("a new account is marked, want unmarked")
+	}
+	for range 2 {
+		adminCall(t, p, a.admin, "PUT", mark, nil).want(t, "allow private rooms", 204, "")
+	}
+	if !marks()[alice.id].PrivateRooms || !me(t, alice.api).MayCreatePrivateRooms {
+		t.Fatal("the mark is not listed or reported after allowing")
+	}
+	if info, err := p.identity.AccountInfo(t.Context(), alice.id); err != nil || !info.PrivateRooms {
+		t.Fatalf("account after allowing = %+v, %v; want the operator's mark", info, err)
+	}
+	created := createPrivate(t, alice, "Book club")
+
+	for range 2 {
+		adminCall(t, p, a.admin, "DELETE", mark, nil).want(t, "disallow private rooms", 204, "")
+	}
+	if marks()[alice.id].PrivateRooms || me(t, alice.api).MayCreatePrivateRooms {
+		t.Fatal("the mark is listed or reported after disallowing")
+	}
+	res, err := alice.api.CreatePrivateRoomWithResponse(t.Context(), api.CreatePrivateRoomRequest{Name: "Reading club"})
+	if err != nil {
+		t.Fatalf("CreatePrivateRoom: %v", err)
+	}
+	wantError(t, "CreatePrivateRoom after disallowing", res.StatusCode(), res.Body, http.StatusForbidden, "private_rooms_not_allowed")
+	if _, ok := listed(t, alice)[created.Room.Id]; !ok {
+		t.Error("a disallowed room creator's private room is gone, want it to carry on")
+	}
+
+	for _, method := range []string{"PUT", "DELETE"} {
+		adminCall(t, p, a.admin, method, "/api/admin/accounts/01JBX6Z8Q3M5W2K7R9T4V1C0DE/private-rooms", nil).want(t, method+" private rooms of an unknown account", 404, "account_not_found")
+	}
+	// The operator's socket route marks a disabled account too; the mark has
+	// no effect while the account is disabled, which is permanent.
+	adminCall(t, p, a.admin, "PUT", "/api/admin/accounts/"+former.id+"/private-rooms", nil).want(t, "allow private rooms for a disabled account", 204, "")
+	if got := marks()[former.id]; !got.Disabled || !got.PrivateRooms {
+		t.Fatalf("disabled account after allowing = %+v, want disabled and marked", got)
+	}
+
+	logs := p.logs.String()
+	for msg, count := range map[string]int{`"msg":"admin allowed private rooms"`: 3, `"msg":"admin disallowed private rooms"`: 2} {
+		if got := strings.Count(logs, msg); got != count {
+			t.Errorf("logs have %d of %s, want %d:\n%s", got, msg, count, logs)
+		}
+	}
+	for _, want := range []string{`"account":"` + alice.id + `"`, `"account":"` + former.id + `"`, `"by":"` + a.adminID + `"`} {
+		if !strings.Contains(logs, want) {
+			t.Errorf("logs lack %s:\n%s", want, logs)
+		}
+	}
+}
+
+// The admin API is exactly the operations adminRoutes calls, so the guard
+// tests reach every one. Issuing recovery, granting or revoking admin,
+// re-enabling accounts, deleting rooms, snapshots, and listing or wiping
+// private rooms stay with the operator.
+func TestTheAdminAPIIsExactlyTheOperationsTheGuardTestsCall(t *testing.T) {
+	_, ops := contractOperations(t)
+	var contract, called []string
+	for _, o := range ops {
+		if strings.HasPrefix(o.path, "/api/admin/") {
+			contract = append(contract, o.method+" "+o.path)
+		}
+	}
+	for _, route := range adminRoutes("{id}", "{invitationId}", "{accountId}") {
+		called = append(called, route.method+" "+route.path)
+	}
+	slices.Sort(contract)
+	slices.Sort(called)
+	if !slices.Equal(contract, called) {
+		t.Fatalf("admin operations in the contract = %q, the guard tests call %q", contract, called)
 	}
 }
 

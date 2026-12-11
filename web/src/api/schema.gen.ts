@@ -727,7 +727,7 @@ export interface paths {
         };
         /**
          * List accounts.
-         * @description Lists every account, oldest first, with whether it is disabled and whether it is an admin. Requires an admin account with a recent passkey proof.
+         * @description Lists every account, oldest first, with whether it is disabled, whether it is an admin and whether it may create private rooms. Requires an admin account with a recent passkey proof.
          */
         get: operations["adminListAccounts"];
         put?: never;
@@ -756,6 +756,33 @@ export interface paths {
          */
         post: operations["adminDisableAccount"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/accounts/{accountId}/private-rooms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The account's ID. */
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Allow an account to create private rooms.
+         * @description Marks an account as allowed to create private rooms, as `falky account allow-private-rooms` does; it applies from the account's next request. Allowing a marked account changes nothing, and a disabled account keeps the mark without being able to use it. Requires an admin account with a recent passkey proof.
+         */
+        put: operations["adminAllowPrivateRooms"];
+        post?: never;
+        /**
+         * Stop an account creating private rooms.
+         * @description Clears the mark that lets an account create private rooms, as `falky account disallow-private-rooms` does; it applies from the account's next request. The private rooms it already created carry on until they are wiped. Disallowing an unmarked account changes nothing. Requires an admin account with a recent passkey proof.
+         */
+        delete: operations["adminDisallowPrivateRooms"];
         options?: never;
         head?: never;
         patch?: never;
@@ -950,7 +977,7 @@ export interface paths {
         put?: never;
         /**
          * Create a private room.
-         * @description Creates a private room whose room creator is the calling account and returns it with its room link. Only accounts the operator allows may (`mayCreatePrivateRooms` on `GET /api/me`), and a room creator has at most five private rooms at a time. The room creator has room access from the start; their live connections receive `room.access.gained`. Private room names follow the name rules but need not be unique, among private rooms or with ordinary rooms.
+         * @description Creates a private room whose room creator is the calling account and returns it with its room link. Only accounts the operator or an admin allows may (`mayCreatePrivateRooms` on `GET /api/me`), and a room creator has at most five private rooms at a time. The room creator has room access from the start; their live connections receive `room.access.gained`. Private room names follow the name rules but need not be unique, among private rooms or with ordinary rooms.
          */
         post: operations["createPrivateRoom"];
         delete?: never;
@@ -1639,6 +1666,11 @@ export interface components {
              * @example false
              */
             admin: boolean;
+            /**
+             * @description Whether the account is marked as allowed to create private rooms. A disabled account may keep the mark but cannot use it.
+             * @example false
+             */
+            privateRooms: boolean;
         };
         /** @description Every account. */
         AdminAccountList: {
@@ -1649,7 +1681,8 @@ export interface components {
              *         "id": "01JBX6Z8Q3M5W2K7R9T4V1C0DE",
              *         "name": "Alice",
              *         "disabled": false,
-             *         "admin": true
+             *         "admin": true,
+             *         "privateRooms": false
              *       }
              *     ]
              */
@@ -2130,7 +2163,7 @@ export interface components {
              */
             roomGuest?: boolean;
             /**
-             * @description Whether this identity is an account the operator allows to create private rooms.
+             * @description Whether this identity is an account the operator or an admin allows to create private rooms.
              * @example false
              */
             mayCreatePrivateRooms?: boolean;
@@ -4243,6 +4276,72 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    adminAllowPrivateRooms: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The account's ID. */
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The account is allowed to create private rooms. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["VisitorRequired"];
+            403: components["responses"]["AdminRefused"];
+            /** @description No account has this ID (`account_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    adminDisallowPrivateRooms: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The account's ID. */
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The account can no longer create private rooms. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["VisitorRequired"];
+            403: components["responses"]["AdminRefused"];
+            /** @description No account has this ID (`account_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
     uploadAttachment: {
         parameters: {
             query?: never;
@@ -4725,7 +4824,7 @@ export interface operations {
             };
             400: components["responses"]["InvalidName"];
             401: components["responses"]["VisitorRequired"];
-            /** @description The caller is not an account the operator allows to create private rooms (`private_rooms_not_allowed`). */
+            /** @description The caller is not an account the operator or an admin allows to create private rooms (`private_rooms_not_allowed`). */
             403: {
                 headers: {
                     [name: string]: unknown;

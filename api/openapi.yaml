@@ -1507,9 +1507,9 @@ paths:
       tags: [admin]
       summary: List accounts.
       description: >-
-        Lists every account, oldest first, with whether it is disabled and
-        whether it is an admin. Requires an admin account with a recent passkey
-        proof.
+        Lists every account, oldest first, with whether it is disabled, whether
+        it is an admin and whether it may create private rooms. Requires an
+        admin account with a recent passkey proof.
       responses:
         "200":
           description: Every account.
@@ -1557,6 +1557,65 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: The account is an admin, and an admin cannot be disabled from the app (`account_is_admin`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Error"
+  /api/admin/accounts/{accountId}/private-rooms:
+    parameters:
+      - name: accountId
+        in: path
+        required: true
+        description: The account's ID.
+        schema:
+          type: string
+          example: 01JBX6Z8Q3M5W2K7R9T4V1C0DE
+    put:
+      operationId: adminAllowPrivateRooms
+      tags: [admin]
+      summary: Allow an account to create private rooms.
+      description: >-
+        Marks an account as allowed to create private rooms, as `falky account
+        allow-private-rooms` does; it applies from the account's next request.
+        Allowing a marked account changes nothing, and a disabled account keeps
+        the mark without being able to use it. Requires an admin account with a
+        recent passkey proof.
+      responses:
+        "204":
+          description: The account is allowed to create private rooms.
+        "401":
+          $ref: "#/components/responses/VisitorRequired"
+        "403":
+          $ref: "#/components/responses/AdminRefused"
+        "404":
+          description: No account has this ID (`account_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: adminDisallowPrivateRooms
+      tags: [admin]
+      summary: Stop an account creating private rooms.
+      description: >-
+        Clears the mark that lets an account create private rooms, as `falky
+        account disallow-private-rooms` does; it applies from the account's
+        next request. The private rooms it already created carry on until they
+        are wiped. Disallowing an unmarked account changes nothing. Requires an
+        admin account with a recent passkey proof.
+      responses:
+        "204":
+          description: The account can no longer create private rooms.
+        "401":
+          $ref: "#/components/responses/VisitorRequired"
+        "403":
+          $ref: "#/components/responses/AdminRefused"
+        "404":
+          description: No account has this ID (`account_not_found`).
           content:
             application/json:
               schema:
@@ -1998,12 +2057,12 @@ paths:
       summary: Create a private room.
       description: >-
         Creates a private room whose room creator is the calling account and
-        returns it with its room link. Only accounts the operator allows may
-        (`mayCreatePrivateRooms` on `GET /api/me`), and a room creator has at
-        most five private rooms at a time. The room creator has room access
-        from the start; their live connections receive `room.access.gained`.
-        Private room names follow the name rules but need not be unique, among
-        private rooms or with ordinary rooms.
+        returns it with its room link. Only accounts the operator or an admin
+        allows may (`mayCreatePrivateRooms` on `GET /api/me`), and a room
+        creator has at most five private rooms at a time. The room creator has
+        room access from the start; their live connections receive
+        `room.access.gained`. Private room names follow the name rules but need
+        not be unique, among private rooms or with ordinary rooms.
       requestBody:
         description: The private room's name.
         required: true
@@ -2024,8 +2083,8 @@ paths:
           $ref: "#/components/responses/VisitorRequired"
         "403":
           description: >-
-            The caller is not an account the operator allows to create private
-            rooms (`private_rooms_not_allowed`).
+            The caller is not an account the operator or an admin allows to
+            create private rooms (`private_rooms_not_allowed`).
           content:
             application/json:
               schema:
@@ -3396,7 +3455,7 @@ components:
     AdminAccount:
       type: object
       description: An account as admins see it.
-      required: [id, name, disabled, admin]
+      required: [id, name, disabled, admin, privateRooms]
       properties:
         id:
           type: string
@@ -3414,6 +3473,12 @@ components:
           type: boolean
           description: Whether the account is an admin.
           example: false
+        privateRooms:
+          type: boolean
+          description: >-
+            Whether the account is marked as allowed to create private rooms. A
+            disabled account may keep the mark but cannot use it.
+          example: false
     AdminAccountList:
       type: object
       description: Every account.
@@ -3429,6 +3494,7 @@ components:
               name: Alice
               disabled: false
               admin: true
+              privateRooms: false
     AccountEmpty:
       type: object
       additionalProperties: false
@@ -3966,7 +4032,7 @@ components:
           example: false
         mayCreatePrivateRooms:
           type: boolean
-          description: Whether this identity is an account the operator allows to create private rooms.
+          description: Whether this identity is an account the operator or an admin allows to create private rooms.
           example: false
     PaletteName:
       type: string
