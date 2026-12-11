@@ -95,7 +95,7 @@ it('retries failed and missing snapshots on discovery, fetches SDK-only IDs, and
   seam.live.onEvent!({ type: 'occupancy.changed', eventId: 'occupancy', timestamp: '2026-11-08T00:00:00Z', payload: { roomId: 'room', occupancy: [{ connectionId: 'peer.connection', visitorId: 'peer', name: 'Peer' }] } });
   await vi.waitFor(() => expect(seam.api.colours).toHaveBeenCalledTimes(3));
   const old = deferred<ReturnType<typeof colour>[]>(); seam.api.colours.mockReturnValueOnce(old.promise);
-  seam.voiceChange!({ ...idleVoice, roomId: 'room', people: [{ id: 'sdk-only.connection', visitorId: 'sdk-only', name: 'SDK', local: false, muted: false, deafened: false, sharing: false, shareTrackId: '', camera: false, cameraTrackId: '' }] });
+  seam.voiceChange!({ ...idleVoice, roomId: 'room', people: [{ id: 'sdk-only.connection', visitorId: 'sdk-only', name: 'SDK', local: false, muted: false, deafened: false, sharing: false, shareTrackId: '', shareAudio: false, camera: false, cameraTrackId: '' }] });
   expect(seam.api.colours).toHaveBeenLastCalledWith(['peer', 'sdk-only']);
   seam.api.rooms.mockResolvedValue([]); seam.api.me.mockResolvedValue({ id: 'new-self', name: 'Other', colour: colour('sky', 1, 'new-self') });
   await app.boot(); old.resolve([colour('rose', 5, 'peer'), colour('rose', 5)]);
@@ -104,7 +104,7 @@ it('retries failed and missing snapshots on discovery, fetches SDK-only IDs, and
   expect(getState().visitor?.id).toBe('new-self');
   seam.api.colours.mockImplementation(async (ids: string[]) => ids.map((id) => colour('moss', 2, id)));
   expect(getState().voice.people).toEqual([]);
-  seam.voiceChange!({ ...idleVoice, roomId: 'room', people: [{ id: 'sdk-only.connection', visitorId: 'sdk-only', name: 'SDK', local: false, muted: false, deafened: false, sharing: false, shareTrackId: '', camera: false, cameraTrackId: '' }] });
+  seam.voiceChange!({ ...idleVoice, roomId: 'room', people: [{ id: 'sdk-only.connection', visitorId: 'sdk-only', name: 'SDK', local: false, muted: false, deafened: false, sharing: false, shareTrackId: '', shareAudio: false, camera: false, cameraTrackId: '' }] });
   await vi.waitFor(() => expect(getState().colours['sdk-only']?.palette).toBe('moss'));
 });
 

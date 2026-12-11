@@ -115,7 +115,7 @@ beforeEach(() => {
     micId: () => '', speakerId: () => '',
     micProcessing: () => ({ echoCancellation: true, noiseSuppression: true, autoGainControl: true }),
     joinMuted: () => true, pushToTalk: () => false, cameraSettings: () => prefs.settings(),
-    shareSettings: () => prefs.settings(), volumeOf: () => 1,
+    shareSettings: () => prefs.settings(), volumeOf: () => 1, shareVolumeOf: () => 1,
   };
 });
 afterEach(() => {
@@ -169,7 +169,9 @@ it.each([
     audioTrackPublications: new Map(),
   };
   let volume = 1.5;
+  let shareVolume = 1;
   host.volumeOf = () => volume;
+  host.shareVolumeOf = () => shareVolume;
   remotes.set(participant.identity, participant);
   const { VoiceSession } = await import('./session');
   const session = new VoiceSession(host);
@@ -185,7 +187,7 @@ it.each([
       }),
       detach: vi.fn(() => track.attachedElements.splice(0)),
     };
-    const publication = { track };
+    const publication = { track, source };
     participant.audioTrackPublications.set(source, publication);
     listeners.get('TrackSubscribed')!(track, publication, participant);
     return track;
@@ -209,8 +211,18 @@ it.each([
   expect(document.querySelectorAll('audio')).toHaveLength(2);
   volume = 0;
   session.applyVolumes();
+  // Their screen share is still heard while their voice is turned down to nothing.
+  expect(mic.attachedElements).toHaveLength(0);
+  expect(share.attachedElements).toHaveLength(1);
+  shareVolume = 0;
+  session.applyVolumes();
   expect(document.querySelectorAll('audio')).toHaveLength(0);
+  expect(participant.setVolume).toHaveBeenLastCalledWith(0, 'screen-audio');
   volume = 0.5;
+  session.applyVolumes();
+  expect(mic.attachedElements).toHaveLength(1);
+  expect(share.attachedElements).toHaveLength(0);
+  shareVolume = 0.5;
   session.applyVolumes();
   expect(document.querySelectorAll('audio')).toHaveLength(2);
   participant.audioTrackPublications.delete('screen-audio');
@@ -218,6 +230,51 @@ it.each([
   expect(document.querySelectorAll('audio')).toHaveLength(1);
   session.end();
   expect(document.querySelectorAll('audio')).toHaveLength(0);
+});
+
+it('sets a screen share\'s sound apart from the sharer\'s voice, each with its own room above 100%', async () => {
+  const gains: { gain: { value: number } }[] = [];
+  vi.stubGlobal('AudioContext', class {
+    resume = resume;
+    createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
+    createAnalyser() { return { fftSize: 0 }; }
+    createGain() { const node = { gain: { value: 1 } }; gains.push(node); return node; }
+    createWaveShaper() { return {}; }
+  });
+  const participant = {
+    identity: 'other.mac', attributes: {}, getTrackPublication: () => undefined, setVolume: vi.fn(),
+    audioTrackPublications: new Map(),
+  };
+  remotes.set(participant.identity, participant);
+  let volume = 0.4;
+  let shareVolume = 1.5;
+  host.volumeOf = () => volume;
+  host.shareVolumeOf = () => shareVolume;
+  const { VoiceSession } = await import('./session');
+  const session = new VoiceSession(host);
+  const joining = session.join('lounge'); download.resolve(); await joining;
+  const { RemoteAudioTrack } = await import('livekit-client');
+  for (const source of ['mic', 'screen-audio']) {
+    const track = Object.assign(new (RemoteAudioTrack as unknown as new () => object)(), {
+      kind: 'audio', attachedElements: [], attach: () => document.createElement('audio'), detach: () => [], setWebAudioPlugins: vi.fn(),
+    });
+    const publication = { track, source };
+    participant.audioTrackPublications.set(source, publication);
+    listeners.get('TrackSubscribed')!(track, publication, participant);
+  }
+  const [voiceBoost, shareBoost] = gains.slice(-2);
+  expect(participant.setVolume).toHaveBeenLastCalledWith(1, 'screen-audio');
+  expect(participant.setVolume).toHaveBeenCalledWith(0.4, 'mic');
+  expect(voiceBoost!.gain.value).toBe(1);
+  expect(shareBoost!.gain.value).toBe(1.5);
+
+  volume = 2;
+  shareVolume = 0;
+  session.applyVolumes();
+  expect(participant.setVolume).toHaveBeenLastCalledWith(0, 'screen-audio');
+  expect(voiceBoost!.gain.value).toBe(2);
+  expect(shareBoost!.gain.value).toBe(1);
+  session.end();
 });
 
 it('retries a paused or waiting native sink even when LiveKit reports playback works', async () => {
@@ -244,7 +301,7 @@ it('retries a paused or waiting native sink even when LiveKit reports playback w
         attach() { this.attachedElements.push(element); return element; },
         detach() { return this.attachedElements.splice(0); },
       };
-      const publication = { track };
+      const publication = { track, source };
       participant.audioTrackPublications.set(source, publication);
       listeners.get('TrackSubscribed')!(track, publication, participant);
       const paused = vi.spyOn(element, 'paused', 'get').mockReturnValue(false);
@@ -572,6 +629,7 @@ it('routes same-person remote media, speakers, meters and volume by exact connec
   const mic = { mediaStreamTrack: { id: 'mic-track' } };
   const volume = vi.fn();
   localTracks.set('mic', { track: { mediaStreamTrack: { id: 'windows-mic' } } });
+  localTracks.set('screen-audio', { track: { mediaStreamTrack: { id: 'windows-screen-audio' }, stop() {} } });
   remotes.set('self.mac', { identity: 'self.mac', name: 'Sam', attributes: {}, isMicrophoneEnabled: true,
     isScreenShareEnabled: true, isCameraEnabled: true, setVolume: volume, audioTrackPublications: new Map(),
     getTrackPublication: (source: string) => ({ track: source === 'screen' ? share : source === 'camera' ? camera : mic }) });
@@ -590,6 +648,7 @@ it('routes same-person remote media, speakers, meters and volume by exact connec
   expect(session.snapshot.people.map((person) => person.id)).toEqual(['self.nonce', 'self.mac']);
   expect(session.snapshot.people.map((person) => person.visitorId)).toEqual(['self', 'self']);
   expect(session.snapshot.people.map((person) => person.local)).toEqual([true, false]);
+  expect(session.snapshot.people.map((person) => person.shareAudio)).toEqual([false, true]);
   expect(session.snapshot.speakers).toEqual(['self.mac']);
   expect(session.shareTrack('self.mac')).toBe(share);
   expect(session.cameraTrack('self.mac')).toBe(camera);

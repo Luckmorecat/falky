@@ -17,7 +17,7 @@ const activeVoice = {
   ...idleVoice, status: 'connected' as const, roomId: 'lounge', joinedAt: 1,
   people: [{
     id: 'self.1', visitorId: 'self', name: 'Sam', local: true, muted: false, deafened: false,
-    sharing: false, shareTrackId: '', camera: false, cameraTrackId: '',
+    sharing: false, shareTrackId: '', shareAudio: false, camera: false, cameraTrackId: '',
   }],
 };
 function TestTalk() { useTalk(); return null; }

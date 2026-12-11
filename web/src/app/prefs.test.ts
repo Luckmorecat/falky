@@ -68,3 +68,14 @@ it('keeps playback volume on the selected connection and ignores legacy person v
   expect(prefs.volume('sam.windows')).toBe(1);
   expect(prefs.volume('sam')).toBe(1);
 });
+
+it('keeps a screen share\'s volume apart from its participant\'s and restores it after a mute', () => {
+  prefs.setVolume('sam.mac', 0.4);
+  expect(prefs.shareVolume('sam.mac')).toBe(1);
+  prefs.setShareVolume('sam.mac', 1.6);
+  prefs.setShareVolume('sam.mac', 0);
+  expect(prefs.shareVolume('sam.mac')).toBe(0);
+  expect(prefs.shareVolumeBeforeMute('sam.mac')).toBe(1.6);
+  expect(prefs.volume('sam.mac')).toBe(0.4);
+  expect(prefs.shareVolume('sam.windows')).toBe(1);
+});

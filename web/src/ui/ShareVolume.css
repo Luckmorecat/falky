@@ -1,0 +1,7 @@
+/* A share's sound sits beside full screen, in the same dark glass as the rest of its bar. */
+.share-vol { display: flex; align-items: center; border-radius: calc(20px * var(--corner)); background: oklch(0 0 0 / 0.5); --level: oklch(1 0 0); --fill-2: oklch(1 0 0 / 0.28); }
+.share-vol .ib.sm { background: none; }
+.share-vol-range { position: relative; display: flex; width: 88px; margin: 0 16px 0 4px; }
+.share-vol input[type=range]::-webkit-slider-thumb { box-shadow: none; }
+.share-vol input[type=range]::-moz-range-thumb { box-shadow: none; }
+@media (max-width: 480px) { .share-vol-range { width: 56px; } }

@@ -629,10 +629,12 @@ entries even before the viewer joins. Profile appearance and colour belong to
 `visitorId`; media, microphone levels, active speakers and playback volume use
 `connectionId`. Only the exact local connection receives local controls and camera
 mirroring, so another connection of the same person can share its screen or camera
-independently. Playback preferences use `connectionVolume.<connectionId>`; legacy
-person-wide `volume.<visitorId>` preferences are ignored and new grants start at
-normal volume (1). Existing join-muted and audio defaults remain, with one local
-connection per app instance and no companion mode or device registry.
+independently. Playback preferences use `connectionVolume.<connectionId>` for a
+participant's voice and `shareVolume.<connectionId>` for the sound of their screen
+share, each set on its own; legacy person-wide `volume.<visitorId>` preferences are
+ignored and new grants start at normal volume (1). Existing join-muted and audio
+defaults remain, with one local connection per app instance and no companion mode
+or device registry.
 
 One internal scheduler owns heartbeat (20 seconds), maintenance (startup and every
 30 seconds), and attachment cleanup (60 seconds). Each job runs independently and
