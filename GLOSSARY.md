@@ -58,7 +58,7 @@ The person with shell access to the host who runs the server and its `falky` com
 _Avoid_: Admin, owner
 
 **Admin**:
-An account the operator has allowed to manage ordinary rooms, the access link, account invitations and accounts from inside the app; it holds none of a room creator's powers over private rooms. Only the operator grants or revokes it, and recovery stays with the operator.
+An account the operator has allowed to manage ordinary rooms, the access link, account invitations and accounts, including which accounts may create private rooms, from inside the app; it holds none of a room creator's powers over private rooms. Only the operator grants or revokes it, and recovery stays with the operator.
 _Avoid_: Operator, moderator, owner
 
 **Connected**:
@@ -79,7 +79,7 @@ A named place where people talk by voice and chat. Every room has both.
 _Avoid_: Channel, voice channel, server, lobby
 
 **Private room**:
-A room that only identities with room access to it can see or enter, created by an account the operator allows to. It is wiped once it has gone unused for long enough.
+A room that only identities with room access to it can see or enter, created by an account the operator or an admin allows to. It is wiped once it has gone unused for long enough.
 _Avoid_: Hidden room, temporary room, secret room
 
 **Ordinary room**:

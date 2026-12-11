@@ -718,8 +718,8 @@ that same identity and preserves messages, drafts and colour. Signing into an
 existing account switches identity without merging guest ownership.
 
 The private account list provides IDs, names, disabled and admin status and
-the private room mark for operator work. Admins see the same accounts in the
-app; there is no roster for other accounts or guests. Accounts reserve names
+the private room mark for operator work. Admins see the same list in the app;
+there is no roster for other accounts or guests. Accounts reserve names
 while offline or disabled. An account claiming a guest name moves affected
 guests to generated alternatives and refreshes their connected clients. Names at
 the time of message publication remain unchanged in history.
@@ -836,11 +836,11 @@ sessions retain their normal absolute lifetime.
 
 ### Private rooms
 
-Accounts the operator marks may each create up to five private rooms. A private
-room is open only to identities with room access: its room creator and whoever
-opened its room link. Room guests, who entered by a room link alone, see only
-the private rooms they have room access to. These commands use the admin socket
-as above:
+Accounts the operator or an [admin](#admins) marks may each create up to five
+private rooms. A private room is open only to identities with room access: its
+room creator and whoever opened its room link. Room guests, who entered by a
+room link alone, see only the private rooms they have room access to. These
+commands use the admin socket as above:
 
 ```sh
 ./compose.sh exec falky /falky account allow-private-rooms ACCOUNT_ID
@@ -849,14 +849,16 @@ as above:
 ./compose.sh exec falky /falky room wipe ROOM_ID
 ```
 
-`account list` shows the mark. A change applies from the account's next request
-without a restart. Disallowing stops new private rooms only; the account's
-existing rooms carry on until they are wiped. `room list-private` prints JSON:
-each private room's ID, name, room creator ID and name, last use, wipe date, and
-`Wiping` while a wipe is still finishing. It names rooms and their creators;
-keep its output private. `room wipe` wipes one private room at once, whoever
-created it, and refuses ordinary rooms. The room creator can also wipe their
-room in the app.
+`account list` shows the mark. An admin can also allow and disallow an account
+from the app, with the same effect. A change applies from the account's next
+request without a restart. Disallowing stops new private rooms only; the
+account's existing rooms carry on until they are wiped. `room list-private`
+prints JSON: each private room's ID, name, room creator ID and name, last use,
+wipe date, and `Wiping` while a wipe is still finishing. It names rooms and
+their creators; keep its output private. `room wipe` wipes one private room at
+once, whoever created it, and refuses ordinary rooms. The room creator can also
+wipe their room in the app. Listing and wiping private rooms stay with the
+operator: admins can do neither.
 
 A private room is used when a message is posted in it and while anyone is in its
 voice; reading it, opening its link or staying connected does not count.
@@ -944,30 +946,42 @@ From the app an admin can:
 - show and copy the access link, and rotate it with the same effects as
   `link rotate` (see [Rotate guest access](#rotate-guest-access));
 - create an account invitation, whose link is shown only once; list
-  invitations by reference, status and expiry, never their links; and revoke a
+  invitations by status, creation and expiry, never their links; and revoke a
   pending one;
-- list accounts with their disabled and admin status, and disable an account
-  that is not an admin. Disabling has the same effects as `account disable` and
-  is permanent: neither the app nor the CLI can re-enable an account.
+- list accounts with their disabled and admin status and private room mark, and
+  disable an account that is not an admin. Disabling has the same effects as
+  `account disable` and is permanent: neither the app nor the CLI can re-enable
+  an account;
+- allow and disallow an account creating private rooms, with the same effect as
+  `account allow-private-rooms` and `account disallow-private-rooms` (see
+  [Private rooms](#private-rooms)). For a disabled account the tab shows the
+  mark but offers no control; the admin API still accepts the change, as those
+  commands do, and the mark has no effect there.
 
 An admin cannot, from the app, grant or revoke admin, issue a recovery link,
-re-enable an account, delete a room, list or wipe private rooms, take a
-snapshot, restore, migrate or check health. Recovery always needs the host: an
-account that has lost its passkeys and its recovery phrase needs the operator's
-`account recover`. The app never disables an admin, the caller included, and
-answers 409 `account_is_admin`. To remove an admin, revoke the flag first and
-then disable the account from the app or the CLI. `falky account disable` still
-disables an admin directly; that account keeps its `Admin` marker in
-`account list` but has no powers, because its sessions are gone, it cannot sign
-in again, and the admin API accepts only an enabled account.
+re-enable an account, delete a room, take a snapshot, restore, migrate or check
+health. Listing and wiping private rooms stay with the operator
+(`room list-private`, `room wipe`): the Admin tab neither lists nor wipes
+private rooms, and an admin, like any account, sees only the private rooms it
+has room access to and wipes only those it created.
+
+Recovery always needs the host: an account that has lost its passkeys and its
+recovery phrase needs the operator's `account recover`. The app never disables
+an admin, the caller included, and answers 409 `account_is_admin`. To remove an
+admin, revoke the flag first and then disable the account from the app or the
+CLI. `falky account disable` still disables an admin directly; that account
+keeps its `Admin` marker in `account list` but has no powers, because its
+sessions are gone, it cannot sign in again, and the admin API accepts only an
+enabled account.
 
 Every admin request, reads included, needs recent authentication (above): a
 passkey proof in that browser's session within the last five minutes. Without
 it the server answers 403 `recent_proof_required`, and the tab asks the admin
 to verify with a passkey before carrying on. A browser signed in by device
-approval has no proof until it verifies; any of the account's passkeys works,
-including a synced or cross-device one. If none can be used there, add a
-passkey in the Account tab first. A guest or an account that is not an admin
+approval has no proof until it verifies; any of the account's passkeys works.
+Adding a passkey there needs a proof too, so verify with a synced passkey, a
+security key or a passkey on a phone, or use a device that has one of the
+account's passkeys. A guest or an account that is not an admin
 gets 403 `admin_required` and is never asked to verify; a request with no
 session, including from a disabled account, gets 401 `visitor_required`.
 Admin changes must come from the exact public origin, and admin responses are
@@ -977,9 +991,10 @@ the endpoints.
 Each successful change writes one `info` log line naming the action, its target
 and the acting account ID (`by`): `admin created room`, `admin renamed room`,
 `admin rotated access link`, `admin created invitation`,
-`admin revoked invitation` and `admin disabled account`. Access links and
-invitation links or tokens are never logged. There is no stored history of admin
-actions; keep the server logs (below) if you need a record.
+`admin revoked invitation`, `admin disabled account`,
+`admin allowed private rooms` and `admin disallowed private rooms`. Access
+links and invitation links or tokens are never logged. There is no stored
+history of admin actions; keep the server logs (below) if you need a record.
 
 ### Logs and host state
 
