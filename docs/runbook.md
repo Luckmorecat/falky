@@ -157,6 +157,11 @@ validation is reused. Reuse skips component test steps, not the required jobs;
 the aggregate `Check` still requires every job to succeed. Tags and prepare
 dispatches run fresh backend and deployment checks; frontend checks always run.
 
+Pull requests restore Go caches only from their own ref and master, and GitHub
+evicts a cache unread for seven days, so the daily **Warm Go caches** workflow
+reads or rebuilds master's copies. A newer run for a pull request cancels the one
+before it.
+
 Each environment serializes checks/build/install without cancelling an active
 run. The source must descend from the durable highest successful CI revision,
 even after manual recovery of an older release. Eligibility does not fingerprint
