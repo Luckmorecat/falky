@@ -40,14 +40,22 @@ The existing account session granting account access to a candidate. A sign-in l
 _Avoid_: Phone, owner
 
 **Account invitation**:
-A single-use invitation from the operator to become an account. It is separate from the shared access link.
+A single-use invitation from the operator or an admin to become an account. It is separate from the shared access link.
 _Avoid_: Access link, recovery link
 
 **Recovery**:
 Replacing an account's passkeys using a recovery code or an operator-issued recovery link. It preserves the account's identity, name and history while ending its previous access.
 
 **Disabled account**:
-An account whose access the operator has ended, with its identity, name and messages retained.
+An account whose access the operator or an admin has ended, with its identity, name and messages retained.
+
+**Operator**:
+The person with shell access to the host who runs the server and its `falky` commands. The operator can do everything an admin can and more.
+_Avoid_: Admin, owner
+
+**Admin**:
+An account the operator has allowed to manage rooms, the access link, account invitations and accounts from inside the app. Only the operator grants or revokes it, and recovery stays with the operator.
+_Avoid_: Operator, moderator, owner
 
 **Connected**:
 Someone is connected while they have the app open. This is never shown to others.
