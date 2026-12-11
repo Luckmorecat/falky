@@ -12,6 +12,8 @@
 //	falky link rotate               replace the access link, ending guest access, and print it
 //	falky admin grant <account-id>  let an account manage the server from the app
 //	falky admin revoke <account-id> stop an account managing the server from the app
+//	falky overseer grant <account-id>  let an account oversee every private room from the app, and do all an admin can
+//	falky overseer revoke <account-id> stop an account overseeing private rooms from the app
 //	falky health live|ready         probe the running server's health and fail unless it is live or ready
 //	falky snapshot                  have the running server snapshot its database and print where it went
 //	falky restore                   make the snapshot on standard input the database; the server must be stopped
@@ -65,13 +67,15 @@ commands:
   invitation create         create a seven-day single-use account invitation
   invitation list           list invitation references (no bearer links)
   invitation revoke <id>    revoke an invitation
-  account list              list private account IDs, names, disabled and admin status and private room mark
+  account list              list private account IDs, names, disabled, admin and overseer status, private room mark and grants
   account disable <id>      disable an account and end its access
   account recover <id>      issue a 30-minute replacement-passkey link after human verification
   account allow-private-rooms <id>     let an account create private rooms
   account disallow-private-rooms <id>  stop an account creating private rooms; its rooms carry on
   admin grant <account-id>  let an account manage the server from the app
   admin revoke <account-id> stop an account managing the server from the app
+  overseer grant <account-id>  let an account oversee every private room from the app, and do all an admin can
+  overseer revoke <account-id> stop an account overseeing private rooms from the app
   health live|ready         probe the running server's health and fail unless it is live or ready
   snapshot                  have the running server snapshot its database and print where it went
   restore                   make the snapshot on standard input the database; the server must be stopped
@@ -167,10 +171,10 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdin i
 		operator = func(ctx context.Context, cfg platform.Config, out io.Writer) error {
 			return accountCommand(ctx, cfg, out, args)
 		}
-	case len(args) == 3 && args[0] == "admin" && slices.Contains([]string{"grant", "revoke"}, args[1]):
+	case len(args) == 3 && slices.Contains([]string{"admin", "overseer"}, args[0]) && slices.Contains([]string{"grant", "revoke"}, args[1]):
 		command = strings.Join(args[:2], " ")
 		operator = func(ctx context.Context, cfg platform.Config, out io.Writer) error {
-			return adminCommand(ctx, cfg, out, args[1], args[2])
+			return tierCommand(ctx, cfg, out, args[0], args[1], args[2])
 		}
 	case slices.Equal(args, []string{"snapshot"}):
 		operator = snapshot
@@ -600,18 +604,23 @@ func accountCommand(ctx context.Context, cfg platform.Config, out io.Writer, arg
 	return errors.New("unknown account command")
 }
 
-func adminCommand(ctx context.Context, cfg platform.Config, out io.Writer, action, id string) error {
+// tierCommand grants or revokes tier, admin or overseer, to the account id.
+func tierCommand(ctx context.Context, cfg platform.Config, out io.Writer, tier, action, id string) error {
 	c := admin.NewClient(cfg.AdminSocket)
+	grant, revoke := c.GrantAdmin, c.RevokeAdmin
+	if tier == "overseer" {
+		grant, revoke = c.GrantOverseer, c.RevokeOverseer
+	}
 	if action == "grant" {
-		if err := c.GrantAdmin(ctx, id); err != nil {
+		if err := grant(ctx, id); err != nil {
 			return err
 		}
-		_, err := fmt.Fprintf(out, "account %s is an admin\n", id)
+		_, err := fmt.Fprintf(out, "account %s is an %s\n", id, tier)
 		return err
 	}
-	if err := c.RevokeAdmin(ctx, id); err != nil {
+	if err := revoke(ctx, id); err != nil {
 		return err
 	}
-	_, err := fmt.Fprintf(out, "account %s is no longer an admin\n", id)
+	_, err := fmt.Fprintf(out, "account %s is no longer an %s\n", id, tier)
 	return err
 }

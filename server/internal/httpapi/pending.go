@@ -39,63 +39,63 @@ func (s *server) AdminRestoreRoom(ctx context.Context, _ api.AdminRestoreRoomReq
 }
 
 func (s *server) OverseerListPrivateRooms(ctx context.Context, _ api.OverseerListPrivateRoomsRequestObject) (api.OverseerListPrivateRoomsResponseObject, error) {
-	if _, ok := s.admin(ctx); !ok {
+	if _, ok := s.overseer(ctx); !ok {
 		return nil, nil
 	}
 	return api.OverseerListPrivateRoomsdefaultJSONResponse{Body: pending, StatusCode: pendingStatus}, nil
 }
 
 func (s *server) OverseerRemovePrivateRoom(ctx context.Context, _ api.OverseerRemovePrivateRoomRequestObject) (api.OverseerRemovePrivateRoomResponseObject, error) {
-	if _, ok := s.admin(ctx); !ok {
+	if _, ok := s.overseer(ctx); !ok {
 		return nil, nil
 	}
 	return api.OverseerRemovePrivateRoomdefaultJSONResponse{Body: pending, StatusCode: pendingStatus}, nil
 }
 
 func (s *server) OverseerGetRoomLink(ctx context.Context, _ api.OverseerGetRoomLinkRequestObject) (api.OverseerGetRoomLinkResponseObject, error) {
-	if _, ok := s.admin(ctx); !ok {
+	if _, ok := s.overseer(ctx); !ok {
 		return nil, nil
 	}
 	return api.OverseerGetRoomLinkdefaultJSONResponse{Body: pending, StatusCode: pendingStatus}, nil
 }
 
 func (s *server) OverseerReplaceRoomLink(ctx context.Context, _ api.OverseerReplaceRoomLinkRequestObject) (api.OverseerReplaceRoomLinkResponseObject, error) {
-	if _, ok := s.admin(ctx); !ok {
+	if _, ok := s.overseer(ctx); !ok {
 		return nil, nil
 	}
 	return api.OverseerReplaceRoomLinkdefaultJSONResponse{Body: pending, StatusCode: pendingStatus}, nil
 }
 
 func (s *server) OverseerTakeRoomAccess(ctx context.Context, _ api.OverseerTakeRoomAccessRequestObject) (api.OverseerTakeRoomAccessResponseObject, error) {
-	if _, ok := s.admin(ctx); !ok {
+	if _, ok := s.overseer(ctx); !ok {
 		return nil, nil
 	}
 	return api.OverseerTakeRoomAccessdefaultJSONResponse{Body: pending, StatusCode: pendingStatus}, nil
 }
 
 func (s *server) OverseerRemoveRoomAccess(ctx context.Context, _ api.OverseerRemoveRoomAccessRequestObject) (api.OverseerRemoveRoomAccessResponseObject, error) {
-	if _, ok := s.admin(ctx); !ok {
+	if _, ok := s.overseer(ctx); !ok {
 		return nil, nil
 	}
 	return api.OverseerRemoveRoomAccessdefaultJSONResponse{Body: pending, StatusCode: pendingStatus}, nil
 }
 
 func (s *server) OverseerAllowRoomAccess(ctx context.Context, _ api.OverseerAllowRoomAccessRequestObject) (api.OverseerAllowRoomAccessResponseObject, error) {
-	if _, ok := s.admin(ctx); !ok {
+	if _, ok := s.overseer(ctx); !ok {
 		return nil, nil
 	}
 	return api.OverseerAllowRoomAccessdefaultJSONResponse{Body: pending, StatusCode: pendingStatus}, nil
 }
 
 func (s *server) OverseerListRemovedPrivateRooms(ctx context.Context, _ api.OverseerListRemovedPrivateRoomsRequestObject) (api.OverseerListRemovedPrivateRoomsResponseObject, error) {
-	if _, ok := s.admin(ctx); !ok {
+	if _, ok := s.overseer(ctx); !ok {
 		return nil, nil
 	}
 	return api.OverseerListRemovedPrivateRoomsdefaultJSONResponse{Body: pending, StatusCode: pendingStatus}, nil
 }
 
 func (s *server) OverseerRestorePrivateRoom(ctx context.Context, _ api.OverseerRestorePrivateRoomRequestObject) (api.OverseerRestorePrivateRoomResponseObject, error) {
-	if _, ok := s.admin(ctx); !ok {
+	if _, ok := s.overseer(ctx); !ok {
 		return nil, nil
 	}
 	return api.OverseerRestorePrivateRoomdefaultJSONResponse{Body: pending, StatusCode: pendingStatus}, nil

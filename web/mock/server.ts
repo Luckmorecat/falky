@@ -402,12 +402,13 @@ export async function startMockServer(options: { port?: number; scenario?: strin
     }
     throw new Refused(404, 'not_found', 'No such mock route');
   }
-  /** Alex is an admin beside Robin, Sam's account is not an admin, and Kim's is disabled; Alex has a private room of their own. */
+  /** Alex is an admin beside Robin, Olena is an overseer, Sam's account is not an admin, and Kim's is disabled; Alex has a private room of their own. */
   function seedAdmin(self: Schema['Visitor']) {
     self.mayCreatePrivateRooms = true;
     const hideout = addPrivateRoom('Hideout', self.id, 'mock-admin-room-link');
     hideout.access = [self.id];
     accounts.seedAccount(null, { id: robinId, name: 'Robin', nameTaken: false, colour: assignColour(robinId) }, { admin: true });
+    accounts.seedAccount(null, visitor('Olena'), { overseer: true });
     accounts.seedAccount(null, { id: samId, name: 'Sam', nameTaken: false, colour: assignColour(samId) });
     const kim = visitor('Kim');
     kim.mayCreatePrivateRooms = true;

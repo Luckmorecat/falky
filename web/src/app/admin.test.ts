@@ -50,6 +50,16 @@ it('never treats a guest as an admin', async () => {
   expect(admin.isAdmin({ accountSession: null })).toBe(false);
 });
 
+it('tells an overseer from an admin, and never treats a guest or a missing field as an overseer', async () => {
+  const { admin } = await booted();
+  const overseer = { ...session(), admin: true, overseer: true } as never;
+  expect(admin.isOverseer({ accountSession: overseer })).toBe(true);
+  expect(admin.isAdmin({ accountSession: overseer })).toBe(true);
+  expect(admin.isOverseer({ accountSession: session() as never })).toBe(false);
+  expect(admin.isOverseer({ accountSession: { ...session(), kind: 'guest', admin: true, overseer: true } as never })).toBe(false);
+  expect(admin.isOverseer({ accountSession: null })).toBe(false);
+});
+
 it('re-reads the session when a request finds the grant gone, and ends access on 401', async () => {
   const { store, admin } = await booted();
   seam.admin = false;

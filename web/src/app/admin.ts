@@ -14,6 +14,11 @@ export function isAdmin(s: Pick<AppState, 'accountSession'>): boolean {
   return s.accountSession?.kind === 'account' && s.accountSession.admin === true;
 }
 
+/** An overseer is an admin too; older servers leave the field out. */
+export function isOverseer(s: Pick<AppState, 'accountSession'>): boolean {
+  return isAdmin(s) && s.accountSession?.overseer === true;
+}
+
 /** The server, never a client clock, says when an admin must verify again. */
 export function proofRequired(error: unknown): boolean {
   return error instanceof ApiError && error.code === 'recent_proof_required';

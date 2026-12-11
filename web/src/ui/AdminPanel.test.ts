@@ -21,6 +21,7 @@ vi.mock('./AccountFlow', async (original) => ({ ...await original<typeof import(
 const proof = () => new ApiError(403, 'recent_proof_required', 'verify');
 const accounts = [
   { id: 'self', name: 'Alex', admin: true, disabled: false, privateRooms: true },
+  { id: 'watch', name: 'Olena', admin: true, overseer: true, disabled: false, privateRooms: false },
   { id: 'sam', name: 'Sam', admin: false, disabled: false, privateRooms: false },
   { id: 'gone', name: 'Kim', admin: false, disabled: true, privateRooms: true },
 ];
@@ -156,10 +157,17 @@ it('disables an account only after naming it and saying it is permanent, never a
 it('allows private rooms per account without confirmation and only marks a disabled account', async () => {
   await render();
   const switches = [...host.querySelectorAll<HTMLInputElement>('input[role="switch"]')];
-  expect(switches.map(s => s.getAttribute('aria-label'))).toEqual(['Alex may create private rooms', 'Sam may create private rooms']);
+  expect(switches.map(s => s.getAttribute('aria-label'))).toEqual(['Alex may create private rooms', 'Olena may create private rooms', 'Sam may create private rooms']);
   expect(shown('Disabled · May create private rooms')).toBe(true);
-  await act(async () => switches[1]!.click());
+  await act(async () => switches[2]!.click());
   expect(seam.api.adminSetPrivateRooms).toHaveBeenCalledWith('sam', true);
+});
+
+it('marks an overseer apart from an admin and offers to disable neither', async () => {
+  await render();
+  const marks = [...host.querySelectorAll('.admin-account')].map(row => [row.querySelector('strong')?.textContent, row.querySelector('.set-note')?.textContent ?? '']);
+  expect(marks).toEqual([['Alex', 'Admin'], ['Olena', 'Overseer'], ['Sam', ''], ['Kim', 'Disabled · May create private rooms']]);
+  expect(buttons().filter(b => b.textContent === 'Disable')).toHaveLength(1);
 });
 
 it('after verifying, shows a failed reload with a way to try again instead of asking to verify', async () => {

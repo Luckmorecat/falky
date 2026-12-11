@@ -156,8 +156,8 @@ func TestUpgradingCarriesRoomsTheirContentAndSessionsThroughPrivateRooms(t *test
 	if err != nil {
 		t.Fatalf("migrating through private rooms: %v", err)
 	}
-	if applied != 4 {
-		t.Errorf("applied %d migrations, want the four of private rooms, room guests, private room wipes and account admins", applied)
+	if applied != 5 {
+		t.Errorf("applied %d migrations, want the five of private rooms, room guests, private room wipes, account admins and account grants", applied)
 	}
 	wantForeignKeysHold(t, db)
 	if after := counts(); !maps.Equal(before, after) {
@@ -170,7 +170,7 @@ func TestUpgradingCarriesRoomsTheirContentAndSessionsThroughPrivateRooms(t *test
 		{"SELECT count(*) FROM sessions WHERE id='guest-session' AND access_generation=3", 1},
 		{"SELECT count(*) FROM sessions WHERE id='stale-session' AND access_generation=2", 1},
 		{"SELECT count(*) FROM sessions WHERE id='account-session' AND access_generation IS NULL", 1},
-		{"SELECT count(*) FROM accounts WHERE private_rooms=0", 1},
+		{"SELECT count(*) FROM account_grants", 0},
 		{"SELECT count(*) FROM private_rooms", 0},
 		{"SELECT count(*) FROM room_access", 0},
 		{"SELECT count(*) FROM voice_grants WHERE revoked=0", 2},
@@ -345,8 +345,8 @@ func TestUpgradingKeepsPrivateRoomsAndTheirContentThroughWipes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if applied, err := db.Migrate(ctx, all); err != nil || applied != 2 {
-		t.Fatalf("migrating through private room wipes applied %d, %v; want it and account admins", applied, err)
+	if applied, err := db.Migrate(ctx, all); err != nil || applied != 3 {
+		t.Fatalf("migrating through private room wipes applied %d, %v; want it, account admins and account grants", applied, err)
 	}
 	wantForeignKeysHold(t, db)
 	if after := counts(); !maps.Equal(before, after) {
@@ -399,7 +399,8 @@ func TestRoomCommandsListAndWipePrivateRooms(t *testing.T) {
 			args  []any
 		}{
 			{"INSERT INTO identities(id,name,created_at) VALUES(?,'Alice',?)", []any{alice, now.UTC().Format(time.RFC3339Nano)}},
-			{"INSERT INTO accounts(identity_id,name_key,created_at,private_rooms) VALUES(?,'alice',?,1)", []any{alice, now.Unix()}},
+			{"INSERT INTO accounts(identity_id,name_key,created_at) VALUES(?,'alice',?)", []any{alice, now.Unix()}},
+			{"INSERT INTO account_grants(identity_id,name,granted_at) VALUES(?,'private_rooms',?)", []any{alice, now.Unix()}},
 			{"INSERT INTO rooms(id,name,created_at) VALUES(?,'private '||?,?)", []any{club, club, now.UTC().Format(time.RFC3339Nano)}},
 			{"INSERT INTO private_rooms(room_id,name,creator_id,link_secret,link_hash,created_at,last_used_at) VALUES(?,'Book club',?,'room-secret',?,?,?)", []any{club, alice, linkHash[:], now.Unix(), now.Unix()}},
 			{"INSERT INTO room_access(identity_id,room_id,granted_at) VALUES(?,?,?)", []any{alice, club, now.Unix()}},

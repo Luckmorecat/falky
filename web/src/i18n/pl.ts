@@ -491,6 +491,7 @@ export const pl: Strings = {
     accounts: 'Konta',
     noAccounts: 'Nie ma jeszcze kont.',
     adminMark: 'Admin',
+    overseerMark: 'Nadzorca',
     disabledMark: 'Wyłączone',
     privateRooms: 'Może tworzyć pokoje prywatne',
     privateRoomsFor: (name: string) => `${name} może tworzyć pokoje prywatne`,

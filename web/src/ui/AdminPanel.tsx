@@ -225,7 +225,7 @@ function AccountRow({ account, disabled, act }: { account: AdminAccount; disable
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState('');
   const marks = [
-    account.admin && t.admin.adminMark,
+    account.overseer === true ? t.admin.overseerMark : account.admin && t.admin.adminMark,
     account.disabled && t.admin.disabledMark,
     account.disabled && account.privateRooms && t.admin.privateRooms,
   ].filter(Boolean).join(' · ');
