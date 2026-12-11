@@ -3,7 +3,7 @@ import { ApiError } from '../api/client';
 
 const seam = vi.hoisted(() => ({ admin: true, api: {
   accountSession: vi.fn(), logout: vi.fn(), me: vi.fn(), rooms: vi.fn(), messages: vi.fn(), colours: vi.fn(),
-  adminAccessLink: vi.fn(), adminInvitations: vi.fn(), adminAccounts: vi.fn(),
+  adminAccessLink: vi.fn(), adminInvitations: vi.fn(), adminAccounts: vi.fn(), adminSetPrivateRooms: vi.fn(),
 } }));
 vi.mock('../api/client', async (original) => ({ ...await original<typeof import('../api/client')>(), api: seam.api }));
 vi.mock('../api/live', () => ({ LiveConnection: class { start() {} stop() {} } }));
@@ -83,6 +83,25 @@ it('loads only ordinary rooms with the admin lists', async () => {
   seam.api.adminAccessLink.mockResolvedValue('https://falky.test/#k=secret');
   seam.api.adminInvitations.mockResolvedValue([]); seam.api.adminAccounts.mockResolvedValue([]);
   expect(await admin.loadAdmin()).toEqual({ link: 'https://falky.test/#k=secret', invitations: [], accounts: [], rooms: [{ id: 'a', name: 'Lounge', occupancy: [] }] });
+});
+
+it('re-reads its own visitor after changing its own private-rooms mark, so the room list follows at once', async () => {
+  const { store, admin } = await booted();
+  seam.api.accountSession.mockImplementation(async () => ({ ...session(), visitor: { ...me, mayCreatePrivateRooms: true } }));
+  await admin.setPrivateRooms('sam', true);
+  expect(seam.api.adminSetPrivateRooms).toHaveBeenLastCalledWith('sam', true);
+  expect(seam.api.accountSession).toHaveBeenCalledTimes(1);
+  expect(store.getState().visitor?.mayCreatePrivateRooms).toBeFalsy();
+  await admin.setPrivateRooms('self', true);
+  expect(seam.api.adminSetPrivateRooms).toHaveBeenLastCalledWith('self', true);
+  expect(store.getState().visitor?.mayCreatePrivateRooms).toBe(true);
+});
+
+it('leaves its visitor alone when the change to its own mark is refused', async () => {
+  const { admin } = await booted();
+  seam.api.adminSetPrivateRooms.mockRejectedValue(new ApiError(403, 'recent_proof_required', 'verify'));
+  await expect(admin.setPrivateRooms('self', true)).rejects.toMatchObject({ code: 'recent_proof_required' });
+  expect(seam.api.accountSession).toHaveBeenCalledTimes(1);
 });
 
 it('tells pending, used, revoked and expired invitations apart', async () => {

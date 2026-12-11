@@ -1,7 +1,7 @@
 import { api, ApiError, type AdminAccount, type AdminInvitation, type Room } from '../api/client';
 import { AccountFlowError } from './accounts';
 import { accessEnded, currentSessionEpoch, refreshMe } from './controller';
-import type { AppState } from './store';
+import { getState, type AppState } from './store';
 
 export interface AdminData {
   rooms: Room[];
@@ -45,6 +45,12 @@ export function loadAdmin(signal?: AbortSignal): Promise<AdminData> {
     ]);
     return { link, invitations, accounts, rooms: rooms.filter((room) => !room.private) };
   });
+}
+
+/** The room list offers a new private room from the admin's own visitor, so a change to its own mark re-reads that. */
+export async function setPrivateRooms(accountId: string, allowed: boolean): Promise<void> {
+  await api.adminSetPrivateRooms(accountId, allowed);
+  if (accountId === getState().visitor?.id) await refreshMe();
 }
 
 export type InvitationStatus = 'pending' | 'redeemed' | 'revoked' | 'expired';
