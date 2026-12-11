@@ -35,7 +35,7 @@ function RoomDialog({ open, label, onClose, children }: { open: boolean; label: 
 }
 
 /** The room link with a way to copy it; a browser without clipboard access selects it to copy by hand. */
-function LinkPlate({ url }: { url: string }) {
+export function LinkPlate({ url, label = t.privateRooms.roomLink }: { url: string; label?: string }) {
   const [copied, setCopied] = useState<'no' | 'yes' | 'by-hand'>('no');
   const input = useRef<HTMLInputElement>(null);
   const field = useId();
@@ -48,7 +48,7 @@ function LinkPlate({ url }: { url: string }) {
   };
   return (
     <div className="room-link">
-      <label htmlFor={field}>{copied === 'by-hand' ? t.device.copyFallback : t.privateRooms.roomLink}</label>
+      <label htmlFor={field}>{copied === 'by-hand' ? t.device.copyFallback : label}</label>
       <div className="room-link-plate">
         <input id={field} ref={input} readOnly value={url} onFocus={(e) => e.target.select()} />
         <Button onClick={copy}><Icon name={copied === 'yes' ? 'check' : 'copy'} />{copied === 'yes' ? t.device.copied : t.device.copy}</Button>

@@ -2,6 +2,7 @@ import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, us
 import { enableNotifications, rename, setVisitorColour, updateSettings, voice } from '../app/controller';
 import type { Settings as SettingsValues } from '../app/prefs';
 import { shortcuts, shortcutsRevision, subscribeShortcuts } from '../app/shortcuts';
+import { isAdmin } from '../app/admin';
 import { useApp } from '../app/store';
 import { PALETTE_NAMES, paletteStyle, type PaletteName } from '../fx/palette';
 import { onTick } from '../fx/ticker';
@@ -18,6 +19,7 @@ import { Orb } from './Orb';
 import { Segmented } from './Segmented';
 import { Toggle } from './Toggle';
 import { AccountPanel } from './AccountPanel';
+import { AdminPanel } from './AdminPanel';
 import { useAccountUI } from './AccountFlow';
 import { useMediaQuery } from './useMediaQuery';
 import { AvatarStage, CameraPreview, KeyBinding, MotionStage, PlaySample, SettingsGroup, ThemePicker } from './SettingsParts';
@@ -368,7 +370,7 @@ function SoundPanel({ active }: { active: boolean }) {
   );
 }
 
-type Tab = 'general' | 'voice' | 'sound' | 'video' | 'share' | 'profile' | 'account' | 'keys';
+type Tab = 'general' | 'voice' | 'sound' | 'video' | 'share' | 'profile' | 'account' | 'admin' | 'keys';
 
 /** Everything a person can change, in one window with its parts down the side. */
 export function Settings({ open, onClose }: { open: boolean; onClose(): void }) {
@@ -384,6 +386,8 @@ export function Settings({ open, onClose }: { open: boolean; onClose(): void }) 
   const showShare = !useMediaQuery('(max-width: 560px)') && canShareScreen;
   const showKeys = !useMediaQuery('(hover: none)');
   const narrow = useMediaQuery('(max-width: 760px)');
+  const admin = useApp(isAdmin);
+  const adminOwner = useApp(s => s.accountSession?.visitor.id);
   const tabs: readonly (readonly [Tab, string, IconName])[] = [
     ['general', t.tabGeneral, 'sliders'],
     ['voice', t.sectionVoice, 'mic'],
@@ -392,6 +396,7 @@ export function Settings({ open, onClose }: { open: boolean; onClose(): void }) 
     ...(showShare ? [['share', t.sectionShare, 'screen'] as const] : []),
     ['profile', t.sectionProfile, 'person'],
     ['account', t.account.account, 'key'],
+    ...(admin ? [['admin', t.admin.tab, 'lock'] as const] : []),
     ...(showKeys ? [['keys', t.tabKeys, 'keyboard'] as const] : []),
   ];
   const [chosen, setChosen] = useState<Tab>('general');
@@ -466,6 +471,7 @@ export function Settings({ open, onClose }: { open: boolean; onClose(): void }) 
         {showShare && panel('share', <SharePanel />)}
         {panel('profile', <ProfilePanel />)}
         {panel('account', <AccountPanel active={open && tab === 'account' && !accountUI.entryOpen} onScan={() => { setScanReturn('away'); accountUI.openScanner(); }} scanFocusRequested={scanReturn === 'pending' && open && !accountUI.deviceOpen && tab === 'account'} onScanFocused={() => setScanReturn('idle')} />)}
+        {admin && panel('admin', <AdminPanel key={adminOwner} active={open && tab === 'admin' && !accountUI.entryOpen} />)}
         {showKeys && panel('keys', <KeysPanel />)}
       </div>
     </dialog>

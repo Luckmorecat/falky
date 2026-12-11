@@ -28,6 +28,10 @@ export type RoomAccessEnded = Schemas['RoomAccessEnded'];
 export type RoomLink = Schemas['RoomLink'];
 export type CreatedPrivateRoom = Schemas['CreatedPrivateRoom'];
 export type RoomEntry = Schemas['RoomEntry'];
+export type AdminRoom = Schemas['AdminRoom'];
+export type AdminInvitation = Schemas['AdminInvitation'];
+export type AdminNewInvitation = Schemas['AdminNewInvitation'];
+export type AdminAccount = Schemas['AdminAccount'];
 
 /** A live update, narrowed by its type. Unknown types are ignored by callers. */
 export type LiveEvent = { eventId: string; timestamp: string; roomId?: string } & (
@@ -199,4 +203,14 @@ export const api = {
   upload: uploadAttachment,
   joinVoice: (roomId: string, signal?: AbortSignal) => call<VoiceCredentials>('POST', `/api/rooms/${encodeURIComponent(roomId)}/voice`, undefined, signal),
   knock: (roomId: string, visitorId: string) => call<void>('POST', `/api/rooms/${encodeURIComponent(roomId)}/knock`, { visitorId }),
+  adminCreateRoom: (name: string, signal?: AbortSignal) => call<AdminRoom>('POST', '/api/admin/rooms', { name }, signal),
+  adminRenameRoom: (id: string, name: string, signal?: AbortSignal) => call<AdminRoom>('PATCH', `/api/admin/rooms/${encodeURIComponent(id)}`, { name }, signal),
+  adminAccessLink: (signal?: AbortSignal) => call<Schemas['AdminAccessLink']>('GET', '/api/admin/link', undefined, signal).then((r) => r.link),
+  adminRotateAccessLink: (signal?: AbortSignal) => call<Schemas['AdminAccessLink']>('POST', '/api/admin/link/rotate', undefined, signal).then((r) => r.link),
+  adminInvitations: (signal?: AbortSignal) => call<Schemas['AdminInvitationList']>('GET', '/api/admin/invitations', undefined, signal).then((r) => r.invitations),
+  adminCreateInvitation: (signal?: AbortSignal) => call<AdminNewInvitation>('POST', '/api/admin/invitations', undefined, signal),
+  adminRevokeInvitation: (id: string, signal?: AbortSignal) => call<void>('DELETE', `/api/admin/invitations/${encodeURIComponent(id)}`, undefined, signal),
+  adminAccounts: (signal?: AbortSignal) => call<Schemas['AdminAccountList']>('GET', '/api/admin/accounts', undefined, signal).then((r) => r.accounts),
+  adminDisableAccount: (id: string, signal?: AbortSignal) => call<void>('POST', `/api/admin/accounts/${encodeURIComponent(id)}/disable`, undefined, signal),
+  adminSetPrivateRooms: (id: string, allowed: boolean, signal?: AbortSignal) => call<void>(allowed ? 'PUT' : 'DELETE', `/api/admin/accounts/${encodeURIComponent(id)}/private-rooms`, undefined, signal),
 };

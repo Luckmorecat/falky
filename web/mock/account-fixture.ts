@@ -6,7 +6,8 @@ export class FixtureError extends Error {
   constructor(readonly status: number, readonly code: string) { super(code); }
 }
 interface Session { visitor: Schema['Visitor']; kind: 'guest' | 'account'; expiresAt: string; proofAt: number; proofKey?: string }
-interface Account { visitor: Schema['Visitor']; keys: Schema['AccountPasskey'][]; phrase: string }
+interface Account { visitor: Schema['Visitor']; keys: Schema['AccountPasskey'][]; phrase: string; admin?: boolean; disabled?: boolean }
+interface Invitation { id: string; secret: string; createdAt: string; expiresAt: string; revoked: boolean }
 interface Ceremony { kind: string; token: string; visitor?: Schema['Visitor']; account?: Account; challenge: string; proof?: string; invitation?: string }
 const fixtureWords = 'acid acorn acre acts afar affix aged agent agile aging agony yo-yo'.split(' ');
 
@@ -17,16 +18,19 @@ export class AccountFixture {
   private ceremonies = new Map<string, Ceremony>();
   private rotation = 0;
   private usedInvitations = new Set<string>();
+  private invitations = new Map<string, Invitation>();
   fault: 'none' | 'finish-expired' | 'finish-lost' | 'regenerate-lost' | 'last-passkey' | 'invalid-proof' = 'none';
   constructor(private hooks: { id(): string; visitor(name: string): Schema['Visitor']; name(value: unknown): string; token(req: IncomingMessage): string; issue(res: ServerResponse, visitor: Schema['Visitor'] | null, token?: string): string }) {}
-  reset() { this.sessions.clear(); this.accounts.clear(); this.ceremonies.clear(); this.rotation = 0; this.usedInvitations.clear(); this.fault = 'none'; }
+  reset() { this.sessions.clear(); this.accounts.clear(); this.ceremonies.clear(); this.rotation = 0; this.usedInvitations.clear(); this.invitations.clear(); this.fault = 'none'; }
   guest(token: string, visitor: Schema['Visitor']) { this.sessions.set(token, { visitor, kind: 'guest', expiresAt: new Date(Date.now() + 86400_000).toISOString(), proofAt: 0 }); }
-  seedAccount(token: string, visitor: Schema['Visitor']) {
+  seedAccount(token: string | null, visitor: Schema['Visitor'], marks: { admin?: boolean; disabled?: boolean } = {}) {
     let account = this.accounts.get(visitor.id);
     if (!account) {
       account = { visitor, phrase: this.phrase(), keys: ['Laptop', 'Security key'].map(label => ({ id: randomBytes(32).toString('base64url'), label, createdAt: new Date().toISOString() })) };
       this.accounts.set(visitor.id, account);
     }
+    Object.assign(account, marks);
+    if (token === null) return;
     this.sessions.set(token, { visitor: account.visitor, kind: 'account', expiresAt: new Date(Date.now() + 90 * 86400_000).toISOString(), proofAt: Date.now(), proofKey: account.keys[0]!.id });
   }
   resolve(req: IncomingMessage) { return this.sessions.get(this.hooks.token(req)); }
@@ -35,12 +39,59 @@ export class AccountFixture {
     if (!session || (account && session.kind !== 'account')) throw new FixtureError(401, 'visitor_required');
     return session;
   }
+  /** The admin API's guard, in the contract's order: session, then admin, then a recent proof. */
+  requireAdmin(req: IncomingMessage) {
+    const session = this.resolve(req);
+    const account = session?.kind === 'account' ? this.accounts.get(session.visitor.id) : undefined;
+    if (!session || account?.disabled) throw new FixtureError(401, 'visitor_required');
+    if (!account?.admin) throw new FixtureError(403, 'admin_required');
+    this.proof(session);
+    return session;
+  }
+  adminAccounts(): Schema['AdminAccount'][] {
+    return [...this.accounts.values()].map(({ visitor, admin, disabled }) => ({ id: visitor.id, name: visitor.name, admin: !!admin, disabled: !!disabled, privateRooms: !!visitor.mayCreatePrivateRooms }));
+  }
+  private adminAccount(id: string) {
+    const account = this.accounts.get(id);
+    if (!account) throw new FixtureError(404, 'account_not_found');
+    return account;
+  }
+  /** Ends every session of the account; answers its identity for closing its connections. */
+  disableAccount(id: string) {
+    const account = this.adminAccount(id);
+    if (account.admin) throw new FixtureError(409, 'account_is_admin');
+    account.disabled = true;
+    for (const [token, session] of this.sessions) if (session.visitor.id === id) this.sessions.delete(token);
+    return account.visitor.id;
+  }
+  /** Marks a disabled account too, where the mark has no effect. */
+  allowPrivateRooms(id: string, allowed: boolean) { this.adminAccount(id).visitor.mayCreatePrivateRooms = allowed; }
+  createInvitation(origin: string, at = Date.now(), secret = randomBytes(18).toString('base64url')) {
+    const invitation: Invitation = { id: this.hooks.id(), secret, createdAt: new Date(at).toISOString(), expiresAt: new Date(at + 7 * 86400_000).toISOString(), revoked: false };
+    this.invitations.set(invitation.id, invitation);
+    return { id: invitation.id, link: `${origin}/#invite=${secret}`, createdAt: invitation.createdAt, expiresAt: invitation.expiresAt };
+  }
+  adminInvitations(): Schema['AdminInvitation'][] {
+    return [...this.invitations.values()].map(({ id, secret, createdAt, expiresAt, revoked }) => ({ id, createdAt, expiresAt, redeemed: this.usedInvitations.has(secret), revoked }));
+  }
+  revokeInvitation(id: string) {
+    const invitation = this.invitations.get(id);
+    if (!invitation || !this.invitationOpen(invitation.secret)) throw new FixtureError(404, 'invitation_not_found');
+    invitation.revoked = true;
+  }
+  redeemInvitation(id: string) { const invitation = this.invitations.get(id); if (invitation) this.usedInvitations.add(invitation.secret); }
+  revokeInvitationNow(id: string) { const invitation = this.invitations.get(id); if (invitation) invitation.revoked = true; }
+  private invitationOpen(secret: string) {
+    if (this.usedInvitations.has(secret)) return false;
+    if (['mock-invitation', 'mock-invitation-second'].includes(secret)) return true;
+    return [...this.invitations.values()].some((invitation) => invitation.secret === secret && !invitation.revoked && Date.parse(invitation.expiresAt) > Date.now());
+  }
   private proof(session: Session) {
     const account = this.accounts.get(session.visitor.id);
     if (Date.now() - session.proofAt > 300_000 || !account?.keys.some((key) => key.id === session.proofKey)) throw new FixtureError(403, 'recent_proof_required');
   }
   expireProof() { for (const session of this.sessions.values()) session.proofAt = 0; }
-  private publicSession(session: Session) { return { kind: session.kind, visitor: session.visitor, expiresAt: session.expiresAt }; }
+  private publicSession(session: Session) { return { kind: session.kind, visitor: session.visitor, expiresAt: session.expiresAt, admin: session.kind === 'account' && !!this.accounts.get(session.visitor.id)?.admin }; }
   private phrase() {
     const words = [...fixtureWords];
     let revision = this.rotation++;
@@ -94,7 +145,7 @@ export class AccountFixture {
       let account: Account | undefined;
       let visitor: Schema['Visitor'] | undefined;
       if (kind === 'registration') {
-        if (!['mock-invitation', 'mock-invitation-second'].includes(String(input.invitation)) || this.usedInvitations.has(String(input.invitation)) || this.fault === 'invalid-proof') { this.fault = 'none'; throw new FixtureError(403, 'invalid_proof'); }
+        if (!this.invitationOpen(String(input.invitation)) || this.fault === 'invalid-proof') { this.fault = 'none'; throw new FixtureError(403, 'invalid_proof'); }
         const chosen = typeof input.name === 'string' ? input.name.trim() : '';
         if (!chosen || [...chosen].length > 32 || /[\p{Cc}\p{Cf}]/u.test(chosen)) throw new FixtureError(400, 'invalid_name');
         const session = this.resolve(req);

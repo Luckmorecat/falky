@@ -53,6 +53,12 @@ export function acceptVisitor(visitor: Visitor): void {
   mergeColours([visitor.colour]);
 }
 
+/** An admin grant can change within one session; each session fetch says whether it holds. */
+function acceptAdmin(admin: boolean): void {
+  const current = getState().accountSession;
+  if (current && current.admin !== admin) setState({ accountSession: { ...current, admin } });
+}
+
 function knownVisitorIds(): string[] {
   const s = getState();
   return [...new Set([
@@ -337,6 +343,7 @@ async function refreshIdentity(epoch: number, signal?: AbortSignal): Promise<boo
   }
   const wasRoomGuest = getState().visitor?.roomGuest;
   acceptVisitor(resolved.visitor);
+  acceptAdmin(resolved.admin);
   if (!wasRoomGuest && resolved.visitor.roomGuest) showToast({ title: t.privateRooms.becameRoomGuestTitle, body: t.privateRooms.becameRoomGuestBody });
   return true;
 }
@@ -1011,7 +1018,9 @@ async function checkCookieSession(): Promise<void> {
   try {
     const actual = await api.accountSession();
     const previous = getState().accountSession;
-    if (epoch === session && (actual.kind !== previous?.kind || actual.visitor.id !== previous?.visitor.id || actual.expiresAt !== previous?.expiresAt)) await reconcileSession();
+    if (epoch !== session) return;
+    if (actual.kind !== previous?.kind || actual.visitor.id !== previous?.visitor.id || actual.expiresAt !== previous?.expiresAt) await reconcileSession();
+    else acceptAdmin(actual.admin);
   } catch (error) {
     if (epoch === session && error instanceof ApiError && error.status === 401 && getState().accountSession) await reconcileSession();
   } finally { checkingCookie = false; }
