@@ -1817,7 +1817,7 @@ export interface components {
              */
             kind: "guest" | "account";
             /**
-             * @description Whether this session's own account is an admin, read on every request; always false for a guest. No other response says whether an identity is an admin.
+             * @description Whether this session's own account is an admin, read on every request; always false for a guest. No response outside the admin API says whether an identity is an admin.
              * @example false
              */
             admin: boolean;

@@ -857,8 +857,9 @@ prints JSON: each private room's ID, name, room creator ID and name, last use,
 wipe date, and `Wiping` while a wipe is still finishing. It names rooms and
 their creators; keep its output private. `room wipe` wipes one private room at
 once, whoever created it, and refuses ordinary rooms. The room creator can also
-wipe their room in the app. Listing and wiping private rooms stay with the
-operator: admins can do neither.
+wipe their room in the app. Listing all private rooms and wiping any of them
+stay with the operator: the Admin tab does neither, and an admin wipes only the
+private rooms it created, as any room creator does.
 
 A private room is used when a message is posted in it and while anyone is in its
 voice; reading it, opening its link or staying connected does not count.
