@@ -22,9 +22,10 @@ permissions:
 
 # Serialize the whole build/deploy sequence for each environment, so a slower
 # old build cannot overtake a newer deployment. Never cancel an active deploy.
+# Pull request runs only check, so a newer one replaces the one before it.
 concurrency:
   group: vps-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || (github.ref_type == 'tag' && 'production' || github.ref == 'refs/heads/staging' && 'staging' || 'development') }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   checks:
