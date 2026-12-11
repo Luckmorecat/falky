@@ -387,9 +387,12 @@ describe('overseeing private rooms', () => {
     await click('Replace link');
     expect(shown('Replace the room link?')).toBe(true);
     expect(seam.api.overseerReplaceRoomLink).not.toHaveBeenCalled();
+    expect(button('Remove Jo’s room access')).toBeDefined();
+    seam.api.overseerPrivateRooms.mockResolvedValue([{ ...club, access: [club.access[0]] }]);
     await click('Replace link');
     expect(seam.api.overseerReplaceRoomLink).toHaveBeenCalledWith('club');
     expect(links()).toContain('https://falky.test/#room=second');
+    expect(button('Remove Jo’s room access')).toBeUndefined();
   });
 
   it('shows the access list with Remove for all but the room creator, and the blocked list with Allow again', async () => {

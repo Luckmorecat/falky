@@ -8,7 +8,7 @@ import { wipeDate } from './PrivateRoom';
 import { Rooms } from './Rooms';
 
 const seam = vi.hoisted(() => ({
-  api: { roomLink: vi.fn(), roomAccess: vi.fn(), removeRoomAccess: vi.fn(), allowRoomAccess: vi.fn() },
+  api: { roomLink: vi.fn(), roomAccess: vi.fn(), removeRoomAccess: vi.fn(), allowRoomAccess: vi.fn(), replaceRoomLink: vi.fn() },
 }));
 vi.mock('../api/client', async (original) => ({ ...await original<typeof import('../api/client')>(), api: seam.api }));
 vi.mock('../app/controller', () => ({ currentSessionEpoch: () => 1, handleAccountError: vi.fn(), sessionIsChanging: () => false, viewRoom: vi.fn() }));
@@ -73,6 +73,22 @@ it('shows the room creator who has room access and who is blocked, with Remove f
   await click('Allow Lee again');
   expect(seam.api.allowRoomAccess).toHaveBeenCalledWith('club', 'lee');
   expect(dialogText()).not.toContain('Blocked');
+});
+
+it('drops the room guests from the access list once the room creator replaces the room link', async () => {
+  seam.api.replaceRoomLink.mockResolvedValue({ url: 'https://falky.test/#room=fresh' });
+  await openDetails(club);
+  expect(button('Remove Jo’s room access')).toBeDefined();
+
+  seam.api.roomAccess.mockResolvedValue({ access: [list.access[0]], blocked: list.blocked });
+  await click('Replace link');
+  await click('Replace link');
+  expect(seam.api.replaceRoomLink).toHaveBeenCalledWith('club');
+  expect(dialogText()).toContain(t.privateRooms.replaced);
+  expect(document.querySelector<HTMLInputElement>('dialog .room-link input')?.value).toBe('https://falky.test/#room=fresh');
+  const rows = [...document.querySelectorAll('.room-person')].map(row => row.querySelector('strong')?.textContent);
+  expect(rows).toEqual(['Alex', 'Lee']);
+  expect(button('Remove Jo’s room access')).toBeUndefined();
 });
 
 it('says why a change was refused', async () => {

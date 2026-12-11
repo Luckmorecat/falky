@@ -359,12 +359,12 @@ function OverseenRoom({ room, restoreDays, disabled, act }: { room: AdminPrivate
     run(async () => { taken = await api.overseerTakeRoomAccess(room.id); }, () => { if (taken) gainRoom(taken); setStatus(t.admin.tookAccess(room.name)); });
   };
   const holding = room.access.some(holder => holder.visitorId === self);
-  return <div className="admin-overseen">
+  return <div>
     <div className="account-row">
       <div><strong>{room.name}</strong><p className="set-note">{t.admin.privateRoomDates(room.creator.name, day(room.lastUsedAt))}</p></div>
       <Button disabled={disabled} aria-expanded={open} aria-controls={panel} aria-label={`${t.admin.manage}: ${room.name}`} onClick={show}>{t.admin.manage}</Button>
     </div>
-    {open && <div id={panel} className="admin-overseen-body">
+    {open && <div id={panel}>
       {link && <div className="admin-plate"><LinkPlate url={link} /></div>}
       {!replacing
         ? <div className="account-row"><span />

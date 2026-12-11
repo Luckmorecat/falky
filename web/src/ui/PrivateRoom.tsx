@@ -181,9 +181,13 @@ function PrivateRoomPanel({ room, open, onClose }: { room: Room; open: boolean; 
   const replace = async () => {
     setBusy(true); setError('');
     const result = await replaceRoomLink(room.id);
+    if ('error' in result) { setBusy(false); setError(result.error); return; }
+    // Replacing the link ended every room guest's room access, so the list read on opening is stale.
+    const next = await roomAccess(room.id);
     setBusy(false);
-    if ('error' in result) { setError(result.error); return; }
     setLink(result.link); setReplaced(true); setStep('about');
+    if ('list' in next) setAccess(next.list);
+    else { setAccess(null); setError(next.error); }
   };
   const wipe = async () => {
     setBusy(true); setError('');
