@@ -588,6 +588,179 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/rooms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create a room.
+         * @description Creates a room as `falky room create` does; connected visitors receive it as `room.changed`. Requires an admin account with a recent passkey proof.
+         */
+        post: operations["adminCreateRoom"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/rooms/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The room's ID. */
+                id: components["parameters"]["RoomId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Rename a room.
+         * @description Renames a room as `falky room rename` does; connected visitors receive the new name as `room.changed`. A room may change the case of its own name. Requires an admin account with a recent passkey proof.
+         */
+        patch: operations["adminRenameRoom"];
+        trace?: never;
+    };
+    "/api/admin/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the access link.
+         * @description Returns the current access link guests enter through, as `falky link show` prints it. Requires an admin account with a recent passkey proof.
+         */
+        get: operations["adminGetAccessLink"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/link/rotate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replace the access link.
+         * @description Replaces the access link as `falky link rotate` does: every guest cookie of the old link is refused from now on, guests' live-update connections close with `access.revoked` and their voice ends. Accounts keep their sessions, live updates and voice. Requires an admin account with a recent passkey proof.
+         */
+        post: operations["adminRotateAccessLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List account invitations.
+         * @description Lists every account invitation by reference, oldest first, without its bearer link, which is shown only once when created. Requires an admin account with a recent passkey proof.
+         */
+        get: operations["adminListInvitations"];
+        put?: never;
+        /**
+         * Create an account invitation.
+         * @description Creates a seven-day single-use account invitation as `falky invitation create` does. The response is the only time its link is shown. Requires an admin account with a recent passkey proof.
+         */
+        post: operations["adminCreateInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/invitations/{invitationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The invitation's reference. */
+                invitationId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke an account invitation.
+         * @description Revokes a pending invitation as `falky invitation revoke` does; its link no longer registers an account. Requires an admin account with a recent passkey proof.
+         */
+        delete: operations["adminRevokeInvitation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List accounts.
+         * @description Lists every account, oldest first, with whether it is disabled and whether it is an admin. Requires an admin account with a recent passkey proof.
+         */
+        get: operations["adminListAccounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/accounts/{accountId}/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The account's ID. */
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Disable an account, permanently.
+         * @description Disables an account as `falky account disable` does: its sessions, live-update connections, voice and pending recovery end, and it can never sign in again. An admin account, the caller's own included, is refused and nothing changes. Requires an admin account with a recent passkey proof.
+         */
+        post: operations["adminDisableAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/rooms/{id}/attachments": {
         parameters: {
             query?: never;
@@ -771,7 +944,7 @@ export interface paths {
         };
         /**
          * List every room with its occupancy.
-         * @description Returns every room, in the order they were created, each with the participants in its voice. The operator creates and renames rooms.
+         * @description Returns every room, in the order they were created, each with the participants in its voice. The operator or an admin creates and renames rooms.
          */
         get: operations["listRooms"];
         put?: never;
@@ -1214,6 +1387,140 @@ export interface components {
              */
             replace: boolean;
         };
+        /** @description The name to give a room. */
+        AdminRoomName: {
+            name: components["schemas"]["Name"];
+        };
+        /** @description A room as it is after a change. */
+        AdminRoom: {
+            /**
+             * @description The room's ID, a ULID; it never changes.
+             * @example 01JBX7A2K9D4F6H8M0P3R5T7VW
+             */
+            id: string;
+            /**
+             * @description The room's name.
+             * @example Lounge
+             */
+            name: string;
+        };
+        /** @description The access link guests enter through. */
+        AdminAccessLink: {
+            /**
+             * @description The whole link, its secret included.
+             * @example https://falky.example/#k=secret
+             */
+            link: string;
+        };
+        /** @description An account invitation by reference. It never carries the bearer link. */
+        AdminInvitation: {
+            /**
+             * @description The invitation's reference.
+             * @example 01JBX9D5P3G7J9L1Q4S6U8W0ZA
+             */
+            id: string;
+            /**
+             * Format: date-time
+             * @description When it was created.
+             * @example 2026-11-09T12:00:00Z
+             */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description When it stops registering accounts, seven days after creation.
+             * @example 2026-11-16T12:00:00Z
+             */
+            expiresAt: string;
+            /**
+             * @description Whether an account was registered with it.
+             * @example false
+             */
+            redeemed: boolean;
+            /**
+             * @description Whether it was revoked.
+             * @example false
+             */
+            revoked: boolean;
+        };
+        /** @description Every account invitation. */
+        AdminInvitationList: {
+            /**
+             * @description The invitations, oldest first.
+             * @example [
+             *       {
+             *         "id": "01JBX9D5P3G7J9L1Q4S6U8W0ZA",
+             *         "createdAt": "2026-11-09T12:00:00Z",
+             *         "expiresAt": "2026-11-16T12:00:00Z",
+             *         "redeemed": false,
+             *         "revoked": false
+             *       }
+             *     ]
+             */
+            invitations: components["schemas"]["AdminInvitation"][];
+        };
+        /** @description A new account invitation with its single-use link, shown only this once. */
+        AdminNewInvitation: {
+            /**
+             * @description The invitation's reference.
+             * @example 01JBX9D5P3G7J9L1Q4S6U8W0ZA
+             */
+            id: string;
+            /**
+             * @description The single-use link that registers one account.
+             * @example https://falky.example/#invite=token
+             */
+            link: string;
+            /**
+             * Format: date-time
+             * @description When it was created.
+             * @example 2026-11-09T12:00:00Z
+             */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description When it stops registering accounts.
+             * @example 2026-11-16T12:00:00Z
+             */
+            expiresAt: string;
+        };
+        /** @description An account as admins see it. */
+        AdminAccount: {
+            /**
+             * @description The account's ID, the same as its visitor ID.
+             * @example 01JBX6Z8Q3M5W2K7R9T4V1C0DE
+             */
+            id: string;
+            /**
+             * @description The account's name.
+             * @example Alice
+             */
+            name: string;
+            /**
+             * @description Whether the account is disabled, which is permanent.
+             * @example false
+             */
+            disabled: boolean;
+            /**
+             * @description Whether the account is an admin.
+             * @example false
+             */
+            admin: boolean;
+        };
+        /** @description Every account. */
+        AdminAccountList: {
+            /**
+             * @description The accounts, oldest first.
+             * @example [
+             *       {
+             *         "id": "01JBX6Z8Q3M5W2K7R9T4V1C0DE",
+             *         "name": "Alice",
+             *         "disabled": false,
+             *         "admin": true
+             *       }
+             *     ]
+             */
+            accounts: components["schemas"]["AdminAccount"][];
+        };
         /**
          * @description An empty operation input or successful result.
          * @example {}
@@ -1228,7 +1535,7 @@ export interface components {
          */
         RegistrationBegin: {
             /**
-             * @description Single-use seven-day operator invitation bearer.
+             * @description Single-use seven-day invitation bearer, issued by the operator or an admin.
              * @example opaque-value
              */
             invitation: string;
@@ -1330,6 +1637,7 @@ export interface components {
          *         }
          *       },
          *       "kind": "account",
+         *       "admin": false,
          *       "expiresAt": "2027-02-07T12:00:00Z"
          *     }
          */
@@ -1341,6 +1649,11 @@ export interface components {
              * @enum {string}
              */
             kind: "guest" | "account";
+            /**
+             * @description Whether this session's own account is an admin, read on every request; always false for a guest. No other response says whether an identity is an admin.
+             * @example false
+             */
+            admin: boolean;
             /**
              * Format: date-time
              * @description Absolute server-side expiry for guest and account sessions; ordinary activity does not extend it.
@@ -1380,6 +1693,7 @@ export interface components {
          *           }
          *         },
          *         "kind": "account",
+         *         "admin": false,
          *         "expiresAt": "2027-02-07T12:00:00Z"
          *       },
          *       "recoveryCodes": [
@@ -1628,7 +1942,7 @@ export interface components {
         /** @description The body of every error response. */
         Error: {
             /**
-             * @description Device approval also uses `invalid_proof` (generic authorization failure), `account_switch_required`, `already_signed_in`, `pending_request_cap` and `signin_conflict` (409 conflicts). Stable, machine-readable error code: `not_found` (no such route), `invalid_request` (the request does not match the contract), `internal` (the server failed), `visitor_required` (no valid visitor cookie), `invalid_link` (wrong access link secret), `invalid_name` (a name breaks the name rules), `name_taken` (another visitor holds the name), `rate_limited` (too many requests), `room_not_found` (no such room), `invalid_message` (a message body breaks the message rules), `request_key_reused` (a request key was already used for another message), `origin_forbidden` (a request from a forbidden origin), `room_full` (a room's voice admits no more participants) or `voice_unavailable` (the server cannot reach LiveKit). Attachment operations also use `attachment_not_found`, `attachment_expired`, `invalid_attachments`, `attachment_too_large`, `invalid_image`, `image_dimensions`, `attachment_busy`, `attachment_capacity`, `attachment_processing`, `attachment_unavailable` and `upload_timeout`; each operation documents their status and meaning.
+             * @description Device approval also uses `invalid_proof` (generic authorization failure), `account_switch_required`, `already_signed_in`, `pending_request_cap` and `signin_conflict` (409 conflicts). Stable, machine-readable error code: `not_found` (no such route), `invalid_request` (the request does not match the contract), `internal` (the server failed), `visitor_required` (no valid visitor cookie), `invalid_link` (wrong access link secret), `invalid_name` (a name breaks the name rules), `name_taken` (another visitor holds the name), `rate_limited` (too many requests), `room_not_found` (no such room), `invalid_message` (a message body breaks the message rules), `request_key_reused` (a request key was already used for another message), `origin_forbidden` (a request from a forbidden origin), `room_full` (a room's voice admits no more participants) or `voice_unavailable` (the server cannot reach LiveKit). Attachment operations also use `attachment_not_found`, `attachment_expired`, `invalid_attachments`, `attachment_too_large`, `invalid_image`, `image_dimensions`, `attachment_busy`, `attachment_capacity`, `attachment_processing`, `attachment_unavailable` and `upload_timeout`; each operation documents their status and meaning. Admin operations also use `admin_required`, `recent_proof_required`, `invitation_not_found`, `account_not_found` and `account_is_admin`.
              * @example not_found
              */
             code: string;
@@ -2154,6 +2468,15 @@ export interface components {
         };
         /** @description No room has this ID (`room_not_found`). */
         RoomNotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The session is a guest's or an account's that is not an admin (`admin_required`), or the admin's session has not verified a passkey in the last five minutes (`recent_proof_required`); the admin check comes first. A change from another origin is `origin_forbidden`. */
+        AdminRefused: {
             headers: {
                 [name: string]: unknown;
             };
@@ -2839,6 +3162,7 @@ export interface operations {
                      *           }
                      *         },
                      *         "kind": "account",
+                     *         "admin": false,
                      *         "expiresAt": "2027-02-07T12:00:00Z"
                      *       },
                      *       "recoveryCodes": [
@@ -2936,6 +3260,7 @@ export interface operations {
                      *           }
                      *         },
                      *         "kind": "account",
+                     *         "admin": false,
                      *         "expiresAt": "2027-02-07T12:00:00Z"
                      *       },
                      *       "recoveryCodes": []
@@ -3030,6 +3355,7 @@ export interface operations {
                      *         }
                      *       },
                      *       "kind": "account",
+                     *       "admin": false,
                      *       "expiresAt": "2027-02-07T12:00:00Z"
                      *     }
                      */
@@ -3211,6 +3537,7 @@ export interface operations {
                      *           }
                      *         },
                      *         "kind": "account",
+                     *         "admin": false,
                      *         "expiresAt": "2027-02-07T12:00:00Z"
                      *       },
                      *       "recoveryCodes": [
@@ -3318,6 +3645,7 @@ export interface operations {
                      *         }
                      *       },
                      *       "kind": "account",
+                     *       "admin": false,
                      *       "expiresAt": "2027-02-07T12:00:00Z"
                      *     }
                      */
@@ -3373,6 +3701,276 @@ export interface operations {
                 content: {
                     /** @example {} */
                     "application/json": components["schemas"]["AccountEmpty"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    adminCreateRoom: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The new room's name. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminRoomName"];
+            };
+        };
+        responses: {
+            /** @description The room was created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminRoom"];
+                };
+            };
+            400: components["responses"]["InvalidName"];
+            401: components["responses"]["VisitorRequired"];
+            403: components["responses"]["AdminRefused"];
+            /** @description Another room has this name (`name_taken`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    adminRenameRoom: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The room's ID. */
+                id: components["parameters"]["RoomId"];
+            };
+            cookie?: never;
+        };
+        /** @description The room's new name. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminRoomName"];
+            };
+        };
+        responses: {
+            /** @description The room was renamed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminRoom"];
+                };
+            };
+            400: components["responses"]["InvalidName"];
+            401: components["responses"]["VisitorRequired"];
+            403: components["responses"]["AdminRefused"];
+            404: components["responses"]["RoomNotFound"];
+            /** @description Another room has this name (`name_taken`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    adminGetAccessLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The current access link. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminAccessLink"];
+                };
+            };
+            401: components["responses"]["VisitorRequired"];
+            403: components["responses"]["AdminRefused"];
+            default: components["responses"]["Error"];
+        };
+    };
+    adminRotateAccessLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The link was replaced; the body is the new link. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminAccessLink"];
+                };
+            };
+            401: components["responses"]["VisitorRequired"];
+            403: components["responses"]["AdminRefused"];
+            default: components["responses"]["Error"];
+        };
+    };
+    adminListInvitations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every invitation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminInvitationList"];
+                };
+            };
+            401: components["responses"]["VisitorRequired"];
+            403: components["responses"]["AdminRefused"];
+            default: components["responses"]["Error"];
+        };
+    };
+    adminCreateInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The invitation, with its link. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminNewInvitation"];
+                };
+            };
+            401: components["responses"]["VisitorRequired"];
+            403: components["responses"]["AdminRefused"];
+            default: components["responses"]["Error"];
+        };
+    };
+    adminRevokeInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The invitation's reference. */
+                invitationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The invitation was revoked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["VisitorRequired"];
+            403: components["responses"]["AdminRefused"];
+            /** @description No pending invitation has this reference; it is unknown, redeemed or already revoked (`invitation_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    adminListAccounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every account. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminAccountList"];
+                };
+            };
+            401: components["responses"]["VisitorRequired"];
+            403: components["responses"]["AdminRefused"];
+            default: components["responses"]["Error"];
+        };
+    };
+    adminDisableAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The account's ID. */
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The account is disabled. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["VisitorRequired"];
+            403: components["responses"]["AdminRefused"];
+            /** @description No account has this ID (`account_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The account is an admin, and an admin cannot be disabled from the app (`account_is_admin`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             default: components["responses"]["Error"];

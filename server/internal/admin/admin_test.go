@@ -468,3 +468,64 @@ func TestOperatorRecoveryIssuePreservesAccessAndDisableRejectsIt(t *testing.T) {
 		t.Fatal("disabled account received recovery link")
 	}
 }
+
+func TestOperatorGrantsAndRevokesTheAdminFlagOverOwnerSocket(t *testing.T) {
+	deps := newDeps(t)
+	path := filepath.Join(t.TempDir(), "admin.sock")
+	serve(t, listen(t, path), deps)
+	invite, err := deps.Identity.CreateInvitation(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ceremony, err := deps.Identity.BeginRegistration(t.Context(), identity.RegistrationInput{Invitation: invite.Token, Name: "Alice", BrowserContext: "browser"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	account, err := deps.Identity.FinishRegistration(t.Context(), ceremony.ID, "browser", passkeytest.New(t).Registration(t, ceremony.Creation, "https://falky.example"), "Laptop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := account.Session.Visitor.ID
+	c := admin.NewClient(path)
+	admins := func() []bool {
+		t.Helper()
+		accounts, err := c.Accounts(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var flags []bool
+		for _, a := range accounts {
+			flags = append(flags, a.Admin)
+		}
+		return flags
+	}
+	if got := admins(); !slices.Equal(got, []bool{false}) {
+		t.Fatalf("admin flags = %v, want a new account without it", got)
+	}
+	if err := c.GrantAdmin(t.Context(), id); err != nil {
+		t.Fatal(err)
+	}
+	if got := admins(); !slices.Equal(got, []bool{true}) {
+		t.Fatalf("admin flags after grant = %v, want it", got)
+	}
+	if err := c.GrantAdmin(t.Context(), id); err != nil {
+		t.Errorf("granting again = %v, want success", err)
+	}
+	if err := c.RevokeAdmin(t.Context(), id); err != nil {
+		t.Fatal(err)
+	}
+	if got := admins(); !slices.Equal(got, []bool{false}) {
+		t.Fatalf("admin flags after revoke = %v, want none", got)
+	}
+	for name, change := range map[string]func(context.Context, string) error{"grant": c.GrantAdmin, "revoke": c.RevokeAdmin} {
+		if err := change(t.Context(), "no-such-account"); err == nil || !strings.Contains(err.Error(), `no account has the ID "no-such-account"`) {
+			t.Errorf("%s for an unknown account = %v, want it named as unknown", name, err)
+		}
+	}
+	if err := c.DisableAccount(t.Context(), id); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.GrantAdmin(t.Context(), id); err == nil || !strings.Contains(err.Error(), "is disabled") {
+		t.Errorf("grant to a disabled account = %v, want a refusal saying it is disabled", err)
+	}
+}

@@ -168,14 +168,14 @@ it('keeps same-owner drafts during guest upgrade, but clears old identity data a
   seam.api.rooms.mockResolvedValue([{ id: 'room', name: 'Lounge', occupancy: [] }]);
   setState({ chats: { room: { messages: [], pending: [{ requestKey: 'pending', roomId: 'room', body: 'Draft', attachments: [{ id: 'pending-image', contentUrl: 'blob:pending' } as never], failed: false, reason: '' }], hasOlder: false, loadingOlder: false, loaded: true, unread: 0 } } });
   const epoch = app.beginSessionChange();
-  await app.adoptSession({ visitor: me(), kind: 'account', expiresAt: '2027-02-01T00:00:00Z' }, epoch);
+  await app.adoptSession({ visitor: me(), kind: 'account', admin: false, expiresAt: '2027-02-01T00:00:00Z' }, epoch);
   expect(getState().uploads.room?.[0]?.previewUrl).toBe('blob:ready');
   expect(getState().ownerRevision).toBe(before);
   expect(getState().chats.room?.pending[0]).toMatchObject({ body: 'Draft', failed: true });
   expect(revoke).not.toHaveBeenCalled();
   expect(getState().accountSession?.kind).toBe('account');
   const next = app.beginSessionChange();
-  await app.adoptSession({ visitor: { ...me(), id: 'other', colour: colour('moss', 1, 'other') }, kind: 'account' }, next);
+  await app.adoptSession({ visitor: { ...me(), id: 'other', colour: colour('moss', 1, 'other') }, kind: 'account', admin: false }, next);
   expect(getState().uploads).toEqual({});
   expect(getState().chatOpen).toBe(false);
   expect(getState().ownerRevision).toBe(before + 1);
@@ -195,7 +195,7 @@ it('pauses old Main effects/actions before finish and ignores stale live callbac
   expect(await app.rename('Old owner name')).toBeTruthy();
   expect(seam.api.rename).not.toHaveBeenCalled();
   expect(seam.api.messages).toHaveBeenCalledTimes(reads);
-  await app.adoptSession({ visitor: { ...me(), id: 'new', colour: colour('rose', 1, 'new') }, kind: 'account' }, epoch);
+  await app.adoptSession({ visitor: { ...me(), id: 'new', colour: colour('rose', 1, 'new') }, kind: 'account', admin: false }, epoch);
   previousLive.onRevoked(); previousLive.onEvent(event('moss', 99));
   expect(getState().phase).toBe('ready'); expect(getState().visitor?.id).toBe('new');
   expect(getState().colours.self).toBeUndefined(); expect(getState().sessionPaused).toBe(false);

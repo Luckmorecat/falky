@@ -358,7 +358,7 @@ type AccountEmpty = map[string]interface{}
 
 // AccountEnrollment A new session and any freshly generated recovery phrase. Once the identity change commits, these credentials are returned even if subsequent live or voice enforcement fails. Enforcement is attempted immediately, failures are logged, and maintenance retries pending enforcement and cleanup.
 //
-// Example: {"recoveryCodes":["acid acorn acre acts afar affix aged agent agile aging agony ahead"],"session":{"expiresAt":"2027-02-07T12:00:00Z","kind":"account","visitor":{"colour":{"palette":"sky","revision":1,"visitorId":"account-id"},"id":"account-id","name":"Alice","nameTaken":false}}}
+// Example: {"recoveryCodes":["acid acorn acre acts afar affix aged agent agile aging agony ahead"],"session":{"admin":false,"expiresAt":"2027-02-07T12:00:00Z","kind":"account","visitor":{"colour":{"palette":"sky","revision":1,"visitorId":"account-id"},"id":"account-id","name":"Alice","nameTaken":false}}}
 type AccountEnrollment struct {
 	// RecoveryCodes Exactly one fresh twelve-word recovery phrase on registration or recovery; empty on sign-in.
 	//
@@ -367,7 +367,7 @@ type AccountEnrollment struct {
 
 	// Session Identity kind and absolute session lifetime.
 	//
-	// Example: {"expiresAt":"2027-02-07T12:00:00Z","kind":"account","visitor":{"colour":{"palette":"sky","revision":1,"visitorId":"account-id"},"id":"account-id","name":"Alice","nameTaken":false}}
+	// Example: {"admin":false,"expiresAt":"2027-02-07T12:00:00Z","kind":"account","visitor":{"colour":{"palette":"sky","revision":1,"visitorId":"account-id"},"id":"account-id","name":"Alice","nameTaken":false}}
 	Session AccountSession `json:"session"`
 }
 
@@ -423,8 +423,13 @@ type AccountPasskeys struct {
 
 // AccountSession Identity kind and absolute session lifetime.
 //
-// Example: {"expiresAt":"2027-02-07T12:00:00Z","kind":"account","visitor":{"colour":{"palette":"sky","revision":1,"visitorId":"account-id"},"id":"account-id","name":"Alice","nameTaken":false}}
+// Example: {"admin":false,"expiresAt":"2027-02-07T12:00:00Z","kind":"account","visitor":{"colour":{"palette":"sky","revision":1,"visitorId":"account-id"},"id":"account-id","name":"Alice","nameTaken":false}}
 type AccountSession struct {
+	// Admin Whether this session's own account is an admin, read on every request; always false for a guest. No other response says whether an identity is an admin.
+	//
+	// Example: false
+	Admin bool `json:"admin"`
+
 	// ExpiresAt Absolute server-side expiry for guest and account sessions; ordinary activity does not extend it.
 	//
 	// Example: 2027-02-07T12:00:00Z
@@ -443,6 +448,125 @@ type AccountSession struct {
 //
 // Example: account
 type AccountSessionKind string
+
+// AdminAccessLink The access link guests enter through.
+type AdminAccessLink struct {
+	// Link The whole link, its secret included.
+	//
+	// Example: https://falky.example/#k=secret
+	Link string `json:"link"`
+}
+
+// AdminAccount An account as admins see it.
+type AdminAccount struct {
+	// Admin Whether the account is an admin.
+	//
+	// Example: false
+	Admin bool `json:"admin"`
+
+	// Disabled Whether the account is disabled, which is permanent.
+	//
+	// Example: false
+	Disabled bool `json:"disabled"`
+
+	// Id The account's ID, the same as its visitor ID.
+	//
+	// Example: 01JBX6Z8Q3M5W2K7R9T4V1C0DE
+	Id string `json:"id"`
+
+	// Name The account's name.
+	//
+	// Example: Alice
+	Name string `json:"name"`
+}
+
+// AdminAccountList Every account.
+type AdminAccountList struct {
+	// Accounts The accounts, oldest first.
+	//
+	// Example: [{"admin":true,"disabled":false,"id":"01JBX6Z8Q3M5W2K7R9T4V1C0DE","name":"Alice"}]
+	Accounts []AdminAccount `json:"accounts"`
+}
+
+// AdminInvitation An account invitation by reference. It never carries the bearer link.
+type AdminInvitation struct {
+	// CreatedAt When it was created.
+	//
+	// Example: 2026-11-09T12:00:00Z
+	CreatedAt time.Time `json:"createdAt"`
+
+	// ExpiresAt When it stops registering accounts, seven days after creation.
+	//
+	// Example: 2026-11-16T12:00:00Z
+	ExpiresAt time.Time `json:"expiresAt"`
+
+	// Id The invitation's reference.
+	//
+	// Example: 01JBX9D5P3G7J9L1Q4S6U8W0ZA
+	Id string `json:"id"`
+
+	// Redeemed Whether an account was registered with it.
+	//
+	// Example: false
+	Redeemed bool `json:"redeemed"`
+
+	// Revoked Whether it was revoked.
+	//
+	// Example: false
+	Revoked bool `json:"revoked"`
+}
+
+// AdminInvitationList Every account invitation.
+type AdminInvitationList struct {
+	// Invitations The invitations, oldest first.
+	//
+	// Example: [{"createdAt":"2026-11-09T12:00:00Z","expiresAt":"2026-11-16T12:00:00Z","id":"01JBX9D5P3G7J9L1Q4S6U8W0ZA","redeemed":false,"revoked":false}]
+	Invitations []AdminInvitation `json:"invitations"`
+}
+
+// AdminNewInvitation A new account invitation with its single-use link, shown only this once.
+type AdminNewInvitation struct {
+	// CreatedAt When it was created.
+	//
+	// Example: 2026-11-09T12:00:00Z
+	CreatedAt time.Time `json:"createdAt"`
+
+	// ExpiresAt When it stops registering accounts.
+	//
+	// Example: 2026-11-16T12:00:00Z
+	ExpiresAt time.Time `json:"expiresAt"`
+
+	// Id The invitation's reference.
+	//
+	// Example: 01JBX9D5P3G7J9L1Q4S6U8W0ZA
+	Id string `json:"id"`
+
+	// Link The single-use link that registers one account.
+	//
+	// Example: https://falky.example/#invite=token
+	Link string `json:"link"`
+}
+
+// AdminRoom A room as it is after a change.
+type AdminRoom struct {
+	// Id The room's ID, a ULID; it never changes.
+	//
+	// Example: 01JBX7A2K9D4F6H8M0P3R5T7VW
+	Id string `json:"id"`
+
+	// Name The room's name.
+	//
+	// Example: Lounge
+	Name string `json:"name"`
+}
+
+// AdminRoomName The name to give a room.
+type AdminRoomName struct {
+	// Name A visitor's name: 1 to 32 characters once leading and trailing white space is trimmed, with no control characters (the bidirectional controls included). Names are compared trimmed and case-insensitively, so `" Bob "` and `bob` are the same name. The server checks these rules and answers `invalid_name`.
+	//
+	// Example: Bob
+	Name Name `json:"name"`
+}
 
 // Attachment Private metadata. Availability is ready (owned draft), posted, expired, or cancelled. Metadata survives expiry; private drafts retain expiresAt through expiry or cancellation. Posted records omit it. Content URL always requires the current visitor cookie.
 type Attachment struct {
@@ -644,7 +768,7 @@ type EnterRequest struct {
 
 // Error The body of every error response.
 type Error struct {
-	// Code Device approval also uses `invalid_proof` (generic authorization failure), `account_switch_required`, `already_signed_in`, `pending_request_cap` and `signin_conflict` (409 conflicts). Stable, machine-readable error code: `not_found` (no such route), `invalid_request` (the request does not match the contract), `internal` (the server failed), `visitor_required` (no valid visitor cookie), `invalid_link` (wrong access link secret), `invalid_name` (a name breaks the name rules), `name_taken` (another visitor holds the name), `rate_limited` (too many requests), `room_not_found` (no such room), `invalid_message` (a message body breaks the message rules), `request_key_reused` (a request key was already used for another message), `origin_forbidden` (a request from a forbidden origin), `room_full` (a room's voice admits no more participants) or `voice_unavailable` (the server cannot reach LiveKit). Attachment operations also use `attachment_not_found`, `attachment_expired`, `invalid_attachments`, `attachment_too_large`, `invalid_image`, `image_dimensions`, `attachment_busy`, `attachment_capacity`, `attachment_processing`, `attachment_unavailable` and `upload_timeout`; each operation documents their status and meaning.
+	// Code Device approval also uses `invalid_proof` (generic authorization failure), `account_switch_required`, `already_signed_in`, `pending_request_cap` and `signin_conflict` (409 conflicts). Stable, machine-readable error code: `not_found` (no such route), `invalid_request` (the request does not match the contract), `internal` (the server failed), `visitor_required` (no valid visitor cookie), `invalid_link` (wrong access link secret), `invalid_name` (a name breaks the name rules), `name_taken` (another visitor holds the name), `rate_limited` (too many requests), `room_not_found` (no such room), `invalid_message` (a message body breaks the message rules), `request_key_reused` (a request key was already used for another message), `origin_forbidden` (a request from a forbidden origin), `room_full` (a room's voice admits no more participants) or `voice_unavailable` (the server cannot reach LiveKit). Attachment operations also use `attachment_not_found`, `attachment_expired`, `invalid_attachments`, `attachment_too_large`, `invalid_image`, `image_dimensions`, `attachment_busy`, `attachment_capacity`, `attachment_processing`, `attachment_unavailable` and `upload_timeout`; each operation documents their status and meaning. Admin operations also use `admin_required`, `recent_proof_required`, `invitation_not_found`, `account_not_found` and `account_is_admin`.
 	//
 	// Example: not_found
 	Code string `json:"code"`
@@ -965,7 +1089,7 @@ type RecoveryCodes struct {
 //
 // Example: {"invitation":"opaque-value","name":"opaque-value"}
 type RegistrationBegin struct {
-	// Invitation Single-use seven-day operator invitation bearer.
+	// Invitation Single-use seven-day invitation bearer, issued by the operator or an admin.
 	//
 	// Example: opaque-value
 	Invitation string `json:"invitation"`
@@ -1321,6 +1445,9 @@ type Reaction = MessageReaction
 // RoomId Example: 01JBX7A2K9D4F6H8M0P3R5T7VW
 type RoomId = string
 
+// AdminRefused The body of every error response.
+type AdminRefused = Error
+
 // InvalidName The body of every error response.
 type InvalidName = Error
 
@@ -1417,6 +1544,12 @@ type FinishSignInRequestJSONRequestBody = SignInFinishInput
 
 // ResendSignInRequestJSONRequestBody defines body for ResendSignInRequest for application/json ContentType.
 type ResendSignInRequestJSONRequestBody = SignInToken
+
+// AdminCreateRoomJSONRequestBody defines body for AdminCreateRoom for application/json ContentType.
+type AdminCreateRoomJSONRequestBody = AdminRoomName
+
+// AdminRenameRoomJSONRequestBody defines body for AdminRenameRoom for application/json ContentType.
+type AdminRenameRoomJSONRequestBody = AdminRoomName
 
 // EnterJSONRequestBody defines body for Enter for application/json ContentType.
 type EnterJSONRequestBody = EnterRequest
@@ -2179,6 +2312,91 @@ type ClientInterface interface {
 	// Corresponds with POST /api/accounts/signin-requests/{requestId}/resend (the `ResendSignInRequest` operationId).
 	ResendSignInRequest(ctx context.Context, requestId string, body ResendSignInRequestJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// AdminListAccounts List accounts.
+	//
+	// Lists every account, oldest first, with whether it is disabled and whether it is an admin. Requires an admin account with a recent passkey proof.
+	//
+	// Corresponds with GET /api/admin/accounts (the `AdminListAccounts` operationId).
+	AdminListAccounts(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminDisableAccount Disable an account, permanently.
+	//
+	// Disables an account as `falky account disable` does: its sessions, live-update connections, voice and pending recovery end, and it can never sign in again. An admin account, the caller's own included, is refused and nothing changes. Requires an admin account with a recent passkey proof.
+	//
+	// Corresponds with POST /api/admin/accounts/{accountId}/disable (the `AdminDisableAccount` operationId).
+	AdminDisableAccount(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminListInvitations List account invitations.
+	//
+	// Lists every account invitation by reference, oldest first, without its bearer link, which is shown only once when created. Requires an admin account with a recent passkey proof.
+	//
+	// Corresponds with GET /api/admin/invitations (the `AdminListInvitations` operationId).
+	AdminListInvitations(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminCreateInvitation Create an account invitation.
+	//
+	// Creates a seven-day single-use account invitation as `falky invitation create` does. The response is the only time its link is shown. Requires an admin account with a recent passkey proof.
+	//
+	// Corresponds with POST /api/admin/invitations (the `AdminCreateInvitation` operationId).
+	AdminCreateInvitation(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminRevokeInvitation Revoke an account invitation.
+	//
+	// Revokes a pending invitation as `falky invitation revoke` does; its link no longer registers an account. Requires an admin account with a recent passkey proof.
+	//
+	// Corresponds with DELETE /api/admin/invitations/{invitationId} (the `AdminRevokeInvitation` operationId).
+	AdminRevokeInvitation(ctx context.Context, invitationId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminGetAccessLink Read the access link.
+	//
+	// Returns the current access link guests enter through, as `falky link show` prints it. Requires an admin account with a recent passkey proof.
+	//
+	// Corresponds with GET /api/admin/link (the `AdminGetAccessLink` operationId).
+	AdminGetAccessLink(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminRotateAccessLink Replace the access link.
+	//
+	// Replaces the access link as `falky link rotate` does: every guest cookie of the old link is refused from now on, guests' live-update connections close with `access.revoked` and their voice ends. Accounts keep their sessions, live updates and voice. Requires an admin account with a recent passkey proof.
+	//
+	// Corresponds with POST /api/admin/link/rotate (the `AdminRotateAccessLink` operationId).
+	AdminRotateAccessLink(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminCreateRoomWithBody Create a room.
+	//
+	// Creates a room as `falky room create` does; connected visitors receive it as `room.changed`. Requires an admin account with a recent passkey proof.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/admin/rooms (the `AdminCreateRoom` operationId).
+	AdminCreateRoomWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminCreateRoom Create a room.
+	//
+	// Creates a room as `falky room create` does; connected visitors receive it as `room.changed`. Requires an admin account with a recent passkey proof.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/admin/rooms (the `AdminCreateRoom` operationId).
+	AdminCreateRoom(ctx context.Context, body AdminCreateRoomJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminRenameRoomWithBody Rename a room.
+	//
+	// Renames a room as `falky room rename` does; connected visitors receive the new name as `room.changed`. A room may change the case of its own name. Requires an admin account with a recent passkey proof.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /api/admin/rooms/{id} (the `AdminRenameRoom` operationId).
+	AdminRenameRoomWithBody(ctx context.Context, id RoomId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminRenameRoom Rename a room.
+	//
+	// Renames a room as `falky room rename` does; connected visitors receive the new name as `room.changed`. A room may change the case of its own name. Requires an admin account with a recent passkey proof.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /api/admin/rooms/{id} (the `AdminRenameRoom` operationId).
+	AdminRenameRoom(ctx context.Context, id RoomId, body AdminRenameRoomJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// EnterWithBody Enter with the access link's secret and a name.
 	//
 	// Exchanges the secret from the access link (the `k` value in its URL fragment) and a name for a new guest, and sets the visitor cookie. Account names remain reserved even while offline or disabled and cannot be claimed by guests. The guest's name is reserved against other guests for 60 seconds; opening live updates (`GET /api/live`) holds it while connected. Account registration or rename may claim a guest's name, assigning that guest a replacement and refreshing connected clients. Attempts are limited per client IP, whether they succeed or not.
@@ -2242,7 +2460,7 @@ type ClientInterface interface {
 
 	// ListRooms List every room with its occupancy.
 	//
-	// Returns every room, in the order they were created, each with the participants in its voice. The operator creates and renames rooms.
+	// Returns every room, in the order they were created, each with the participants in its voice. The operator or an admin creates and renames rooms.
 	//
 	// Corresponds with GET /api/rooms (the `ListRooms` operationId).
 	ListRooms(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -3343,6 +3561,201 @@ func (c *Client) ResendSignInRequest(ctx context.Context, requestId string, body
 	return c.Client.Do(req)
 }
 
+// AdminListAccounts List accounts.
+//
+// Lists every account, oldest first, with whether it is disabled and whether it is an admin. Requires an admin account with a recent passkey proof.
+//
+// Corresponds with GET /api/admin/accounts (the `AdminListAccounts` operationId).
+func (c *Client) AdminListAccounts(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminListAccountsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminDisableAccount Disable an account, permanently.
+//
+// Disables an account as `falky account disable` does: its sessions, live-update connections, voice and pending recovery end, and it can never sign in again. An admin account, the caller's own included, is refused and nothing changes. Requires an admin account with a recent passkey proof.
+//
+// Corresponds with POST /api/admin/accounts/{accountId}/disable (the `AdminDisableAccount` operationId).
+func (c *Client) AdminDisableAccount(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminDisableAccountRequest(c.Server, accountId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminListInvitations List account invitations.
+//
+// Lists every account invitation by reference, oldest first, without its bearer link, which is shown only once when created. Requires an admin account with a recent passkey proof.
+//
+// Corresponds with GET /api/admin/invitations (the `AdminListInvitations` operationId).
+func (c *Client) AdminListInvitations(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminListInvitationsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminCreateInvitation Create an account invitation.
+//
+// Creates a seven-day single-use account invitation as `falky invitation create` does. The response is the only time its link is shown. Requires an admin account with a recent passkey proof.
+//
+// Corresponds with POST /api/admin/invitations (the `AdminCreateInvitation` operationId).
+func (c *Client) AdminCreateInvitation(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminCreateInvitationRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminRevokeInvitation Revoke an account invitation.
+//
+// Revokes a pending invitation as `falky invitation revoke` does; its link no longer registers an account. Requires an admin account with a recent passkey proof.
+//
+// Corresponds with DELETE /api/admin/invitations/{invitationId} (the `AdminRevokeInvitation` operationId).
+func (c *Client) AdminRevokeInvitation(ctx context.Context, invitationId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminRevokeInvitationRequest(c.Server, invitationId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminGetAccessLink Read the access link.
+//
+// Returns the current access link guests enter through, as `falky link show` prints it. Requires an admin account with a recent passkey proof.
+//
+// Corresponds with GET /api/admin/link (the `AdminGetAccessLink` operationId).
+func (c *Client) AdminGetAccessLink(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminGetAccessLinkRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminRotateAccessLink Replace the access link.
+//
+// Replaces the access link as `falky link rotate` does: every guest cookie of the old link is refused from now on, guests' live-update connections close with `access.revoked` and their voice ends. Accounts keep their sessions, live updates and voice. Requires an admin account with a recent passkey proof.
+//
+// Corresponds with POST /api/admin/link/rotate (the `AdminRotateAccessLink` operationId).
+func (c *Client) AdminRotateAccessLink(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminRotateAccessLinkRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminCreateRoomWithBody Create a room.
+//
+// Creates a room as `falky room create` does; connected visitors receive it as `room.changed`. Requires an admin account with a recent passkey proof.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/admin/rooms (the `AdminCreateRoom` operationId).
+func (c *Client) AdminCreateRoomWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminCreateRoomRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminCreateRoom Create a room.
+//
+// Creates a room as `falky room create` does; connected visitors receive it as `room.changed`. Requires an admin account with a recent passkey proof.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/admin/rooms (the `AdminCreateRoom` operationId).
+func (c *Client) AdminCreateRoom(ctx context.Context, body AdminCreateRoomJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminCreateRoomRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminRenameRoomWithBody Rename a room.
+//
+// Renames a room as `falky room rename` does; connected visitors receive the new name as `room.changed`. A room may change the case of its own name. Requires an admin account with a recent passkey proof.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /api/admin/rooms/{id} (the `AdminRenameRoom` operationId).
+func (c *Client) AdminRenameRoomWithBody(ctx context.Context, id RoomId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminRenameRoomRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminRenameRoom Rename a room.
+//
+// Renames a room as `falky room rename` does; connected visitors receive the new name as `room.changed`. A room may change the case of its own name. Requires an admin account with a recent passkey proof.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /api/admin/rooms/{id} (the `AdminRenameRoom` operationId).
+func (c *Client) AdminRenameRoom(ctx context.Context, id RoomId, body AdminRenameRoomJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminRenameRoomRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // EnterWithBody Enter with the access link's secret and a name.
 //
 // Exchanges the secret from the access link (the `k` value in its URL fragment) and a name for a new guest, and sets the visitor cookie. Account names remain reserved even while offline or disabled and cannot be claimed by guests. The guest's name is reserved against other guests for 60 seconds; opening live updates (`GET /api/live`) holds it while connected. Account registration or rename may claim a guest's name, assigning that guest a replacement and refreshing connected clients. Attempts are limited per client IP, whether they succeed or not.
@@ -3476,7 +3889,7 @@ func (c *Client) SetMyColour(ctx context.Context, body SetMyColourJSONRequestBod
 
 // ListRooms List every room with its occupancy.
 //
-// Returns every room, in the order they were created, each with the participants in its voice. The operator creates and renames rooms.
+// Returns every room, in the order they were created, each with the participants in its voice. The operator or an admin creates and renames rooms.
 //
 // Corresponds with GET /api/rooms (the `ListRooms` operationId).
 func (c *Client) ListRooms(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -4930,6 +5343,296 @@ func NewResendSignInRequestRequestWithBody(server string, requestId string, cont
 	return req, nil
 }
 
+// NewAdminListAccountsRequest constructs an http.Request for the AdminListAccounts method
+func NewAdminListAccountsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/admin/accounts")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAdminDisableAccountRequest constructs an http.Request for the AdminDisableAccount method
+func NewAdminDisableAccountRequest(server string, accountId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "accountId", accountId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/admin/accounts/%s/disable", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAdminListInvitationsRequest constructs an http.Request for the AdminListInvitations method
+func NewAdminListInvitationsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/admin/invitations")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAdminCreateInvitationRequest constructs an http.Request for the AdminCreateInvitation method
+func NewAdminCreateInvitationRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/admin/invitations")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAdminRevokeInvitationRequest constructs an http.Request for the AdminRevokeInvitation method
+func NewAdminRevokeInvitationRequest(server string, invitationId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "invitationId", invitationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/admin/invitations/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAdminGetAccessLinkRequest constructs an http.Request for the AdminGetAccessLink method
+func NewAdminGetAccessLinkRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/admin/link")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAdminRotateAccessLinkRequest constructs an http.Request for the AdminRotateAccessLink method
+func NewAdminRotateAccessLinkRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/admin/link/rotate")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAdminCreateRoomRequest calls the generic AdminCreateRoom builder with application/json body
+func NewAdminCreateRoomRequest(server string, body AdminCreateRoomJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAdminCreateRoomRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewAdminCreateRoomRequestWithBody constructs an http.Request for the AdminCreateRoom method, with any body, and a specified content type
+func NewAdminCreateRoomRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/admin/rooms")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewAdminRenameRoomRequest calls the generic AdminRenameRoom builder with application/json body
+func NewAdminRenameRoomRequest(server string, id RoomId, body AdminRenameRoomJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAdminRenameRoomRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewAdminRenameRoomRequestWithBody constructs an http.Request for the AdminRenameRoom method, with any body, and a specified content type
+func NewAdminRenameRoomRequestWithBody(server string, id RoomId, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/admin/rooms/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewEnterRequest calls the generic Enter builder with application/json body
 func NewEnterRequest(server string, body EnterJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -6110,6 +6813,105 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /api/accounts/signin-requests/{requestId}/resend (the `ResendSignInRequest` operationId).
 	ResendSignInRequestWithResponse(ctx context.Context, requestId string, body ResendSignInRequestJSONRequestBody, reqEditors ...RequestEditorFn) (*ResendSignInRequestResponse, error)
 
+	// AdminListAccountsWithResponse List accounts.
+	//
+	// Lists every account, oldest first, with whether it is disabled and whether it is an admin. Requires an admin account with a recent passkey proof.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/admin/accounts (the `AdminListAccounts` operationId).
+	AdminListAccountsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminListAccountsResponse, error)
+
+	// AdminDisableAccountWithResponse Disable an account, permanently.
+	//
+	// Disables an account as `falky account disable` does: its sessions, live-update connections, voice and pending recovery end, and it can never sign in again. An admin account, the caller's own included, is refused and nothing changes. Requires an admin account with a recent passkey proof.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/admin/accounts/{accountId}/disable (the `AdminDisableAccount` operationId).
+	AdminDisableAccountWithResponse(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*AdminDisableAccountResponse, error)
+
+	// AdminListInvitationsWithResponse List account invitations.
+	//
+	// Lists every account invitation by reference, oldest first, without its bearer link, which is shown only once when created. Requires an admin account with a recent passkey proof.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/admin/invitations (the `AdminListInvitations` operationId).
+	AdminListInvitationsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminListInvitationsResponse, error)
+
+	// AdminCreateInvitationWithResponse Create an account invitation.
+	//
+	// Creates a seven-day single-use account invitation as `falky invitation create` does. The response is the only time its link is shown. Requires an admin account with a recent passkey proof.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/admin/invitations (the `AdminCreateInvitation` operationId).
+	AdminCreateInvitationWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminCreateInvitationResponse, error)
+
+	// AdminRevokeInvitationWithResponse Revoke an account invitation.
+	//
+	// Revokes a pending invitation as `falky invitation revoke` does; its link no longer registers an account. Requires an admin account with a recent passkey proof.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /api/admin/invitations/{invitationId} (the `AdminRevokeInvitation` operationId).
+	AdminRevokeInvitationWithResponse(ctx context.Context, invitationId string, reqEditors ...RequestEditorFn) (*AdminRevokeInvitationResponse, error)
+
+	// AdminGetAccessLinkWithResponse Read the access link.
+	//
+	// Returns the current access link guests enter through, as `falky link show` prints it. Requires an admin account with a recent passkey proof.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/admin/link (the `AdminGetAccessLink` operationId).
+	AdminGetAccessLinkWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminGetAccessLinkResponse, error)
+
+	// AdminRotateAccessLinkWithResponse Replace the access link.
+	//
+	// Replaces the access link as `falky link rotate` does: every guest cookie of the old link is refused from now on, guests' live-update connections close with `access.revoked` and their voice ends. Accounts keep their sessions, live updates and voice. Requires an admin account with a recent passkey proof.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/admin/link/rotate (the `AdminRotateAccessLink` operationId).
+	AdminRotateAccessLinkWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminRotateAccessLinkResponse, error)
+
+	// AdminCreateRoomWithBodyWithResponse Create a room.
+	//
+	// Creates a room as `falky room create` does; connected visitors receive it as `room.changed`. Requires an admin account with a recent passkey proof.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/admin/rooms (the `AdminCreateRoom` operationId).
+	AdminCreateRoomWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminCreateRoomResponse, error)
+
+	// AdminCreateRoomWithResponse Create a room.
+	//
+	// Creates a room as `falky room create` does; connected visitors receive it as `room.changed`. Requires an admin account with a recent passkey proof.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/admin/rooms (the `AdminCreateRoom` operationId).
+	AdminCreateRoomWithResponse(ctx context.Context, body AdminCreateRoomJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminCreateRoomResponse, error)
+
+	// AdminRenameRoomWithBodyWithResponse Rename a room.
+	//
+	// Renames a room as `falky room rename` does; connected visitors receive the new name as `room.changed`. A room may change the case of its own name. Requires an admin account with a recent passkey proof.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /api/admin/rooms/{id} (the `AdminRenameRoom` operationId).
+	AdminRenameRoomWithBodyWithResponse(ctx context.Context, id RoomId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminRenameRoomResponse, error)
+
+	// AdminRenameRoomWithResponse Rename a room.
+	//
+	// Renames a room as `falky room rename` does; connected visitors receive the new name as `room.changed`. A room may change the case of its own name. Requires an admin account with a recent passkey proof.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /api/admin/rooms/{id} (the `AdminRenameRoom` operationId).
+	AdminRenameRoomWithResponse(ctx context.Context, id RoomId, body AdminRenameRoomJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminRenameRoomResponse, error)
+
 	// EnterWithBodyWithResponse Enter with the access link's secret and a name.
 	//
 	// Exchanges the secret from the access link (the `k` value in its URL fragment) and a name for a new guest, and sets the visitor cookie. Account names remain reserved even while offline or disabled and cannot be claimed by guests. The guest's name is reserved against other guests for 60 seconds; opening live updates (`GET /api/live`) holds it while connected. Account registration or rename may claim a guest's name, assigning that guest a replacement and refreshing connected clients. Attempts are limited per client IP, whether they succeed or not.
@@ -6175,7 +6977,7 @@ type ClientWithResponsesInterface interface {
 
 	// ListRoomsWithResponse List every room with its occupancy.
 	//
-	// Returns every room, in the order they were created, each with the participants in its voice. The operator creates and renames rooms.
+	// Returns every room, in the order they were created, each with the participants in its voice. The operator or an admin creates and renames rooms.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -8022,6 +8824,606 @@ func (r ResendSignInRequestResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ResendSignInRequestResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminListAccountsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AdminAccountList
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *VisitorRequired
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *AdminRefused
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AdminListAccountsResponse) GetJSON200() *AdminAccountList {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r AdminListAccountsResponse) GetJSON401() *VisitorRequired {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r AdminListAccountsResponse) GetJSON403() *AdminRefused {
+	return r.JSON403
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r AdminListAccountsResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminListAccountsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminListAccountsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminListAccountsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminListAccountsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminDisableAccountResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *VisitorRequired
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *AdminRefused
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Error
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r AdminDisableAccountResponse) GetJSON401() *VisitorRequired {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r AdminDisableAccountResponse) GetJSON403() *AdminRefused {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r AdminDisableAccountResponse) GetJSON404() *Error {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r AdminDisableAccountResponse) GetJSON409() *Error {
+	return r.JSON409
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r AdminDisableAccountResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminDisableAccountResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminDisableAccountResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminDisableAccountResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminDisableAccountResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminListInvitationsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AdminInvitationList
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *VisitorRequired
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *AdminRefused
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AdminListInvitationsResponse) GetJSON200() *AdminInvitationList {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r AdminListInvitationsResponse) GetJSON401() *VisitorRequired {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r AdminListInvitationsResponse) GetJSON403() *AdminRefused {
+	return r.JSON403
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r AdminListInvitationsResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminListInvitationsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminListInvitationsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminListInvitationsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminListInvitationsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminCreateInvitationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *AdminNewInvitation
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *VisitorRequired
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *AdminRefused
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r AdminCreateInvitationResponse) GetJSON201() *AdminNewInvitation {
+	return r.JSON201
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r AdminCreateInvitationResponse) GetJSON401() *VisitorRequired {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r AdminCreateInvitationResponse) GetJSON403() *AdminRefused {
+	return r.JSON403
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r AdminCreateInvitationResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminCreateInvitationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminCreateInvitationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminCreateInvitationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminCreateInvitationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminRevokeInvitationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *VisitorRequired
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *AdminRefused
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r AdminRevokeInvitationResponse) GetJSON401() *VisitorRequired {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r AdminRevokeInvitationResponse) GetJSON403() *AdminRefused {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r AdminRevokeInvitationResponse) GetJSON404() *Error {
+	return r.JSON404
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r AdminRevokeInvitationResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminRevokeInvitationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminRevokeInvitationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminRevokeInvitationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminRevokeInvitationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminGetAccessLinkResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AdminAccessLink
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *VisitorRequired
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *AdminRefused
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AdminGetAccessLinkResponse) GetJSON200() *AdminAccessLink {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r AdminGetAccessLinkResponse) GetJSON401() *VisitorRequired {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r AdminGetAccessLinkResponse) GetJSON403() *AdminRefused {
+	return r.JSON403
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r AdminGetAccessLinkResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminGetAccessLinkResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminGetAccessLinkResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminGetAccessLinkResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminGetAccessLinkResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminRotateAccessLinkResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AdminAccessLink
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *VisitorRequired
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *AdminRefused
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AdminRotateAccessLinkResponse) GetJSON200() *AdminAccessLink {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r AdminRotateAccessLinkResponse) GetJSON401() *VisitorRequired {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r AdminRotateAccessLinkResponse) GetJSON403() *AdminRefused {
+	return r.JSON403
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r AdminRotateAccessLinkResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminRotateAccessLinkResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminRotateAccessLinkResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminRotateAccessLinkResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminRotateAccessLinkResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminCreateRoomResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *AdminRoom
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *InvalidName
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *VisitorRequired
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *AdminRefused
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Error
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r AdminCreateRoomResponse) GetJSON201() *AdminRoom {
+	return r.JSON201
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r AdminCreateRoomResponse) GetJSON400() *InvalidName {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r AdminCreateRoomResponse) GetJSON401() *VisitorRequired {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r AdminCreateRoomResponse) GetJSON403() *AdminRefused {
+	return r.JSON403
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r AdminCreateRoomResponse) GetJSON409() *Error {
+	return r.JSON409
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r AdminCreateRoomResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminCreateRoomResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminCreateRoomResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminCreateRoomResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminCreateRoomResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminRenameRoomResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AdminRoom
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *InvalidName
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *VisitorRequired
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *AdminRefused
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *RoomNotFound
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Error
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AdminRenameRoomResponse) GetJSON200() *AdminRoom {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r AdminRenameRoomResponse) GetJSON400() *InvalidName {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r AdminRenameRoomResponse) GetJSON401() *VisitorRequired {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r AdminRenameRoomResponse) GetJSON403() *AdminRefused {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r AdminRenameRoomResponse) GetJSON404() *RoomNotFound {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r AdminRenameRoomResponse) GetJSON409() *Error {
+	return r.JSON409
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r AdminRenameRoomResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminRenameRoomResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminRenameRoomResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminRenameRoomResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminRenameRoomResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -9925,6 +11327,171 @@ func (c *ClientWithResponses) ResendSignInRequestWithResponse(ctx context.Contex
 	return ParseResendSignInRequestResponse(rsp)
 }
 
+// AdminListAccountsWithResponse List accounts.
+//
+// Lists every account, oldest first, with whether it is disabled and whether it is an admin. Requires an admin account with a recent passkey proof.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/admin/accounts (the `AdminListAccounts` operationId).
+func (c *ClientWithResponses) AdminListAccountsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminListAccountsResponse, error) {
+	rsp, err := c.AdminListAccounts(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminListAccountsResponse(rsp)
+}
+
+// AdminDisableAccountWithResponse Disable an account, permanently.
+//
+// Disables an account as `falky account disable` does: its sessions, live-update connections, voice and pending recovery end, and it can never sign in again. An admin account, the caller's own included, is refused and nothing changes. Requires an admin account with a recent passkey proof.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/admin/accounts/{accountId}/disable (the `AdminDisableAccount` operationId).
+func (c *ClientWithResponses) AdminDisableAccountWithResponse(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*AdminDisableAccountResponse, error) {
+	rsp, err := c.AdminDisableAccount(ctx, accountId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminDisableAccountResponse(rsp)
+}
+
+// AdminListInvitationsWithResponse List account invitations.
+//
+// Lists every account invitation by reference, oldest first, without its bearer link, which is shown only once when created. Requires an admin account with a recent passkey proof.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/admin/invitations (the `AdminListInvitations` operationId).
+func (c *ClientWithResponses) AdminListInvitationsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminListInvitationsResponse, error) {
+	rsp, err := c.AdminListInvitations(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminListInvitationsResponse(rsp)
+}
+
+// AdminCreateInvitationWithResponse Create an account invitation.
+//
+// Creates a seven-day single-use account invitation as `falky invitation create` does. The response is the only time its link is shown. Requires an admin account with a recent passkey proof.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/admin/invitations (the `AdminCreateInvitation` operationId).
+func (c *ClientWithResponses) AdminCreateInvitationWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminCreateInvitationResponse, error) {
+	rsp, err := c.AdminCreateInvitation(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminCreateInvitationResponse(rsp)
+}
+
+// AdminRevokeInvitationWithResponse Revoke an account invitation.
+//
+// Revokes a pending invitation as `falky invitation revoke` does; its link no longer registers an account. Requires an admin account with a recent passkey proof.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /api/admin/invitations/{invitationId} (the `AdminRevokeInvitation` operationId).
+func (c *ClientWithResponses) AdminRevokeInvitationWithResponse(ctx context.Context, invitationId string, reqEditors ...RequestEditorFn) (*AdminRevokeInvitationResponse, error) {
+	rsp, err := c.AdminRevokeInvitation(ctx, invitationId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminRevokeInvitationResponse(rsp)
+}
+
+// AdminGetAccessLinkWithResponse Read the access link.
+//
+// Returns the current access link guests enter through, as `falky link show` prints it. Requires an admin account with a recent passkey proof.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/admin/link (the `AdminGetAccessLink` operationId).
+func (c *ClientWithResponses) AdminGetAccessLinkWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminGetAccessLinkResponse, error) {
+	rsp, err := c.AdminGetAccessLink(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminGetAccessLinkResponse(rsp)
+}
+
+// AdminRotateAccessLinkWithResponse Replace the access link.
+//
+// Replaces the access link as `falky link rotate` does: every guest cookie of the old link is refused from now on, guests' live-update connections close with `access.revoked` and their voice ends. Accounts keep their sessions, live updates and voice. Requires an admin account with a recent passkey proof.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/admin/link/rotate (the `AdminRotateAccessLink` operationId).
+func (c *ClientWithResponses) AdminRotateAccessLinkWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminRotateAccessLinkResponse, error) {
+	rsp, err := c.AdminRotateAccessLink(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminRotateAccessLinkResponse(rsp)
+}
+
+// AdminCreateRoomWithBodyWithResponse Create a room.
+//
+// Creates a room as `falky room create` does; connected visitors receive it as `room.changed`. Requires an admin account with a recent passkey proof.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/admin/rooms (the `AdminCreateRoom` operationId).
+func (c *ClientWithResponses) AdminCreateRoomWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminCreateRoomResponse, error) {
+	rsp, err := c.AdminCreateRoomWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminCreateRoomResponse(rsp)
+}
+
+// AdminCreateRoomWithResponse Create a room.
+//
+// Creates a room as `falky room create` does; connected visitors receive it as `room.changed`. Requires an admin account with a recent passkey proof.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/admin/rooms (the `AdminCreateRoom` operationId).
+func (c *ClientWithResponses) AdminCreateRoomWithResponse(ctx context.Context, body AdminCreateRoomJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminCreateRoomResponse, error) {
+	rsp, err := c.AdminCreateRoom(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminCreateRoomResponse(rsp)
+}
+
+// AdminRenameRoomWithBodyWithResponse Rename a room.
+//
+// Renames a room as `falky room rename` does; connected visitors receive the new name as `room.changed`. A room may change the case of its own name. Requires an admin account with a recent passkey proof.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /api/admin/rooms/{id} (the `AdminRenameRoom` operationId).
+func (c *ClientWithResponses) AdminRenameRoomWithBodyWithResponse(ctx context.Context, id RoomId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminRenameRoomResponse, error) {
+	rsp, err := c.AdminRenameRoomWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminRenameRoomResponse(rsp)
+}
+
+// AdminRenameRoomWithResponse Rename a room.
+//
+// Renames a room as `falky room rename` does; connected visitors receive the new name as `room.changed`. A room may change the case of its own name. Requires an admin account with a recent passkey proof.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /api/admin/rooms/{id} (the `AdminRenameRoom` operationId).
+func (c *ClientWithResponses) AdminRenameRoomWithResponse(ctx context.Context, id RoomId, body AdminRenameRoomJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminRenameRoomResponse, error) {
+	rsp, err := c.AdminRenameRoom(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminRenameRoomResponse(rsp)
+}
+
 // EnterWithBodyWithResponse Enter with the access link's secret and a name.
 //
 // Exchanges the secret from the access link (the `k` value in its URL fragment) and a name for a new guest, and sets the visitor cookie. Account names remain reserved even while offline or disabled and cannot be claimed by guests. The guest's name is reserved against other guests for 60 seconds; opening live updates (`GET /api/live`) holds it while connected. Account registration or rename may claim a guest's name, assigning that guest a replacement and refreshing connected clients. Attempts are limited per client IP, whether they succeed or not.
@@ -10032,7 +11599,7 @@ func (c *ClientWithResponses) SetMyColourWithResponse(ctx context.Context, body 
 
 // ListRoomsWithResponse List every room with its occupancy.
 //
-// Returns every room, in the order they were created, each with the participants in its voice. The operator creates and renames rooms.
+// Returns every room, in the order they were created, each with the participants in its voice. The operator or an admin creates and renames rooms.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -11716,6 +13283,477 @@ func ParseResendSignInRequestResponse(rsp *http.Response) (*ResendSignInRequestR
 	return response, nil
 }
 
+// ParseAdminListAccountsResponse parses an HTTP response from a AdminListAccountsWithResponse call
+func ParseAdminListAccountsResponse(rsp *http.Response) (*AdminListAccountsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminListAccountsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AdminAccountList
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest VisitorRequired
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest AdminRefused
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminDisableAccountResponse parses an HTTP response from a AdminDisableAccountWithResponse call
+func ParseAdminDisableAccountResponse(rsp *http.Response) (*AdminDisableAccountResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminDisableAccountResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest VisitorRequired
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest AdminRefused
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminListInvitationsResponse parses an HTTP response from a AdminListInvitationsWithResponse call
+func ParseAdminListInvitationsResponse(rsp *http.Response) (*AdminListInvitationsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminListInvitationsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AdminInvitationList
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest VisitorRequired
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest AdminRefused
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminCreateInvitationResponse parses an HTTP response from a AdminCreateInvitationWithResponse call
+func ParseAdminCreateInvitationResponse(rsp *http.Response) (*AdminCreateInvitationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminCreateInvitationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest AdminNewInvitation
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest VisitorRequired
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest AdminRefused
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminRevokeInvitationResponse parses an HTTP response from a AdminRevokeInvitationWithResponse call
+func ParseAdminRevokeInvitationResponse(rsp *http.Response) (*AdminRevokeInvitationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminRevokeInvitationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest VisitorRequired
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest AdminRefused
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminGetAccessLinkResponse parses an HTTP response from a AdminGetAccessLinkWithResponse call
+func ParseAdminGetAccessLinkResponse(rsp *http.Response) (*AdminGetAccessLinkResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminGetAccessLinkResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AdminAccessLink
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest VisitorRequired
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest AdminRefused
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminRotateAccessLinkResponse parses an HTTP response from a AdminRotateAccessLinkWithResponse call
+func ParseAdminRotateAccessLinkResponse(rsp *http.Response) (*AdminRotateAccessLinkResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminRotateAccessLinkResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AdminAccessLink
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest VisitorRequired
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest AdminRefused
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminCreateRoomResponse parses an HTTP response from a AdminCreateRoomWithResponse call
+func ParseAdminCreateRoomResponse(rsp *http.Response) (*AdminCreateRoomResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminCreateRoomResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest AdminRoom
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest InvalidName
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest VisitorRequired
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest AdminRefused
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminRenameRoomResponse parses an HTTP response from a AdminRenameRoomWithResponse call
+func ParseAdminRenameRoomResponse(rsp *http.Response) (*AdminRenameRoomResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminRenameRoomResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AdminRoom
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest InvalidName
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest VisitorRequired
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest AdminRefused
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest RoomNotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseEnterResponse parses an HTTP response from a EnterWithResponse call
 func ParseEnterResponse(rsp *http.Response) (*EnterResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -12712,6 +14750,33 @@ type ServerInterface interface {
 	// ResendSignInRequest Resend a pending link notification.
 	// (POST /api/accounts/signin-requests/{requestId}/resend)
 	ResendSignInRequest(w http.ResponseWriter, r *http.Request, requestId string)
+	// AdminListAccounts List accounts.
+	// (GET /api/admin/accounts)
+	AdminListAccounts(w http.ResponseWriter, r *http.Request)
+	// AdminDisableAccount Disable an account, permanently.
+	// (POST /api/admin/accounts/{accountId}/disable)
+	AdminDisableAccount(w http.ResponseWriter, r *http.Request, accountId string)
+	// AdminListInvitations List account invitations.
+	// (GET /api/admin/invitations)
+	AdminListInvitations(w http.ResponseWriter, r *http.Request)
+	// AdminCreateInvitation Create an account invitation.
+	// (POST /api/admin/invitations)
+	AdminCreateInvitation(w http.ResponseWriter, r *http.Request)
+	// AdminRevokeInvitation Revoke an account invitation.
+	// (DELETE /api/admin/invitations/{invitationId})
+	AdminRevokeInvitation(w http.ResponseWriter, r *http.Request, invitationId string)
+	// AdminGetAccessLink Read the access link.
+	// (GET /api/admin/link)
+	AdminGetAccessLink(w http.ResponseWriter, r *http.Request)
+	// AdminRotateAccessLink Replace the access link.
+	// (POST /api/admin/link/rotate)
+	AdminRotateAccessLink(w http.ResponseWriter, r *http.Request)
+	// AdminCreateRoom Create a room.
+	// (POST /api/admin/rooms)
+	AdminCreateRoom(w http.ResponseWriter, r *http.Request)
+	// AdminRenameRoom Rename a room.
+	// (PATCH /api/admin/rooms/{id})
+	AdminRenameRoom(w http.ResponseWriter, r *http.Request, id RoomId)
 	// Enter Enter with the access link's secret and a name.
 	// (POST /api/enter)
 	Enter(w http.ResponseWriter, r *http.Request)
@@ -13294,6 +15359,168 @@ func (siw *ServerInterfaceWrapper) ResendSignInRequest(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
+// AdminListAccounts operation middleware
+func (siw *ServerInterfaceWrapper) AdminListAccounts(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminListAccounts(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminDisableAccount operation middleware
+func (siw *ServerInterfaceWrapper) AdminDisableAccount(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "accountId" -------------
+	var accountId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "accountId", r.PathValue("accountId"), &accountId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "accountId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminDisableAccount(w, r, accountId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminListInvitations operation middleware
+func (siw *ServerInterfaceWrapper) AdminListInvitations(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminListInvitations(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminCreateInvitation operation middleware
+func (siw *ServerInterfaceWrapper) AdminCreateInvitation(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminCreateInvitation(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminRevokeInvitation operation middleware
+func (siw *ServerInterfaceWrapper) AdminRevokeInvitation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "invitationId" -------------
+	var invitationId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "invitationId", r.PathValue("invitationId"), &invitationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "invitationId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminRevokeInvitation(w, r, invitationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminGetAccessLink operation middleware
+func (siw *ServerInterfaceWrapper) AdminGetAccessLink(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminGetAccessLink(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminRotateAccessLink operation middleware
+func (siw *ServerInterfaceWrapper) AdminRotateAccessLink(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminRotateAccessLink(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminCreateRoom operation middleware
+func (siw *ServerInterfaceWrapper) AdminCreateRoom(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminCreateRoom(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminRenameRoom operation middleware
+func (siw *ServerInterfaceWrapper) AdminRenameRoom(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id RoomId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminRenameRoom(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // Enter operation middleware
 func (siw *ServerInterfaceWrapper) Enter(w http.ResponseWriter, r *http.Request) {
 
@@ -13859,6 +16086,15 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/accounts/session", wrapper.GetAccountSession)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/accounts/passkeys", wrapper.ListPasskeys)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/accounts/passkeys/{credentialId}", wrapper.RemovePasskey)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/rooms", wrapper.AdminCreateRoom)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/rooms/{id}", wrapper.AdminRenameRoom)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/link", wrapper.AdminGetAccessLink)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/link/rotate", wrapper.AdminRotateAccessLink)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/invitations", wrapper.AdminListInvitations)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/invitations", wrapper.AdminCreateInvitation)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/invitations/{invitationId}", wrapper.AdminRevokeInvitation)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/accounts", wrapper.AdminListAccounts)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/accounts/{accountId}/disable", wrapper.AdminDisableAccount)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/enter", wrapper.Enter)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me", wrapper.GetMe)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/me", wrapper.RenameMe)
@@ -13878,6 +16114,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 
 	return m
 }
+
+type AdminRefusedJSONResponse Error
 
 type ErrorJSONResponse Error
 
@@ -15451,6 +17689,705 @@ func (response ResendSignInRequestdefaultJSONResponse) VisitResendSignInRequestR
 	return err
 }
 
+type AdminListAccountsRequestObject struct {
+}
+
+type AdminListAccountsResponseObject interface {
+	VisitAdminListAccountsResponse(w http.ResponseWriter) error
+}
+
+type AdminListAccounts200JSONResponse AdminAccountList
+
+func (response AdminListAccounts200JSONResponse) VisitAdminListAccountsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListAccounts401JSONResponse struct{ VisitorRequiredJSONResponse }
+
+func (response AdminListAccounts401JSONResponse) VisitAdminListAccountsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListAccounts403JSONResponse struct{ AdminRefusedJSONResponse }
+
+func (response AdminListAccounts403JSONResponse) VisitAdminListAccountsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListAccountsdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response AdminListAccountsdefaultJSONResponse) VisitAdminListAccountsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminDisableAccountRequestObject struct {
+	AccountId string `json:"accountId"`
+}
+
+type AdminDisableAccountResponseObject interface {
+	VisitAdminDisableAccountResponse(w http.ResponseWriter) error
+}
+
+type AdminDisableAccount204Response struct {
+}
+
+func (response AdminDisableAccount204Response) VisitAdminDisableAccountResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type AdminDisableAccount401JSONResponse struct{ VisitorRequiredJSONResponse }
+
+func (response AdminDisableAccount401JSONResponse) VisitAdminDisableAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminDisableAccount403JSONResponse struct{ AdminRefusedJSONResponse }
+
+func (response AdminDisableAccount403JSONResponse) VisitAdminDisableAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminDisableAccount404JSONResponse Error
+
+func (response AdminDisableAccount404JSONResponse) VisitAdminDisableAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminDisableAccount409JSONResponse Error
+
+func (response AdminDisableAccount409JSONResponse) VisitAdminDisableAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminDisableAccountdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response AdminDisableAccountdefaultJSONResponse) VisitAdminDisableAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListInvitationsRequestObject struct {
+}
+
+type AdminListInvitationsResponseObject interface {
+	VisitAdminListInvitationsResponse(w http.ResponseWriter) error
+}
+
+type AdminListInvitations200JSONResponse AdminInvitationList
+
+func (response AdminListInvitations200JSONResponse) VisitAdminListInvitationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListInvitations401JSONResponse struct{ VisitorRequiredJSONResponse }
+
+func (response AdminListInvitations401JSONResponse) VisitAdminListInvitationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListInvitations403JSONResponse struct{ AdminRefusedJSONResponse }
+
+func (response AdminListInvitations403JSONResponse) VisitAdminListInvitationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListInvitationsdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response AdminListInvitationsdefaultJSONResponse) VisitAdminListInvitationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCreateInvitationRequestObject struct {
+}
+
+type AdminCreateInvitationResponseObject interface {
+	VisitAdminCreateInvitationResponse(w http.ResponseWriter) error
+}
+
+type AdminCreateInvitation201JSONResponse AdminNewInvitation
+
+func (response AdminCreateInvitation201JSONResponse) VisitAdminCreateInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCreateInvitation401JSONResponse struct{ VisitorRequiredJSONResponse }
+
+func (response AdminCreateInvitation401JSONResponse) VisitAdminCreateInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCreateInvitation403JSONResponse struct{ AdminRefusedJSONResponse }
+
+func (response AdminCreateInvitation403JSONResponse) VisitAdminCreateInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCreateInvitationdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response AdminCreateInvitationdefaultJSONResponse) VisitAdminCreateInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRevokeInvitationRequestObject struct {
+	InvitationId string `json:"invitationId"`
+}
+
+type AdminRevokeInvitationResponseObject interface {
+	VisitAdminRevokeInvitationResponse(w http.ResponseWriter) error
+}
+
+type AdminRevokeInvitation204Response struct {
+}
+
+func (response AdminRevokeInvitation204Response) VisitAdminRevokeInvitationResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type AdminRevokeInvitation401JSONResponse struct{ VisitorRequiredJSONResponse }
+
+func (response AdminRevokeInvitation401JSONResponse) VisitAdminRevokeInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRevokeInvitation403JSONResponse struct{ AdminRefusedJSONResponse }
+
+func (response AdminRevokeInvitation403JSONResponse) VisitAdminRevokeInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRevokeInvitation404JSONResponse Error
+
+func (response AdminRevokeInvitation404JSONResponse) VisitAdminRevokeInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRevokeInvitationdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response AdminRevokeInvitationdefaultJSONResponse) VisitAdminRevokeInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminGetAccessLinkRequestObject struct {
+}
+
+type AdminGetAccessLinkResponseObject interface {
+	VisitAdminGetAccessLinkResponse(w http.ResponseWriter) error
+}
+
+type AdminGetAccessLink200JSONResponse AdminAccessLink
+
+func (response AdminGetAccessLink200JSONResponse) VisitAdminGetAccessLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminGetAccessLink401JSONResponse struct{ VisitorRequiredJSONResponse }
+
+func (response AdminGetAccessLink401JSONResponse) VisitAdminGetAccessLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminGetAccessLink403JSONResponse struct{ AdminRefusedJSONResponse }
+
+func (response AdminGetAccessLink403JSONResponse) VisitAdminGetAccessLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminGetAccessLinkdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response AdminGetAccessLinkdefaultJSONResponse) VisitAdminGetAccessLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRotateAccessLinkRequestObject struct {
+}
+
+type AdminRotateAccessLinkResponseObject interface {
+	VisitAdminRotateAccessLinkResponse(w http.ResponseWriter) error
+}
+
+type AdminRotateAccessLink200JSONResponse AdminAccessLink
+
+func (response AdminRotateAccessLink200JSONResponse) VisitAdminRotateAccessLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRotateAccessLink401JSONResponse struct{ VisitorRequiredJSONResponse }
+
+func (response AdminRotateAccessLink401JSONResponse) VisitAdminRotateAccessLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRotateAccessLink403JSONResponse struct{ AdminRefusedJSONResponse }
+
+func (response AdminRotateAccessLink403JSONResponse) VisitAdminRotateAccessLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRotateAccessLinkdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response AdminRotateAccessLinkdefaultJSONResponse) VisitAdminRotateAccessLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCreateRoomRequestObject struct {
+	Body *AdminCreateRoomJSONRequestBody
+}
+
+type AdminCreateRoomResponseObject interface {
+	VisitAdminCreateRoomResponse(w http.ResponseWriter) error
+}
+
+type AdminCreateRoom201JSONResponse AdminRoom
+
+func (response AdminCreateRoom201JSONResponse) VisitAdminCreateRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCreateRoom400JSONResponse struct{ InvalidNameJSONResponse }
+
+func (response AdminCreateRoom400JSONResponse) VisitAdminCreateRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCreateRoom401JSONResponse struct{ VisitorRequiredJSONResponse }
+
+func (response AdminCreateRoom401JSONResponse) VisitAdminCreateRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCreateRoom403JSONResponse struct{ AdminRefusedJSONResponse }
+
+func (response AdminCreateRoom403JSONResponse) VisitAdminCreateRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCreateRoom409JSONResponse Error
+
+func (response AdminCreateRoom409JSONResponse) VisitAdminCreateRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCreateRoomdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response AdminCreateRoomdefaultJSONResponse) VisitAdminCreateRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRenameRoomRequestObject struct {
+	Id   RoomId `json:"id"`
+	Body *AdminRenameRoomJSONRequestBody
+}
+
+type AdminRenameRoomResponseObject interface {
+	VisitAdminRenameRoomResponse(w http.ResponseWriter) error
+}
+
+type AdminRenameRoom200JSONResponse AdminRoom
+
+func (response AdminRenameRoom200JSONResponse) VisitAdminRenameRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRenameRoom400JSONResponse struct{ InvalidNameJSONResponse }
+
+func (response AdminRenameRoom400JSONResponse) VisitAdminRenameRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRenameRoom401JSONResponse struct{ VisitorRequiredJSONResponse }
+
+func (response AdminRenameRoom401JSONResponse) VisitAdminRenameRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRenameRoom403JSONResponse struct{ AdminRefusedJSONResponse }
+
+func (response AdminRenameRoom403JSONResponse) VisitAdminRenameRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRenameRoom404JSONResponse struct{ RoomNotFoundJSONResponse }
+
+func (response AdminRenameRoom404JSONResponse) VisitAdminRenameRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRenameRoom409JSONResponse Error
+
+func (response AdminRenameRoom409JSONResponse) VisitAdminRenameRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRenameRoomdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response AdminRenameRoomdefaultJSONResponse) VisitAdminRenameRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type EnterRequestObject struct {
 	Body *EnterJSONRequestBody
 }
@@ -16895,6 +19832,33 @@ type StrictServerInterface interface {
 	// ResendSignInRequest Resend a pending link notification.
 	// (POST /api/accounts/signin-requests/{requestId}/resend)
 	ResendSignInRequest(ctx context.Context, request ResendSignInRequestRequestObject) (ResendSignInRequestResponseObject, error)
+	// AdminListAccounts List accounts.
+	// (GET /api/admin/accounts)
+	AdminListAccounts(ctx context.Context, request AdminListAccountsRequestObject) (AdminListAccountsResponseObject, error)
+	// AdminDisableAccount Disable an account, permanently.
+	// (POST /api/admin/accounts/{accountId}/disable)
+	AdminDisableAccount(ctx context.Context, request AdminDisableAccountRequestObject) (AdminDisableAccountResponseObject, error)
+	// AdminListInvitations List account invitations.
+	// (GET /api/admin/invitations)
+	AdminListInvitations(ctx context.Context, request AdminListInvitationsRequestObject) (AdminListInvitationsResponseObject, error)
+	// AdminCreateInvitation Create an account invitation.
+	// (POST /api/admin/invitations)
+	AdminCreateInvitation(ctx context.Context, request AdminCreateInvitationRequestObject) (AdminCreateInvitationResponseObject, error)
+	// AdminRevokeInvitation Revoke an account invitation.
+	// (DELETE /api/admin/invitations/{invitationId})
+	AdminRevokeInvitation(ctx context.Context, request AdminRevokeInvitationRequestObject) (AdminRevokeInvitationResponseObject, error)
+	// AdminGetAccessLink Read the access link.
+	// (GET /api/admin/link)
+	AdminGetAccessLink(ctx context.Context, request AdminGetAccessLinkRequestObject) (AdminGetAccessLinkResponseObject, error)
+	// AdminRotateAccessLink Replace the access link.
+	// (POST /api/admin/link/rotate)
+	AdminRotateAccessLink(ctx context.Context, request AdminRotateAccessLinkRequestObject) (AdminRotateAccessLinkResponseObject, error)
+	// AdminCreateRoom Create a room.
+	// (POST /api/admin/rooms)
+	AdminCreateRoom(ctx context.Context, request AdminCreateRoomRequestObject) (AdminCreateRoomResponseObject, error)
+	// AdminRenameRoom Rename a room.
+	// (PATCH /api/admin/rooms/{id})
+	AdminRenameRoom(ctx context.Context, request AdminRenameRoomRequestObject) (AdminRenameRoomResponseObject, error)
 	// Enter Enter with the access link's secret and a name.
 	// (POST /api/enter)
 	Enter(ctx context.Context, request EnterRequestObject) (EnterResponseObject, error)
@@ -17853,6 +20817,242 @@ func (sh *strictHandler) ResendSignInRequest(w http.ResponseWriter, r *http.Requ
 	}
 }
 
+// AdminListAccounts operation middleware
+func (sh *strictHandler) AdminListAccounts(w http.ResponseWriter, r *http.Request) {
+	var request AdminListAccountsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminListAccounts(ctx, request.(AdminListAccountsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminListAccounts")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminListAccountsResponseObject); ok {
+		if err := validResponse.VisitAdminListAccountsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminDisableAccount operation middleware
+func (sh *strictHandler) AdminDisableAccount(w http.ResponseWriter, r *http.Request, accountId string) {
+	var request AdminDisableAccountRequestObject
+
+	request.AccountId = accountId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminDisableAccount(ctx, request.(AdminDisableAccountRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminDisableAccount")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminDisableAccountResponseObject); ok {
+		if err := validResponse.VisitAdminDisableAccountResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminListInvitations operation middleware
+func (sh *strictHandler) AdminListInvitations(w http.ResponseWriter, r *http.Request) {
+	var request AdminListInvitationsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminListInvitations(ctx, request.(AdminListInvitationsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminListInvitations")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminListInvitationsResponseObject); ok {
+		if err := validResponse.VisitAdminListInvitationsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminCreateInvitation operation middleware
+func (sh *strictHandler) AdminCreateInvitation(w http.ResponseWriter, r *http.Request) {
+	var request AdminCreateInvitationRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminCreateInvitation(ctx, request.(AdminCreateInvitationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminCreateInvitation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminCreateInvitationResponseObject); ok {
+		if err := validResponse.VisitAdminCreateInvitationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminRevokeInvitation operation middleware
+func (sh *strictHandler) AdminRevokeInvitation(w http.ResponseWriter, r *http.Request, invitationId string) {
+	var request AdminRevokeInvitationRequestObject
+
+	request.InvitationId = invitationId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminRevokeInvitation(ctx, request.(AdminRevokeInvitationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminRevokeInvitation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminRevokeInvitationResponseObject); ok {
+		if err := validResponse.VisitAdminRevokeInvitationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminGetAccessLink operation middleware
+func (sh *strictHandler) AdminGetAccessLink(w http.ResponseWriter, r *http.Request) {
+	var request AdminGetAccessLinkRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminGetAccessLink(ctx, request.(AdminGetAccessLinkRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminGetAccessLink")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminGetAccessLinkResponseObject); ok {
+		if err := validResponse.VisitAdminGetAccessLinkResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminRotateAccessLink operation middleware
+func (sh *strictHandler) AdminRotateAccessLink(w http.ResponseWriter, r *http.Request) {
+	var request AdminRotateAccessLinkRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminRotateAccessLink(ctx, request.(AdminRotateAccessLinkRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminRotateAccessLink")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminRotateAccessLinkResponseObject); ok {
+		if err := validResponse.VisitAdminRotateAccessLinkResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminCreateRoom operation middleware
+func (sh *strictHandler) AdminCreateRoom(w http.ResponseWriter, r *http.Request) {
+	var request AdminCreateRoomRequestObject
+
+	var body AdminCreateRoomJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminCreateRoom(ctx, request.(AdminCreateRoomRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminCreateRoom")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminCreateRoomResponseObject); ok {
+		if err := validResponse.VisitAdminCreateRoomResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminRenameRoom operation middleware
+func (sh *strictHandler) AdminRenameRoom(w http.ResponseWriter, r *http.Request, id RoomId) {
+	var request AdminRenameRoomRequestObject
+
+	request.Id = id
+
+	var body AdminRenameRoomJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminRenameRoom(ctx, request.(AdminRenameRoomRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminRenameRoom")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminRenameRoomResponseObject); ok {
+		if err := validResponse.VisitAdminRenameRoomResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // Enter operation middleware
 func (sh *strictHandler) Enter(w http.ResponseWriter, r *http.Request) {
 	var request EnterRequestObject
@@ -18324,322 +21524,352 @@ func (sh *strictHandler) GetReadiness(w http.ResponseWriter, r *http.Request) {
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"7L35chs39ij8KijeW2W7qklTtuzEUk39Sl6SKIkTR7bjzGTyiWA3SGLUBDoAWjIn5ar7Gvf17pN8dc4B",
-	"0CsX2ZIdJ5o/Mha7G8vB2Tf8MUj1stBKKGcHB38MCm74Ujhh8K8j53i6WArljjP4OxM2NbJwUqvBweDV",
-	"QjBd8N9LwXh8kR0/HQ2SgYQXCu4Wg2Sg+FIMDgYyGyQDI34vpRHZ4MCZUiQDmy7EksPY4i1fFjm8ON67",
-	"d3//wcMvvnzEp2kmZu2/B8nArQp40zoj1Xzw7l0yeC6s5XOxbp1LenzLrl/fMo6w6zK/ffzLl0/2f7j3",
-	"1cNvvvxu/OL+yYNXX7x59M9/9S7wRPCUFtS3PuOfMqfZXJ4Lpg1z/EywKU/P1iw4fLNxvf/biNngYPC/",
-	"7lbnfJee2rseZnFluEytl+uAaLRe3rJXcsLfPv7li6N73z16ug/Ae+6B9/ObHtC9gzFtoZUViJTPjNEG",
-	"/pFq5YRy8E9eFLlMOaz17n8sAXk3GNBoOEvfqfxeCuvYjMtcZIfMLQSb6mzFLF9ZdrFYjQbvksGxOue5",
-	"zH5AIHyMZQG4mbRMacd4nusLkbHbE0nLOIWnkzsHTCwLt2J85oRhzsjlUqp5wnKt5vDDgit2/x5LF9zw",
-	"FOg9AZSDtXOppJrjP43Oa2+M2BFbSmvhKS4h1aVylnFLc8FzhI5bcBfW9+3LH39gesZcBc5bltkFL3AL",
-	"cdX+2QQhCqB8xc+E+rjwNMIKcy4yNl0xrrRbCMN4irsE4CxE3ng0R9y4PYHPT4FY1eTOaOBp6AftvtKl",
-	"yq5/Bz9oJEy24Ja5hQT6ZLcn8NOp0u50BqvwC/tZWum0OYkk+jGJCNanNEtLY4RyHnq6grAV1gIHvD05",
-	"p2WeBlYyuTNiX8Prli35igmFKL0wupwvELGaY+ZSnR2GYS1bljDPFPCacYbYFucKg/DSLYRyfvcJM2Iu",
-	"rTP4F6zRiFSfCwP0/i6wNJKQaSqsPRHn+kz0cM03ixUtagiLgjUJa5lQmchGDOVnnvlVp1qfSY+Gs9IC",
-	"uzFCKGdWW7bKUiO4E5ZxpsSFfyAz2A7Q5CtACXEuVCRJC/+e1SCf67kuXRJ3mbBMWj7NBQp0bSK4xNtC",
-	"mhXwQW0FS3P4r1b5ClfGZzOROhGBa9mFdAuW6kyw/fF4D4RGYXQhjJPEyY3gtk8gTmBbp0YUOU9FNjnA",
-	"4WlfHoK47wtuWXgpAaACY6oAWi1jIXPBCqJueKeFcRZWJlS5HBz8OmhMPfgtqUmt5qM+GV/Jvl/D5n6L",
-	"7+npf0TqgAyPaP4nwoilViukvSyTsHuev6iBaMZzK9o0dcTsQhvAKGBVqR+EgG0dVxk3GXsjpkelWyim",
-	"Cxe3GHYCoriQRtgjNzgY3Bvfezjc2xuOH73au3cwfnAwHoMGI7PBwSCMPkTR7seCAYpymsv0OwGLR7pv",
-	"nmxt/PbhHk2tzksnqpUTVjVWuG5RM22WHBadcSeGTi5F9xxo6e1pfyRFNU56/LQ5YXOnnSFrW+8/KlJ2",
-	"mnO+7JxGBBsRrecu3FoYBghMnYtcF2LEXv/MuMpAJCEpszOxsowbwQKOtU60eSAdpGshJ26yOqRqfxvQ",
-	"9RnI+MviqvJqCLxH+5WqKImplEjLszKHXZa5a+7o3YaVKKPzfBnE1mVIBzhk4GYAX65WbGaEXeQrNhcK",
-	"FimyyAhZsTDcihH7UaUCuVDgq6AWqblgqV4upbMJPASWaAS+wPNwWK40SmTIgJmcMVtOLchD4LpezT/X",
-	"MhVMqJk2KXFcUDftiD2r/SQt484BLEXG5HIpMsmdyFcJvlwaQfPlej4HZghbW3IJop3D0o1wRgrLCs8l",
-	"67PBu2kuuCqLFk4FMDzRGYD01wFPZcZ4qo1iPDWC8RTUvxk3wPzlW8bnIoP/wKhzYLp8jvx2DhTHF4Ij",
-	"R/Xw7+FDXwzH94bjL5Dkx57kzyQoUQPPswfJwGsHpLzkujRkt+bCOaTZsxVaIeeSJtmLXxzXxgEy95yi",
-	"/lM0ZY5ymQr/p9dEEaN6eF0LSm3G8+wtT12+YloJwjTmLkR+LoYX2nQwjWm1Vvc4DKSkmJVzNZSqcVxX",
-	"dTrSiSVuo8MDl/ztMT3ci7TJjeGrwbvGoW7SFD0Fv/Rvt/lSGCVpQXUDW/pKKmkXl2YEU6MvrDA1igVa",
-	"LnLhACZk6JWqkq8t0gg/I06RE2R4zvNSDJJBNSSxsZxPRd5+rYNG9RHXCK+ZPBfDpVQgPbUSw9JuEGit",
-	"RXVOs7HK9xFqAYJRuIGpl5AeMuVWPNwvTc6mUnGzYjMp8sxu5/AeVl0A0OJYwa09EyuG7x2yTMx4mTvL",
-	"nGYv6NFGKCz52++FmrvF4GDv3pfbVLjakTTgtQEb/SIuLyalyuS5zEqe5ysvZWYSdPA6hk4FmO+IoBpx",
-	"VF8oYdqoieZA1qfbjeu6XTwjYnwBS7/nhdNFD35Ww7ZP50m1QhFFM3NyKTYqdeMPVuoeRzSrAalNCK19",
-	"dgZeh3IA2qEtwSgWGSFcc2APqW1YVINuUoPidiSyl8QisCdrhiwwexrv//2f/2sD5bQtgSLO9etvnTMv",
-	"agtpzyVtY/i65gMmYVM21eXKDuIhUNG7tpxpgTaubwMwX1aC6RKwPA56HqgfpCkGuyWoj7mciQ6Of5Yq",
-	"zftYb+gpM0MrM+ENOHQpeCtdZR0j+5Bpk5Ew4KmT5wDcTAtySYi3TqiMSddhGH3w24FhJIO3w7kewo9D",
-	"eyaLofYSZFhoqZwwYfPhNDo8zftZZB0R6o4C3OkgiafYcBVUR9thN7Wz3kQJ3lXXQfnwuV93L+LHYEx3",
-	"Wy+MPOdOsKVwPOOOj9jROZc5n8ocNoneJ56t2G2QLBnLDJ+5OwkrtHXoZEHMyMhXDJZFnoMn67kfjdnS",
-	"nMtzYaOnqPDz4UAwOLrhIoJF1xa9XxsW1d8Re4ETow5sMsv0UjrAEvaE3Jbs9cn3jOcX4I73ULINN5kH",
-	"l/eudV1QvLb79UhQf6uOAwgrGBNXGU1q+FeEThMx4ptdfYx29Ap/75Bd6kqeM+u0ERlD64/BCAnLhCOv",
-	"25S8cESXTTKSSz4Xdy/EtNgw8WvTIwSPGuLEv8kg6pN42xaUkf29MbtYCMVK5SGVtyT/XV7Iu1WQ0N7d",
-	"FuO76+fqW/AG9vQy+hSGZZFr7jGYZYJnuVTiENg4niiGReA0pJqv0VK+vEamM5O5UD5g1NoCnwmmjZxL",
-	"0HdBeYH3DtGRt5T/RfOfz4VloP2P4FCbyy8W2unRusNeCDlfuH4Fm0anNw7Zf4XRyNJLRb6OjMGim/rD",
-	"/pfjOAnscC7MFgdcJ1L8IXHfZCAVHGuPfmJK75qGLVSwA31OG/RSO5nnHpaNdZDR42eaag2uEZjKyv9u",
-	"pczpyrVGwz3UsEcq93B/0Ae0C5m5xaaTwRd2PJiH+z0H06eYRkRsciC/3QjgsLyIQUmTdTbYyGah9L0E",
-	"j1mPowTjB/JcMCOsLk0qWCpkLtXcjtjTkhwi5OayItUqs4cEbybepnmZCQYiCAgmYVbxwi60s+Td0upc",
-	"GFTabGq4SxdsZvTSSzX2e6kd74qGAA65FLp0L2nK7rJ7X2MibsbvoYUU451QApnXK5evnbz1wpZp7z8c",
-	"7zbvkr+tzqtn2ubzLbPu7zqll+kvnRF82T9r85UtE395iYk9fqydNTzfdrC7TvlULoWyvekg9adbprv3",
-	"4OHOB/osm4veyeDBtm09vP/lzsf4lczFY6DL3tni021be3hvb39/d3z9sXRF6dbPW3u+jUruP3iwv3//",
-	"3q4zvyCfeu+s/tlVUcgL+Vbk/fujR9uAuj/G/+0632vUoTYRZOONq9lmmTtZcOO+ETwTZt2J9ry1jR3s",
-	"Pbp3uRX8eC4MuMW3raHx3pWREkmnNXPXHm6Z8ME4/G+3WY0GDXqb1Ot9bRth7bYC6zAusWbj9adbWciX",
-	"+/cf7D94uNO0ZC88Lo3tUY9rD68EyWm8EzGT+Xrh3vPSNuR6cInZtx1x31tb5t9JGrW00IbE6LDyFjo0",
-	"qaKjqDT4cQ8HqzPRSii2BHJX7VpHFWsg2cSl/sNey2XWMMA+BSlZo6J2dJrN+rh95p0WXfcHBredyIKm",
-	"XDPe0Aj3KrlU6HoIyQuYjjZiz84FZgcagS4+TJxZUVoTxUEhVQf8MxDkOH5qvU1uYBdKpK7HWVNLR+6N",
-	"tOI+wmKPn9pDpsS5ME0vFDxoRU63Wp4b46IbXdTNNfedxBP0+J5QllyPgYnuslym0jHvEmbpAnMGwAhE",
-	"ZxeljsVgUNuJ7/3Imx2OL+g1zGLt+tlpiL7lP8uki4nEcQ+XDFtAWoYTbx1kivKQrN3dCmSX9kDIsaW2",
-	"DpLMxo2E1jNROFYqTH4FxIPkwamIYfR8RV4rV+WHY5JidWRNPBkcqZVWgpUFQp6zOV8K5rQCg/h/tsaB",
-	"cPG9EFROrD9/jOpUWW+QPCtSI8jJ7kL2qtM+LbJUWR8SBF/TJgygo08GNH7/SiZnE4bBVLKgXWdx4JCd",
-	"GT4H8DWh9/Drn+7//NN3v3zz8z/3vzl5+fzxt/de/fTgzRdPj7aCzq/IhzJ6YRiSwrtLBrgDXgnMsxDw",
-	"IgsJ5X1Wf9ZjJj0V50BwvCiMPuc547nVrLSilsBcGK1nE3Ybs4hkipE4beR/KY/DZ+ncSdjExwZO7YV0",
-	"6aJKcoVHOXqUTyG/Q2SnUsGPPmcnZEifpryY4OFP4DWpTlOtZrlM3YTd3h8/YuFPe2fEXjrwxSZsydOF",
-	"VGIIw8MvHgyw2QM2qdKE2W2lITFrwYwuHS63naDNbtdSuasIzhLdKsSNlAMSpI+dMIrn/ityTvt0enje",
-	"yfTFBeCELdd9fSmAahN2+8JoNa+jn6eM+quYDM9uc6KSqRH8zFZUY8pcWHi9lsLNbof87rCAhc6z6iN4",
-	"3XAnTnO5lA6X7LRmS8gk81DBIVsJ2HXI6mV9iZ714Cr9vwlna6sNv8cFB2Q4E6tTI0qL6+DxWCBFAtJj",
-	"PUIBqmbEtPze/IAwFPmaT2faTGWWCdUYCKmcs/jQe6bjBmdlntMHVBtCyWw8AxcfU5ottREMlBmZyoIr",
-	"Z+8wbdgEXzuthQuaCJJyRSoDTxfse3kuvpPuzohVOkuVT2gjLbJJxbhrgE8av/sAzaQG/+qpbb3stD7N",
-	"uZmL+uvoMcYf4B+nWdAb2x9PS7tq/ZTygqfStX/2yqVU89aDBnyQ4kmVPHWk8E0OGUIoAoNlOi1xJ4A1",
-	"0jDruCvJCboUXHViHRFMfb51jyNdbvhNueSqxkveFjlXuIBD4gWC+wzzghvbM2mNxWzl/ciQq8X0Mv/z",
-	"3ljnEaVYlkXGnUgYt5T5DmllbPL1s1cMo1LwzmTEJjDqJBT2cMcWvCiEEhT8v1jIdMFIULJJwVdwDBPQ",
-	"Fg7YJKgrPrfDH1X4labPJizlBmLfbOK1pYmnoZH34k/gGZSOPMG/4bFO07LgKl3V3lFs8mP4uXrT86oR",
-	"pQ80hvSRZFIzJySAhLUjQ0ULNGSjjqGJhnYUiIbe7BgOkxELYeUg3EYkmkaejcC3SMzCVvUCAhIjmbS2",
-	"BA+ZTxM47AwBKCxO44YawwCT8Wl6XGUSAD1ij7VbRGBbrqTD6MnkpZyrY3USxBjmqWWlQRT2ptKIHVtb",
-	"1o2QWiTBiEJwh3OCsLGR2zOpgNB8rhbVz4QMLmGYNqCRVSA6Uzo964GHnxF5mi+YwldFViUhYDSDG8zl",
-	"5WzyHQ41Yk9yiUQv5wr4LVV7AEIjH4A8C6TLM6Uv2tkq5764M5Yzvhh//cW3j57v/bT/8uHPX/4y/heo",
-	"Zx7jm0aYpcQeUnSqMR7+68uf7j9/8Obed1+cPHq1//Pek/HTZ4PwHlXJDR7r6SDx+nyvXv0/jWSpWlR2",
-	"/9Xelwf3xwfjB6O9e/chMpuJXDiRRfNCZtuqM0PlpN+B8TWPm+oS3+32WjIA3mwdXxbrFr0/rhWItnjH",
-	"IBmcDw72uhk55xtqcPEh1mUmjLPX38P/l0pCtBXTBEP9TzvauuG8O7KghgDtCqcar0yCKyBwSmKqoDah",
-	"KaWV+HE2OPh1p7LUwbtk83sVr9z6aotjbn2/wQ63vt3gsNvH7npetn3SYF1b30auMHj3Ww1lO0kGwjGt",
-	"CC0s41NdurrUA5aGmV1AljBGQhKbhyIzj7ZUmVWVBbOX8JYflbS3yN68hLKxYlUqxE7uyF/URc4dC4Qb",
-	"JNdFT2/ge80Sy2TsQpDpjCtFpH396smaLJAu6e6Wr+p8Is/GusnzEG9/h4TfR90hcq1nnpRDiVCVh7T3",
-	"WzMEucXjeh6Wm0S+UhF4HZodXQsSXHIJeYUoaOABt/eHpQL7Yhg3GHWy/mQmZBncYx+IVW1cnx6VVK4g",
-	"NGa8X+82SGC/XCbJPoo61Z3DrubVHkdkEpPZvNwAg0R6fCXpG9Iq+ma6WOi8Nh+QhHRM6Qv4PrMwf0Op",
-	"g8nhB5zZ74yqOoArrtlNTQu8c9inBibM6qUA6vyPlopGzMXMsaYhhnl6vG5/3bJIv2T9ogaSwfp7V9FW",
-	"M+8cdnTHpFaa2anJ7B+1qWneSaIfK9h+ubbCtjQipsRbd7hWzU0Yr3lJLcfCSHzFn2X/Upqa8R2QljzP",
-	"I6c67NeCQzYkZd2ElEiSfNLSYben69Oa71TZkRvUZrQlNqvEpOu29NsdFM62dnnLNnTQNbrmi2ZGJ7r3",
-	"0ck+NZpnKbeuxpl69Js6dQySQQe3KaW2hmRVfnTr2OHN7vlUKbkdaHYfNSA5SAYIksraDCykmcPZ3VOH",
-	"+X8jeN6bzHUuDKDYAp8DiBPUeYF3SCWsTciiTxcCjyay1D5HZb1vS7+/fbP0oUW+RBfB4F1PnQ+4DvRs",
-	"zYoSyDiNfyFHadkWIR1rcDDQAFSwtM+koz/7in/IW3G5Zbc9xfRzn5eg8V235lyfTSgcEH0uh2ySibnh",
-	"mcjCo1BP7avFaOveWzUV6GZDnqv9OV+01I+YXw1LwcRn4OE0wCGbNBw+NGOs933vCb0nDRyKIuWlFbU5",
-	"66SKZxQ2PEgGtcU08R9f7KA8aZ1dTdPLKWy+0HASpjzPfceKaN86jQKNyR6EB1dknzKhAyNLKPjhXV8h",
-	"AzwgZn88pBbcycXbDfn6x1nz9Y2m7maPVjXihoCG2dKHBxQRKzwoPdjeX4durdBPnhDM+5aHp/1+8b43",
-	"CwgcaTz/YASIBmp0j6txCF2AFMIsuWqUaxw/DXOg58/zbJJqUeYwu9AXnaqTjUfbriBcShX/3v3g+0Dq",
-	"/dxrnZn+OZu8EdOF1mf44gQIqzDa6Wk5u2Wp3Q4YKNRexHMBVE3ZBBXu6Hak0EjQviY1JXFyy0JwKWgf",
-	"AaYT0tVI97cUT3MLTG/L+0Jpon8nDY/BQWPiU9JmJ0nzV9Bs279Vmsopn2JGt18thSWwKBh/Mxi2y2Wr",
-	"Y8KgO22/3yO+tQb1qhcqk5JJb1R3gRKAucbY8yEnwN7m4Lcsc/pMKNSwwWkqMub0JRC3szXbl6XvkQzN",
-	"+WhyVrBma6i1WsOLo9PFs7OT81/u33/zeLHoZTW9zK4fIAHpyQlBJpOvdGl0I+vn7t3xwq76mChKIvtB",
-	"TLTbdaOz1+froiqvxFuX1JMPULBPwZvNI2J406MuTdMFdzXR5/MBwO274BkpBLU6l3UZNT0q0Y8mE6aZ",
-	"9RPKxg5D0RVXDPNeEp9VgSkp4q0bopURuO57FoPGebtZNnW38xZC8udN738IwdQd2H+sqb3V5palEwia",
-	"2Mqf2SHjLOeU4YQvxNC5N1HbYohc5J1V9OfAwPyOECg4SrbnrvzPmr4A6+q837SzZSqvzCWcaOS0382J",
-	"Fl376+Ed3Ti1hY3YsUMOZh1f2YRNS0chdelb1VGFap3UKu8Px7Y7Rb56pWPyGugJTfXKqzbdMiHyLm0E",
-	"n194zq2LviYXD5AAGSvVEI/Qwt4I272DvfFoPN6/+lI1uUNLzRB4GGEin9XGhUgARr8q9etCGBFRBiCN",
-	"Ggog7UJap80K9Harje0PVuzSa7MR3unkCIItG55HJ9qcn4ukuWI9Y5NWf8yJb25xsdD4BZMu9GShQ9JK",
-	"vB+nCzN8bXRZ9DE7j4/IsvN89xjKCXw3ePdbwy7vCcS1Q2jibSpM4TbwjW1BtneXwLBNtk5LYPdzH3aF",
-	"to8MTio0gKKUabB/z4XrzLLhi6pBtI6Nv61XB76XvbmfrICNYlJkTdp35Xigr42UalsoXs/j4vaMMoSa",
-	"CPz3DffuSrpVsHJzHnA8oQ1IsL5F8FHFs2Le5Uy+FRnLpXXkhbegVHDb9bTUnTxlgSWc3DhsSlLOF4Nk",
-	"cKEvsBLUCDiFnBdNf49/0GGzDR7Ti3iCm1xW7L9ByVVMhit7gfm6FEshY9WnKrTU1YYGtlVVqmkPO8jt",
-	"wPL6NmIdN5icLJ31icoK3Wi5VAKUdspA3rtXT0BuCIdasKlGUt1WKbsrajL7oH7UHZ7X4G8BGhUQ+/C2",
-	"Xxc+Ctq3V4UP2B5zutltmGmVCpaj23tOTgjDsaAEcq2cYLbgqcBIDWVve9mrdE9jYsodnMpMGpFG9yy+",
-	"BeSAxcHZnRGD5VLEAgiZG5GF0X2ww4qhVFYoK508x+56VrPJvwfssZ6yfw+8h2Gqp+RXiFSHPsa6wwW9",
-	"5dY3BcSkTd9tEDG9lZ66k9rfzmDoYxFE85V3i+hJhsqKNSFD6TyfOKgFOImtWLL2wWyxzrs2ojDCgfOc",
-	"cZZi+hE7E6KwXaKN69nqQImVJA0/sdIXGGugNggNfQtJUOJnLevp1z8Glddii7AabaQcVZdg9bY76wfc",
-	"XXq8qDbfq/btrBhdveu3OrY+yq9Xi3QdByqyertAMrPyrRNCVW4M+rzReZe6HPHCyFSTdJpragWorUDY",
-	"61zAA76cCjNIBkttqQjK8HyQDKTK5FwD+uXlcpAMbKksvV8abTiMSJZQmvMVblBwHL6crpoCj1bSIcEX",
-	"m3yBP2KMIxOFUNiv1cc4Ig4eMq4q7zRUoizAhLACAze93Qdq2Nue7Xi5LCnjcG647+EZXGXOcGULNMHC",
-	"dF1H3q5+kNHlLK/1jrdWDkI7WriO7b2X49/jXiGM1YqVljo6vtf+d0hPrp1TsltsB5oadUum2uw8qEdO",
-	"o5UTPfWQ249pU0t+JrClklnBDjHzYSYuXTYX3HzU8YkihT64X89pOMTmS05QJjkm968rlPrQgrqq0eh+",
-	"iycmA0ps9I+dKcVal1jsGen9YrtViUGVAegl1oE9P0RlhHQRUvsMypxq5xTS7WnJvLsiVzPu17F5rvp1",
-	"aX82hA/4J66O1Ay4jwGxg1rgB78wqSxtX8Vm9XFjlIsIQlhH3afbRaTgYlfBaU+qQoJJSAAWzC2oDAHA",
-	"P6xVoSQV7dcfVw2EQBkTfuGgi3CV6SV7/fr4qdc0H+4zFC9wupmcY3/myXCClSenkxH7LvTSLqoqnyYw",
-	"7s/20nv8kRh+Md3PhvviSz58lD7cG97LHszG0y/FF3zvPibNwSywy//v16Phv/jwv+Pho9Phb3/sJQ/3",
-	"3/3v7cK2glsfn2i6hXpFTjQLtWpYVFm9W7UUtu60SjwuQXmPNNb1NuaPhuilLpCpMUDbsE5+3cRj37+6",
-	"Ni60MXE/LKmf8GMxl5dtBvkCSvtiQR/wWp/ihgyg1vJ0FtiDzzJq5sP4X/taBmPx4ODgKlo4d3LHa9N2",
-	"ugFG8elfaohR9DT4uoxRIBOZJcyKghvuajWguP7L9R/2W+7wvA3NsW+3LbRDVuPPKN/znBcWawuJR6Qu",
-	"IbsufgNs0rhV7KOMtVO1NttsKrjBgg2aFFdCDjP0VxciRzMVeSpWPTb3fQVHuI1tVCcawLgJ42Nf8ktg",
-	"PLAWYNEhQbF9EhgPIRve25ZVM3/fRr+tZF1TO/nLtmOHnW1owJ7UtjZib7DpJDcN1T6n6FGpJMRZ8hWz",
-	"IqcWjEgOz776ii7oQMwBO5rteecFVRBVGfC3KfF+794+m0qs1/0xVDW9/OZoeO/BQxBfwqKSQR3mDlmR",
-	"Y1//t/gjZV5Sd//zTtvFj9wSfinVuv7wHba9rbn7Sa0J/vuw7GN1Lh1+7emZPDyki8R7ngLX60lelHGA",
-	"Li/zLoHN/dzrA3SS4qSa59S/HQxANcz4quJEsr32yzHWfhvsya5b3zJ+6yRru9xg8JxgxHtji4Ooncay",
-	"b/RzWZ/k8r7dDFrLXb/C3gyUI59xgsIenE6mVsfieH4Gaq0veVbZmtiM3HabXgieHmIlgTgXcfMfUhSz",
-	"3hT3E+PJsx80cxd0g5gll4RCLylaFA0nJ/rcouOU23hSKrhVW+3RdanmvRj6gR7Bv5UTsM9T7/t1bvbQ",
-	"1arj1viK2/7hqcB7/zo1KrujdCtY2z/UtSI0a5e4rkXDtYBdB8z+EC3Mj0Jez4iIeqwp+Hn9ynvCsivK",
-	"k/Dwa+O03FqD6tE1br1GcJ+aJt4ljQ08vv9879kDqED94Z6vQP1nNfbXwFla6/9tZ7pCnr7VgsTD6Ttz",
-	"qqd5H+UDv6EMuNBohmUCyh8w5KTr18tUdevYq8bfqeJb/Ejf29ZiNIo4nF3by7y/dc1XUAV19PLJ8THL",
-	"RCqXPPc+EbRWsWhrluuLnkgk9AxsOTnGw0e//dHr2YhOoG2n0q5lHWBaa3fdP534hNfQ5apYaGjg/dPJ",
-	"uvX+boakL/Wtruxrb/5Eq5mcl0ZkQ+prAqPXOxhtmm7hXGEP7t6d8fxsNfK/3/1fv5shFRf9Y8N6+v1A",
-	"G9DwiT/bS2Dhs9hfQeDFrjNplqRVksGiza4oFK6wmq1FJQqygvgIIV3oUi3sByBUXxuQ9fChW6COVVFe",
-	"thzhe6QA/Lx2hQBgHh0+PaEGOFj+rBWpH0g6+GIXjmtwGucinEiiOx3w22NZE1wwQYVBtcKDew8eRkBs",
-	"Sqsm0MCk7wMTrI2LDfqCQxZOu7dzRxcIoVvW1xCisiciFcq96Pf6HFE2MS7mkFW+mmAE+IOJ1z8Z0byx",
-	"NaqJIhXyvLWq7bkfG3Jefwyd+OOFjevvNdobv8dllRtuM/gKM3zqt36FewyucP4+Xe4FXiZJGF51MunB",
-	"zv4blUJjlL7LDUI7lvAOKT2U1d8AMdWa9E++c2JlV9i0r60DJO/p9+b7wuSREBqVcoVQg8TjN932oZUt",
-	"l/jPULXaLJmjL7rhTSru7/XMWompjbgEBBKgtf9ga9PxpVRyWS7rrpiN1wAQHKoFNVMb6zeFrqfq2sH/",
-	"tpEbneB1n5d3SSIOE0C8U8drVXDNMXBcSn4xxKykqrSvqc6kz8Gpi/ceZT333HI7VsFONugv38j5YiiU",
-	"M7pYNdYc7wTFVWoV0X4T939ffQZ2SzcDo06ypjXjGlXG6zEbV9JCJnh3EGBCq9yACzpd4yA7AiR7K5fc",
-	"CXb8guX+xRF7JrF9HV4nCMozmwqfKN++BQ9rrAbfreQ50icEeFekRQ1eH/Vcb9dbk/VMzaFdCIOnZF/G",
-	"kMfXQh+/wCsnrGiB00+65bLB1qq6gRA9pCgm8+9hu8bmTK+PulHI3/64t0afWnMML4w4l+LikvR4InhG",
-	"Nk5Dt5SKeBGmvFioMga2RV4t0jupaKiKkH2uSsP72TtrNP9NfHU9Af108j4aL7BfaIa5Ctdn+mAZtc9A",
-	"o5UcnpWZWqog4dhPJ33xYvyAjgiHXDP1UY6kLHwboZh9jv4nf2VWuH+1ALTUpV23hG0ntB7h369uudJd",
-	"Qte4sHxSENixA1JwXFJ2TNDzgWqT6G+v36Z/LjOh+sqdg2bRewNf7EHbRGaQjYlvGuA/f38tUZU5Ff43",
-	"b0O6fPFQOLMjty4KEsHR0P6S4G6mz/8MO/lz2ghx7uqKs3DZN6XThEaGxILXX7R4tRaEv+0rUMg6I8I/",
-	"X3czq1RnvWkLHDs7FL1WSlJd+4VP/BT2staLMMc9OTdflXke8p2PX/jmVVVNsjOlv68QFGnMi3i7GrFn",
-	"sTZW5xmqgNH42XJx3r3x/dF4tLd3f7R/r6lS7D/YtPa6arVbxVhLJQMv63qdLChkLBNGnofQN0AgOjQh",
-	"tPUiabVUCc5Pz6EMI9UDY87xcnq/iUsrdLvXmwUovbbCHM17uxS8VuEsM2nh5oJWGiEE518rCcwdOTzD",
-	"WVpY9pjcudu9N1sNUXwM910rGasV/AWTFKUTZglsAG/GJCkJOcYV+ZfKydxHGVoco27aFvHyjH7rlhaw",
-	"4X7L+P3ahnjrMpnxkEKRU3CG+WV5s+J305ztd/OeRnXbnj70VUfEMi2wSN8zVarUUJ6XdFdudTt/1V7H",
-	"+O7B0HUW+Xrt8FUwTC8VukAbVYJaGW/PQGVQOqosK7hbAN/6vQS7+1KeT3J0Br2IV4mzxD6lrTpZ96Yk",
-	"rPWFXqYJCy2wD2o/VzfztsOl1OFOm2hLBHUObWut+jLRE3/brcjiLbc0TFlgj6Uon897AVldBH2Z1qNr",
-	"Q7NVSdYlEw52bo+wPj7bLAdLQtHVTgUAtduqe+rp0RkQetp7VicyD+fQt19a+iHmPLwSy0Ibblb+RYHW",
-	"NaXG+KbynvrJSGXfV33EiUdQzod1fEX9Cn1Uj7twxIHbrnzk+5CZWq2b78fBjFhyWROPI3ZUS8uhzLOY",
-	"saNnM+DWHm2wwANJuPkRS3Mul5bNYckkutIAEdvIW/VTqCxeyOMbZ4Vm0so6wWFeZoVztPaA+B6WeDI7",
-	"GmPr0hiqE04C0m+gzieRLLp5fYXn78oxbsF5hZ4uduIvTrfEzLltJH77Prh4LXkqCkAfy88JzP46azgD",
-	"x40bsWe/w2WvJg7ou6B47bOeqE4FTlVr7qUwc7S5w8exG1towquy6K+0KLy5Ad2K6RKTC6iN+JXc7lO/",
-	"S763Xlwr7bSS0D1rFYAG518IMwxgqyAct/RB8nFrrY94K4lq6qzsyup4qsmTCNManLZiZH92SLxAPAKL",
-	"wu7QiV1Br4yEZSIrwfPCfV+fYDKtOW+ikDXpJGl3uqQWm6UWGzL1zoN2l41fa9jka+AqPNm7+rynjuza",
-	"mKgRNr79JLQ+6yuXOCJHEmgbeFeNnlUtY6t2QTbxEpEzo60TaxWdZqFDO2DeRFUYFyRErvUZK4tDVqqI",
-	"AcjkfSy4U0X1fiUTtazc8XgLWLeUTfwMgu6JEcjgeG7XtHOLNcBeBuNuW/0eQVXqghHrFzeXONbvUvBF",
-	"T/VKy1p3MgwZOruhFPKa6h7XaL31Dmb+niJ8ExSwb9+8Qv3L35VTT30NXfsb4AO2sTdmFAhuKWpi9e1i",
-	"+nUqf5TfHr/+7/HeD/LYHquTB+mT44fHZ8UvPz/59tFIrL79b/bmWP4ojy+evy6evHn6L/7jV8/+++rV",
-	"z788P7P3X/8nf/3DV/98+9N/Hz87efnto1F6L1fT5Vfj7Jdv851DUG8wSRYrt2qX98CGJxcWYkwTjEnd",
-	"nlzQH+gfMKVCl0Ker6ArMreYmOh9BS+ffoeZiq09X9hOxGork4cVV8GpgHq/9fVtsyItjXSrl8CsQmgQ",
-	"9wLGFXelEZu659nwEtXLX1DLxgM6dyoHALnO2YQsrgkrjJjJtwl+iZe9O7pOK+DP0YtjnxaW+LZ1E7vg",
-	"9x48nJDKF7paQ8fdh/uxgMDnY0KJ5AiLpAcHgwVeLFml2R3VryqrgMgLCZVpAAxKhZNo2z/B9LMegq3R",
-	"ZBBiU/okYQIvSMGejHe9uhkioNNVvXokrxuKc6lG7BttfTu5F9wt/nE3YS/hbETCvnGugIqJhL3kS/FS",
-	"OvGPl87I1CXsOX87PJqLfzwcjw+DGmej1ZbrOTRnZD4QQGxYQWDhbj1S6yim7Nvt2nJqnXSlCxcvypiK",
-	"x56RAlmHIxMQCUuFbTpdAmSC8wXnDXI7BBYw4yymHUi6Zh6hHs/s9BThgvjvE876Tu48SMb+MwMGRcY1",
-	"m+BQp/6Did8aVp4IB4dUt5V0o+IngNXUijaSdnyiVmLl7+g5kyqzeHPX1gNFKNHx80KO2Ne4FlpiFehz",
-	"NRUIVzvE06wKknAYcp34Th1DvOaC4k/74zHL+Moexg350IRd/80j+qRhLdSmNtr5wDXuOBw6CX0+tToH",
-	"dOKVu8nmMDYSP0+dPAeRxZ5LvB0sCWpDAgg8hyB/6RLmE058DA/dKXHdOLK0gFSx5COYlTMstMWp9sd7",
-	"7Hb3Mr47a7GvgStdvAMGCoHgnqyIV69exBsCA3P6CkbzwB2xH6ur3aip5QTv6aKWK8EWpshtjABYB2d8",
-	"iD+iM8D2vB0uI4zvx6ROJx3KFFxIzRF3MBiP9kZjrFkohOKFhNrg0Xjki38XKBdweQG4d5tof3ca8ofB",
-	"5u/C4yRkHFJOXRoTOBgFdhLq6Avsm91+uM++k4/Zkr8FK8pfnRCUWrDNvBLGnRPLwtkRw0xkIGDLuKey",
-	"SGQdGmuwlFQYsYQqMDr6w26KJOh9lm5VpKRlehMXxYHoSqkEeyOmIF4wvOeVyBGjglq8g5IOyl+aOWIv",
-	"10bxOfhqQQvMohMutCcIEUTAZchxgc+DnsSO8jqDCvZ1YfRCTqVjKd6Mia1Ro/MRLRwE3VHjMCvH7GPf",
-	"ccBfwOxjtnk49P9YMq2r8AUIUTR7tjY9paVixIgIqYkwiA7onkUpNO2ucjSoKz2+RULcOcx/bzy+1OLr",
-	"8ceqM9ujRqgQc/oD0lBkjQIwOCMRKvUHwE1dChhP/LB98HhZiaHKecyeVTXZ3uXllaOYX2+D29+Xf6Y6",
-	"A7ZcFIKb2t3AXnaQaUZ6E27opXDDdUJ1G50FdNWmIp0mtfmwmRIio5krcLUVXIKIz7noh2Y8+7t0S25d",
-	"vaVcSlsul9ysAtaDyECwoDISqA2UjCE1WnR8bmuFyHbwG4y5kQ8S+7hhhJ8fI6TU+ivjhJFJHHc5RgWa",
-	"UGU2IHOmNDm9ERZOLNUTA3GX4Zkg98aleAvtbgdOO+sBwzWw2naRPFAnnWoPI/5iOL43HH+BjHjsGTFo",
-	"1diGALdXlWY1Y0o7O/r8OAB9H12q/1SZkLlMm858H22/9IFUrPuG3V87u3+iAe+cuBKOT1b1DYv//Fj8",
-	"93Ryfz711jtqrpzNXtl6b/jR+/GjyIHoIsCG66YFpV3Zj6cUiiqIvlTJCyWMT1n3UwVYBMKvCJca9sIz",
-	"vF8+sgKDidld+sQ+PCGaXoYbDKnFf40bPC+d920EWl/DDME5eQkClta9CPv/UBWkAuSvv12WUOIiemgl",
-	"BEOh0aAB/lTmbjT4UASCrZPfB4b9f//n/9pwJvaymHPjrPm8nTVZ5tHvT+uoiSu8cdLcSMlLMDliDbVO",
-	"gyhrKO2tqDDqUszuxiPzmXtkroLdfebemOvkp73XkTxq+Fr6YJLzqchBL+GF03iZz/soUDdc9Bq4aPR2",
-	"XC0j/aMilOPsHQEJpvlbWSAnYqnPRcWQCm74UjjEoV/bcHgcSKa+3WaNGIadIcRa+RjrYO6Q+ybE+e3P",
-	"4i24HguIQI+XU1+oCiFC/QEmboee5r7t9y74HRsZ2fU6wrN+1Kk3RUd2vQxId0hKAyVakYDN5VI6yqAn",
-	"LaKOeKUVTOkhNj8dsdch/8EnOsTkh4RdGK3mQ2rVZPxfVDiMdGF92wW2P77Pwu0r+AQrpma5TF3tnUdB",
-	"Lp/aC+nSRcyJSBjPsUX+KeVpnYIe5IueTr0QPk15AYsg6J2mfngoI1jK2iz3HjHgt6cBAEC6J8KZ1fCI",
-	"euqKVKvMYo/GgAH+Ehbf9wJUpyYDGbF6GhZmWxy/YNMyPROOTUsDlWtjyMCSeR7qVtj9aqqj1EGGO89D",
-	"hV+9t1O9eqCqKQJmtuCY3U4sfrjgduEnu9+ea288DrPhho9f+Df3ussaV+vyNeu+Eo1uH4hrZL+XGu4k",
-	"NeI/VP+Bf7PCl074DKw8Np0BXY6KL0MqGr2SicznYVuSa06o0HnHZ7JFMD+lSjxtaoV4hG+xuDPwVw+2",
-	"fwCbYlMx05SqJE23FO+QaZNJxbEN9Vwqjyu2D21P6qdBsBC2XVivsjj2iPlyRA8eaRHKpJgP/X1JuA2/",
-	"Va5iiw2ApAs5idxFaQVQO37hB8TtW4YQDYPYEfsJHhKpE54Aqc+pdEcbzHriuIPDBvYbMfPdIgglPXKE",
-	"yuoe+/+nE6p7u7Q6vBtzb7Zc2NHiD2u6Kv30MktFoPQtNOR7NloZkCx6f82PFL6AGAGHUA+hxD3Ep1pe",
-	"ZhJZV+0lXkivwiyD6ApZcrmciXD6m5XE/XuPrgyUQeB2gUiWbFLjQwnwJ1LsUsyRLGLBaap1nkHGPzL7",
-	"FpxraN+XUK1zERghCMkLLl3CjLety+KCm+yQSTVciqU2K981kVi+DWQDsJCq1KX17cuJojVeHo+J6aHG",
-	"qQHdqAPd31LcetVxSbS9EkTLpSBOTWWoHDKDaxXil9Nk7vqq5huN5jPSaI6ii4RWfEjXlrBUL30LxcrL",
-	"ouyIvVxwA5KwStXAnjHxLViVBwYIL++SolOzXdlCDVfER5EuVLK9Xbbw5po+hXSpOhpdRr7ccOfPiTtH",
-	"fvysag7lUe9DGXEm1OqGC3/WXNheLZ99KtTqT8Vks9qCPi6H3eZHumGwfzUGC8hPLDWUBlKzxGbXhffg",
-	"s0XV3PGG1X6mrBaikniKCeOx+x96dhQ4zpEPx0HWedMeRiKSKnrv4MRqLHq7g7DDtf3K/lSMu2iu6VNo",
-	"xx4sN8z778C8/WE3+TcWZdO9vO/Btv/wVLQloHjDvP90zDs25Awu0IqLx9Z89UBKFUHAE2JhuXbEXocg",
-	"br3dBVdarZa6tNHJXwV40EEfmHjC1nHxJFzLzlOjrfXJFEnofEeV8I1Vte/89CHGuzGnIOb1dATEExym",
-	"Jh82Rob9zQO+Jr0KCR+yTGPYx4Ubz+u19msCxpGGNkaLexuXbmlYepwN1/ec+O3GMrgRLlfnGP+jv/0G",
-	"XYRVc5kjnTG+rl32LgKo3SH9JiH6s06IPmkd5581Lbq9zpvk6Ju0vksnR/u0OMqCiw16LllD1GGAN0nS",
-	"n3eS9BWywM87Vfrj89jPoTj9kjB/SYh6w8WvgYv/DNxhxXjkDoC7nUt9dmfkBM9hSn0Ubvj358a/T0TA",
-	"+ZNGS4w/nw5r+lf6EZqDDHgqwYujDYSI4JDQqTfjhvHZTL5lfC4y+A8g5VzmAv4LEaU5YBYHPjLYvcS3",
-	"eQ43PPA6iuGri7ciNIqF4Tb0G2wUf1SS/DIs8cao/8yNejrGD9Fk/eTHHYWpoJv2roKvXJqtrE1X7ncZ",
-	"VPdm3LgKbhjsBzS7CwRgC5ECU21EZ6pKwUuz2RvXwefuOvhwRvuZuwyujcdeiyJ70ynvRlZcf6e8KuSt",
-	"Mp/+AJFOrC8MzIbuethdYlRt02+U889cOa+O8kPkhlTnkjJ2Bge1P6ob8BrM5BKqdrW8S6rb1Yc3KvcN",
-	"G/1AlbuG0QiK99GyazzzRtP+3DXtq+Gan7m2fa0s9kbjvtG4P1ONO7KkSmy8h8SoYerfrTvs18K1Atg3",
-	"of4PCPVfVxcnnjXaIBthdX5eVbfvjOiY9o73T910bvqsyr7UiuH22vePHVaSA1aB5U26tHRDmMAr83yx",
-	"wLpy2560fOywQUn539Pt+tdRuHXJUHraWtWnKN2CeU+QqG8S7P8O1VtECYyjSRPafeUe+S7LcO/+Af93",
-	"U7X1ufFeOhJpbemvBTz09U8WsR47v3GVyYz7y3fbyUoA0AY3/XhlToRxV1fjROPdFDjd8N+Pwn9PfAxF",
-	"1WuWNvDfpN9+u2Gqf75SWOzx6H+14bZXdGf6PYW7laWyhUgdeRrD2XeM2Bv+epU67g13/XtwV/QqkiNp",
-	"6BUcwMDqfvH31nFvuin+FTTdEfsKvAhSpdoYkTrvfyb6X3kIkr8S0AYmYG6hy/kCf5zJmVtU81MPZvJv",
-	"EvzWNVT8W3Hz62qJA+Gc3ftFflrHyk3HyL+R3DmKbSKj3YyM5cMEjiekRn+cm1aSfwER5Nvph67xwS4w",
-	"4j86JCD0mwXQOK/JXv7SwiT5yzbM+eSxh6yNSTc9P29E5Efo+elZM2nXUVheUk4GwXgjBz/Tq3qOXzSw",
-	"eLcubn092UL7Nt9mmR05ttR4Ra4RIiJbFczAQSmEXEtgmlY5jY1rchrpiwS1A7aAnzBzhi7xSHwWZBIT",
-	"j5J25lFSvwlkxHxvK2ZLcy7Pha1d/N2TZd2W95++4+i0s6ybC19uLny5kX6XzAvXJtz4EtrYoVC85C0D",
-	"LZHY7qV6Ez36/KRjSE5t91Q9xIvgmtlS8eGGGNKnsBX/gt1Ib/x6N+1I17QjDXGnxp2I7xVz6vX5Ifew",
-	"VKux+1fbCoVupMCfWwp0Omp/H9QDqpYCikrA+NG4MulGjLL7fOlXvkIz6tF4mPFVmGqEq5RwOsrJnC4L",
-	"DU28A+KGSzTDbmMiA62TlZYWFpTYsI2ow2J2byZnM4HJ3T51N7wmMY3f4e2lSe3GVbzNUxg2x0XchpNs",
-	"HcOdy7QJ35ITTBVLf08JeV0WJMF01ztDZ90T+CReyA3VDze25I1S8vkqJZkQy+oSHbQ3nVnFMiv4LEij",
-	"1VXoKXSlwo3G8RlpHKhTEB0UeWl7tI4TzHEBPQPANWIvIqX6ezXIlR+odq+68Txe533vEV3WUV9ulyov",
-	"I86pEhF5VX+GOiDijWz/FN5h04X9TWzxRiL+OSQiXfnTjEIq7XZuL+ocTxdLXBIeRsMorz38Q5L7tcVy",
-	"+rZWvXL3KI5wnA3e/bZu4Ls15LySCYTy2LNObIfOGWgIitQIR1E4+JvaPxEob8MPk7MJVHYCL1NYwvn6",
-	"5Hs2M3wO897xzTyAUVKyHhh9ZPJR9xEMw8E4viC6c1EgfGq92ouoaKBuGDM1LxYyF0zPZmi9asMyaYHA",
-	"SVr6NJupoOvKIANnRTPbEXu1EPTvW5YWJ201OJ9zqaxjGnP86RNc/cMo7Q6ZLoQipDoXrCwo3nh78vWz",
-	"VwyhDL9P7rCFzjPLpPOLTbVSaAlXG6y3eyGtDRe05CtaOOONlSaMW1Ie5tRCBR8y3mjt6KvxjbBQNV/N",
-	"yqjBC4ZOkSc1taxCGP8GO36B3REQAm4hVsxCAFVksEKlewzsZ4hV1yOScOwNrthXFaLCzgGdEIZOM0R2",
-	"BgzQ7CKX9q5szT8TPvctF7cDDn7slaGzFWAf/Btow9PBJSzOVx3qYRMMYp/6XycHbBLs0UnCJmSi4r+a",
-	"ketJgmg+AQSejNixg4VR2Tahb5sDAF5zS+luGUE57CWU+msl1giKQWOR/3j49U/3f/7pu1+++fmf+9+c",
-	"vHz++Nt7r3568OaLp0eHlQ18GA3l+/sPHo7H4/FhNLUPfWj+sB2Q79Gd0Boej9cdYiWAjskc+AE0Pfzm",
-	"/vXrCzV0lqSL1gFag/8t4DjBYIEfJnfQIPBYIC2zwus540fb9/pDbCzxsTSjV1qzJVfVHXtB0EhbMSJ2",
-	"e1I3hSZ3DhnYtcilWc4dUPbVRmyRQMmIaWH8LVtnNCTY6lqER+a6FgGCoKY3LMXaQO2Jt6Dqp03cHSSn",
-	"FxdkMTgobdBBOCVsEpuCTEAQaONsZN9ckSCrpAANSqLJLYQ0uI/DpiyDDZ5rSS3bVZDAaa6tyCp38srL",
-	"qxF7JZaFNtx4IcuEglMioeo7v2QasRk3sk3Ce7HefI0kovUiEOQ9yrwsCOm6DPTDci/CuGJLbs6al04H",
-	"6c8tcwC83rDqczG4Rvtlg5x4VcODKBaQmPe2Y7kf9yQIvA8vtorBgc6aevEfLHCXLvrQnI7GLUQXvXF8",
-	"Yl9TkWs1t8zpETvyb3qlLihGeHgRZaar2tHCoAuR+19rqhyEK9o1mn48/1oTORoxC9WvbtIHCZuWbq3i",
-	"RhyDEHed4jZiT1D3zgKZS994SWK5ATr0YEqiVKRFdntvPN67w5wOGl+NpC0p2fHAkJzxAep92ALOLmA6",
-	"xXSalgUHc9RzgD5HC3zr6eHq1TwafoueBzpS4Lofz8uwgUpp1T3aXNDJohyplv7e2sf7Ef7lpf+HdR1B",
-	"HO5jFbdsPLsNEnMp7ta6aJU9kvIlh0RKTMusMQxsWkXRSN97C44CnC4XzdBjVhIeCDtiz6jhcZqKAr2c",
-	"HCgtO+cqNLMLnhk01aiDV4sllCr1VOun9Y01jeZZyq2zkVPStkbhdadhdZ6YSTpLrXoI76Vwz1dPCCbX",
-	"Q3s0+Bbao1BCgK3TCK1PQogeFluEJsYezFIEvosstkZ81+z2A8zAmEQE2e0YXaAf7kCSl0MbXVrfsTT7",
-	"dDIeyGoN2XrM3Uy4Ruul3areCqQ4eDehDqyCaZMFP8OFMML3ysoSJni6qBhowY2TqSy4cja4m1CmkUOH",
-	"aCa22rLeDeIVQVhbl7K+l9ad4LKvEWlhApio1xkQofHpzh3WVjsWAjgAN+oE9YOnU26dOrkqa77Ly7sr",
-	"AUoNR2Vt4DOl07MPGDJZ4+w8smc26n3BtGJOM1+bJxAgt2y0hLhXUXmek69DqiBDdCFUm5dTYxBemW1B",
-	"m7OMs8LIc+7AhQq7m1D4DtM+tRJM5FZgNIqQmyt7UXlXMD8nGHjkkiPy4abmZIwBydjpGLeRwBfEmDjE",
-	"1vKEWc04w2WAkBM8t0wJWTcbYTPWcVdaptCRa7QF05v9UDEwjMSCazPAB3RhGjUuOgJCq9RXfVQxRFSR",
-	"1Qq2z31tBzZjdhJIWCrGfV/mLiF/hxhyPcIRx94iG+vIA7vfRSzu9yCkV0QOQxiX1ARRYdgG5EqYnAH8",
-	"PqKMY0tpMT8saLvHTxG9KiK5ZUExq0SfP6A7ow/TaPe3fwfU/4N2X0H8q6YGX7/zzmP/ggOt1A8skGGD",
-	"qdxW2p1KdYp/3fl4YUnEapHRiiqyNIECndZMz5xQ7DbS8KnT+tRqrRoOOLq7ry814b0jl+RcCvxI2ko7",
-	"xymb7uRrbqAI+rnVSwEAkcrp7vntKBqXwlo+F9vVo7IAgp+gt3PCwmehwxQqCuwNCOjJVMw0+vHhQXwR",
-	"BB04Q/Ah8Qf/LMGMS+Spxjry9RfU+nzKkUcbbH2ykNZpswrT4AmvmQWfMekSpvOsNXQK7h8YvCz8UF6k",
-	"JMEahg/CiM3Fjdhz+p0dP7XMauM6qmK1FlQZaUEoyWL/6eOnADY4ugKGqiITVpsAUCXeun618Hk4sS25",
-	"JEdhJez46SEZpWsOQzqUz5QpA4LySRWj1MupVCJjFzWYo6tKQGaDD7FSiJpxC9l/vkE4JqT8XtJtXj4j",
-	"heZbE3YZ7337+Jcvn+z/cO+rh998+d34xf2TB6++ePPon//apSh/h90GpNh1sx6P33u3ON+1bBaYOWoh",
-	"cYtO+x0dspybuTC0Vuv3OiutyNatE0l60MwJ8rzpwTgZ+Gs5Bgd74/HGHIpk8HY410P4dWjPZDGk22J4",
-	"Piy0pOC+bwx+nQUynjzW2TWvFp7q9CxC7+PpJTA7Qj9E0LwXqBYv83rI5M5BxEDUPz3tMafngrgVDyyD",
-	"lC0/YI0OUOPhPldNlw72bMCW//g6zof3aefx2HiQc+mCuz4xl1y1OfZCW2droKWIcs2ZestG3wRFneAL",
-	"b33ITCwLjY666SrmEp6J1QEr/FukskR/AhokZ2KVkN8WTh/FC/CwaMmCBEqY5SvP1zjLta2ugkli4mNN",
-	"JgVOiLIMxw0uCe/uGbEfxEXFVdpJGH63h8yW6YJCBCKiXldaARA8OV6TBVSbYYsdFCAAm6aE1ngOH9dT",
-	"GACyZp3BXgkWsj8xUu+qNQdkkXYTjtiGZt8OBVQaGPKDq8wy2bDJF7ih/iST+nI+Gj8OmIGLmRrBz5o0",
-	"Y8pc1BMa/O/AoCEQGKK4++PxGDiS4akTxiLvRa3h7sVCOsFswVOBxwacuHZGI/Y0+P1RQRVyXs8Wp57Y",
-	"OaU4xWa9meEznyUV1tUYsjKAcVuVyoJLgud1ZEJc8FtH4oAte+mB39clDCXDe7WfBoH0gwUvRALvdCQZ",
-	"zVbkq1d6jajSswpLcVrI3qFW7ll7zCJfTf7CNnqb/kFx61I/5SxWtW1wSMkaIQHwlCp6EwHGkLri8/7P",
-	"xOrUCJhlcmf08RNsoqipEmwCBHZLr3nwMTKfqoxV9nupHUdSzAVXZcFSXvAUPBTSslLxcy5zDIXfrk7h",
-	"NLxz58PvrAH2WaMcONht6tAGq//uH/5fW65PeJILbog3OPE2JHJyigviXwuZ+btSqn1b4vLHT5l1fGWZ",
-	"1cGG9wNg4QQ7E6LwyQGYcTBiP4YIKpU5AA/07OCQ/r9SmkJScFBgerrVwXd1NeTTCPaogACUmNIXAEDI",
-	"2PXJilhLYjGTzrJJkISU85BNvAfVUd7sFQTkPkrG4PpzhF3fnoCHkR4F5jPev/5V/aBJf43SRvkfakSF",
-	"y4MXTmGNMxADkJjq36j9eAUkTRjKVro0lQZ0dVZNsvXN54EHkAm0Lj2qdpMeMoHKCmqqSnpWGTYhlV5k",
-	"wMSPXD9tw9PDyvTB0bcS9rNMXrN1UZthh+wf5z12fxpT4to4zkdSzBENLqOQxwhPsCuUdms01T6Hy+fJ",
-	"T4F2/mLc9KMp22GJNXOD3Y7L8r9cBYuvpZ4hVuvZVna/o9Z2N6phd/8I/9yoyh1Hd9QhJBfHKItWKIJY",
-	"JjOqM61fVryWCZ+IpT4XJ37iwQ2zez8SonxbAmJV1JZL666BUX2mTOGj2qXxMAIF5NyJfNUxSj+cNUBu",
-	"K1EgcoQw8SfTALe/HKkdtcXSbeYxc3kORBXYS/BrzHkPe/Fp5l3Hc6wu6d5skWU33OeG+/wtVZK/Kkv8",
-	"OpSV+AmdrjxeO6pKmAJzDYmZ9Vq47+W5+E46rCynsjtqXOBibhVzupusiZEbHr9++fS7kKkp3sLpSce+",
-	"1VLFFh/CMs6ogqbenqRK36qn/VNETmSYKGorYka7OnZfo1viHJ+S7y4T5zKtat1qeZqy1nYNNkHlRcHr",
-	"TLnL7Hud8px9L/i5SOgtakATHACZtCk3mUBXQFnUrl+PpXf+xiPsbWKZXC5FJhG7RuxnrPON3eG0CZAb",
-	"hhbZWWNEyO00Ih4AuhXj1xXQYiKSULXWEj6NE30YtSz9qRUqFUlVbSxN6HznYYobxb37qkwPS+SdjTbf",
-	"1drCbacO0zRzn1gCPTagaxA6/j1AQqkVLDasEI9WWlvCKNhzPI4TO+fBLzr3w1AvAcwEOfQND5oIZ4Qz",
-	"UpzX8I2+q/w8iAe4JegWLhUkz3jvt48wVQC2dbTUrZRdG0M+Vd1o1Xjg91A1iXKD3sNaOoizr7men1FO",
-	"3+jf6t/qsXaLUHqJhJn61VUla56elsvSobfeGa5sgflcVSKwT29tQClh2ONhpk2LMsjV5QnsmO4Mn8m3",
-	"VcKbYJl2IdpZCLPkStQKZ9nx0xH7MRa7ibeFtgKiu25RA9xxRu0tuuulnhbx/n52u3+aOyN2lOcNiikt",
-	"FDwShRbUgMjKueJ5jjpZiwBhlsC7Kgr89s0rW0NtSknwDVlCQZQJF5hJE0p2YncZ35yREK5eGxjaEHvQ",
-	"+sDoKmFnUmUJmwvltcGkOgYqa2x0SAptuAJFFUZk3FHRFXXfoamt0wbE74zLPBQVc5VFXNRKVPhAV+Uc",
-	"ttdoQ7cHaSIp2tBnny3l3Pg1vfIEO5wbntaewOoQ3wHbJXlS/bp9DirtzXEEGsIOMAjATZWToX7acy52",
-	"IVWmL+rF0MCUaxIEc2vEW0nAf/n0O+LncSVUFYsgykoDC5LOErfBxTdYXECPnNZuq4VVrFRps+R5TokM",
-	"XszcHw8p15YB73RCcVh7yjP45DAMx3TpMGSYiZkwnnNSMA77ovli8kZRjhJ0IWMBZ7gUBvQWT8IApbkY",
-	"sZ9ROONohGJVy61c46TkWqSzpsMjeQ8Sx5es4itLmRpdLLQSmKPFl8Jw+JdNjRCKGpYFFGn8eMsyXmZS",
-	"J8yWU5saORVBgyAGWt8TFfORCdGuQvK57dw5I6cgLagEGPZiBUhk7niV/QYNNQg0FhqnBQET0yVl6KSB",
-	"WayBxI2cLxzjF3x1SDUTNbWh4g9KXGBTWGDLz0s4l1Ap4mDdetaCGHOGp2dwORWfCVW9XttctS02yfxr",
-	"kwPGQ2cGjDdI1L0m/x44U4p/DyZedEsHIcaV9cUsFcBRTICRtsS9A3LXjxFbDTQHxlRGGBnjkIdY4j21",
-	"orG+peCKUCgslPCme5rMClxdjUsCFVLGsk8b9WmpmGqdg871ohpgZIU7isd9+4844QG7BSC4xd7dmTCp",
-	"IIH7XJxJNyRoTboWNUg5JIYPiKrwLJOU+/nCwOhOCuuzP5NBUfvpj4FXs14ZruwsJOF748F/kInCiJS7",
-	"qn1dy90wV1TgQ2o0bKBWa7dGax5VibZTrYF/oBXif6Jmj70++II2xnIx5+kKYw2HQVkk9o2Rh5AcFHtK",
-	"asMoC/da61Dh4J5Uwn1tKUj1St1eAQz784dBgqZI9lTVi7pHT/TK4W1SX05n2kxllgnVCJD8SVOBGlZj",
-	"8JstOKZxoUXeYCDkeuIZtuv0ro1Zmec+LLat24q0za4Qt7F1yym2H5kchu5fmDh6B64T9LK4rtJzI6qa",
-	"84+XnENtieDUqysMebqIQuj2BCF4WkvO6Usm2nVPH+TZIMN+5zodr80Pqcp5w01jwS0RmzHFuvKGGVYp",
-	"fSLzqTgy5UGfhNY82sa+QuCB8q1qK/X5+CnBRC+lc1E39j4HfFgUghumg1GKZQp74zE+LDw/FNYdenFt",
-	"2ZS7dBGqFkJ+kBXUDk/anQs/PbBiAShljdeKwbAGVhdC+XIJui2BYBudWktprQh9xerw6inG0fqsLBqV",
-	"//aaMhEak9C865sheOukqnz0+7U6/6RtETaVZGxqjWA/Rd3o8VNygGvDlr5gTUU8vtqi0Q+vjaigh0jo",
-	"lcYuHmzok7AQPHeL0BWsvxTwCGu9Lbs3Htca78X2q6Wy4CLjDo0t6SwLelfa2x/5a+GARythr7XLwTe4",
-	"s7W1QH71EjegMMh9tV3bTrDvWVWj3zdjdSx0Ds1DQcm/9lSeLER6ZqklRVwic5VUpFOwzHspqe+EjJWL",
-	"oMCOWPNsRfB9Re21GhnSsfXZJGEPxvfJkrmQ1re6yLjjU25FvZn6KEpiysg5qGyxqhcqimz0ONMEmZgb",
-	"ngmIyXAbjEDg11j4imyfjDb0LZGKBD6bfjQDIpGfDs+ebQBl1EkOo1lc2iYI6Dy4YqGeDr1QoejmitWs",
-	"9bs4ciwX3DqcvX8zNRXrmqio1vu1pvTRP6PneC09edv37oWYLrSGxh2dFs7nQWI1mjfjTH1Ftq98oFQo",
-	"4evwvOPOxcYv3tYsTT44GNzF2JJfXCdsrs4l3TlAV3vG60WD/xoR/kIJE7QXDIiHclP/1qDnxmrPcijY",
-	"43nyihFsEqaVv8vGCYOWrd9QbXAPxu7QX9eaKtadF/V2rMHXtb15ZDVhFE/91a+oKQfRZpnj+RmTik0D",
-	"L4ApQz68HxE/6QUOtTsh93GVvJ74+1yTQJQ4JtFYHezVFz2Df19vXVlD2qJELy1qoJy9EdOX0PSgPi5K",
-	"4u6Abxaa2rsQw69bEsgqK9cbdduUbqfzxQGgx83/PwA=",
+	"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",
+	"EsqD2r5I5UWl3ep8cQAo5PP/DwA=",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

@@ -14,6 +14,11 @@ security:
 tags:
   - name: accounts
     description: Invitation-only passkey accounts and owner recovery.
+  - name: admin
+    description: >-
+      Server management by admin accounts: rooms, the access link, account
+      invitations and accounts. Every operation requires an admin account
+      whose session verified a passkey in the last five minutes.
   - name: health
     description: Process and dependency health, on the internal listener.
   - name: visitors
@@ -835,6 +840,7 @@ paths:
                       palette: sky
                       revision: 1
                   kind: account
+                  admin: false
                   expiresAt: '2027-02-07T12:00:00Z'
                 recoveryCodes:
                 - acid acorn acre acts afar affix aged agent agile aging agony ahead
@@ -920,6 +926,7 @@ paths:
                       palette: sky
                       revision: 1
                   kind: account
+                  admin: false
                   expiresAt: '2027-02-07T12:00:00Z'
                 recoveryCodes: []
         default:
@@ -1002,6 +1009,7 @@ paths:
                     palette: sky
                     revision: 1
                 kind: account
+                admin: false
                 expiresAt: '2027-02-07T12:00:00Z'
         default:
           $ref: '#/components/responses/Error'
@@ -1289,6 +1297,266 @@ paths:
         description: Base64url credential identifier.
         schema:
           type: string
+  /api/admin/rooms:
+    post:
+      operationId: adminCreateRoom
+      tags: [admin]
+      summary: Create a room.
+      description: >-
+        Creates a room as `falky room create` does; connected visitors receive
+        it as `room.changed`. Requires an admin account with a recent passkey
+        proof.
+      requestBody:
+        description: The new room's name.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminRoomName"
+      responses:
+        "201":
+          description: The room was created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminRoom"
+        "400":
+          $ref: "#/components/responses/InvalidName"
+        "401":
+          $ref: "#/components/responses/VisitorRequired"
+        "403":
+          $ref: "#/components/responses/AdminRefused"
+        "409":
+          description: Another room has this name (`name_taken`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Error"
+  /api/admin/rooms/{id}:
+    parameters:
+      - $ref: "#/components/parameters/RoomId"
+    patch:
+      operationId: adminRenameRoom
+      tags: [admin]
+      summary: Rename a room.
+      description: >-
+        Renames a room as `falky room rename` does; connected visitors receive
+        the new name as `room.changed`. A room may change the case of its own
+        name. Requires an admin account with a recent passkey proof.
+      requestBody:
+        description: The room's new name.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminRoomName"
+      responses:
+        "200":
+          description: The room was renamed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminRoom"
+        "400":
+          $ref: "#/components/responses/InvalidName"
+        "401":
+          $ref: "#/components/responses/VisitorRequired"
+        "403":
+          $ref: "#/components/responses/AdminRefused"
+        "404":
+          $ref: "#/components/responses/RoomNotFound"
+        "409":
+          description: Another room has this name (`name_taken`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Error"
+  /api/admin/link:
+    get:
+      operationId: adminGetAccessLink
+      tags: [admin]
+      summary: Read the access link.
+      description: >-
+        Returns the current access link guests enter through, as `falky link
+        show` prints it. Requires an admin account with a recent passkey proof.
+      responses:
+        "200":
+          description: The current access link.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminAccessLink"
+        "401":
+          $ref: "#/components/responses/VisitorRequired"
+        "403":
+          $ref: "#/components/responses/AdminRefused"
+        default:
+          $ref: "#/components/responses/Error"
+  /api/admin/link/rotate:
+    post:
+      operationId: adminRotateAccessLink
+      tags: [admin]
+      summary: Replace the access link.
+      description: >-
+        Replaces the access link as `falky link rotate` does: every guest
+        cookie of the old link is refused from now on, guests' live-update
+        connections close with `access.revoked` and their voice ends. Accounts
+        keep their sessions, live updates and voice. Requires an admin account
+        with a recent passkey proof.
+      responses:
+        "200":
+          description: The link was replaced; the body is the new link.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminAccessLink"
+        "401":
+          $ref: "#/components/responses/VisitorRequired"
+        "403":
+          $ref: "#/components/responses/AdminRefused"
+        default:
+          $ref: "#/components/responses/Error"
+  /api/admin/invitations:
+    get:
+      operationId: adminListInvitations
+      tags: [admin]
+      summary: List account invitations.
+      description: >-
+        Lists every account invitation by reference, oldest first, without its
+        bearer link, which is shown only once when created. Requires an admin
+        account with a recent passkey proof.
+      responses:
+        "200":
+          description: Every invitation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminInvitationList"
+        "401":
+          $ref: "#/components/responses/VisitorRequired"
+        "403":
+          $ref: "#/components/responses/AdminRefused"
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: adminCreateInvitation
+      tags: [admin]
+      summary: Create an account invitation.
+      description: >-
+        Creates a seven-day single-use account invitation as `falky invitation
+        create` does. The response is the only time its link is shown.
+        Requires an admin account with a recent passkey proof.
+      responses:
+        "201":
+          description: The invitation, with its link.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminNewInvitation"
+        "401":
+          $ref: "#/components/responses/VisitorRequired"
+        "403":
+          $ref: "#/components/responses/AdminRefused"
+        default:
+          $ref: "#/components/responses/Error"
+  /api/admin/invitations/{invitationId}:
+    parameters:
+      - name: invitationId
+        in: path
+        required: true
+        description: The invitation's reference.
+        schema:
+          type: string
+          example: 01JBX9D5P3G7J9L1Q4S6U8W0ZA
+    delete:
+      operationId: adminRevokeInvitation
+      tags: [admin]
+      summary: Revoke an account invitation.
+      description: >-
+        Revokes a pending invitation as `falky invitation revoke` does; its
+        link no longer registers an account. Requires an admin account with a
+        recent passkey proof.
+      responses:
+        "204":
+          description: The invitation was revoked.
+        "401":
+          $ref: "#/components/responses/VisitorRequired"
+        "403":
+          $ref: "#/components/responses/AdminRefused"
+        "404":
+          description: No pending invitation has this reference; it is unknown, redeemed or already revoked (`invitation_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Error"
+  /api/admin/accounts:
+    get:
+      operationId: adminListAccounts
+      tags: [admin]
+      summary: List accounts.
+      description: >-
+        Lists every account, oldest first, with whether it is disabled and
+        whether it is an admin. Requires an admin account with a recent passkey
+        proof.
+      responses:
+        "200":
+          description: Every account.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminAccountList"
+        "401":
+          $ref: "#/components/responses/VisitorRequired"
+        "403":
+          $ref: "#/components/responses/AdminRefused"
+        default:
+          $ref: "#/components/responses/Error"
+  /api/admin/accounts/{accountId}/disable:
+    parameters:
+      - name: accountId
+        in: path
+        required: true
+        description: The account's ID.
+        schema:
+          type: string
+          example: 01JBX6Z8Q3M5W2K7R9T4V1C0DE
+    post:
+      operationId: adminDisableAccount
+      tags: [admin]
+      summary: Disable an account, permanently.
+      description: >-
+        Disables an account as `falky account disable` does: its sessions,
+        live-update connections, voice and pending recovery end, and it can
+        never sign in again. An admin account, the caller's own included, is
+        refused and nothing changes. Requires an admin account with a recent
+        passkey proof.
+      responses:
+        "204":
+          description: The account is disabled.
+        "401":
+          $ref: "#/components/responses/VisitorRequired"
+        "403":
+          $ref: "#/components/responses/AdminRefused"
+        "404":
+          description: No account has this ID (`account_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The account is an admin, and an admin cannot be disabled from the app (`account_is_admin`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Error"
   /api/rooms/{id}/attachments:
     parameters:
     - $ref: '#/components/parameters/RoomId'
@@ -1698,7 +1966,8 @@ paths:
       summary: List every room with its occupancy.
       description: >-
         Returns every room, in the order they were created, each with the
-        participants in its voice. The operator creates and renames rooms.
+        participants in its voice. The operator or an admin creates and
+        renames rooms.
       responses:
         "200":
           description: Every room.
@@ -2429,6 +2698,17 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/Error"
+    AdminRefused:
+      description: >-
+        The session is a guest's or an account's that is not an admin
+        (`admin_required`), or the admin's session has not verified a passkey
+        in the last five minutes (`recent_proof_required`); the admin
+        check comes first. A change from another origin is
+        `origin_forbidden`.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
     VisitorRequired:
       description: >-
         The request has no current guest or account session (`visitor_required`).
@@ -2692,6 +2972,137 @@ components:
           default: false
           description: Allocate a new request after cancelling the previous bound unconsumed QR.
           example: false
+    AdminRoomName:
+      type: object
+      description: The name to give a room.
+      required: [name]
+      properties:
+        name:
+          $ref: "#/components/schemas/Name"
+    AdminRoom:
+      type: object
+      description: A room as it is after a change.
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          description: The room's ID, a ULID; it never changes.
+          example: 01JBX7A2K9D4F6H8M0P3R5T7VW
+        name:
+          type: string
+          description: The room's name.
+          example: Lounge
+    AdminAccessLink:
+      type: object
+      description: The access link guests enter through.
+      required: [link]
+      properties:
+        link:
+          type: string
+          description: The whole link, its secret included.
+          example: https://falky.example/#k=secret
+    AdminInvitation:
+      type: object
+      description: An account invitation by reference. It never carries the bearer link.
+      required: [id, createdAt, expiresAt, redeemed, revoked]
+      properties:
+        id:
+          type: string
+          description: The invitation's reference.
+          example: 01JBX9D5P3G7J9L1Q4S6U8W0ZA
+        createdAt:
+          type: string
+          format: date-time
+          description: When it was created.
+          example: "2026-11-09T12:00:00Z"
+        expiresAt:
+          type: string
+          format: date-time
+          description: When it stops registering accounts, seven days after creation.
+          example: "2026-11-16T12:00:00Z"
+        redeemed:
+          type: boolean
+          description: Whether an account was registered with it.
+          example: false
+        revoked:
+          type: boolean
+          description: Whether it was revoked.
+          example: false
+    AdminInvitationList:
+      type: object
+      description: Every account invitation.
+      required: [invitations]
+      properties:
+        invitations:
+          type: array
+          description: The invitations, oldest first.
+          items:
+            $ref: "#/components/schemas/AdminInvitation"
+          example:
+            - id: 01JBX9D5P3G7J9L1Q4S6U8W0ZA
+              createdAt: "2026-11-09T12:00:00Z"
+              expiresAt: "2026-11-16T12:00:00Z"
+              redeemed: false
+              revoked: false
+    AdminNewInvitation:
+      type: object
+      description: A new account invitation with its single-use link, shown only this once.
+      required: [id, link, createdAt, expiresAt]
+      properties:
+        id:
+          type: string
+          description: The invitation's reference.
+          example: 01JBX9D5P3G7J9L1Q4S6U8W0ZA
+        link:
+          type: string
+          description: The single-use link that registers one account.
+          example: https://falky.example/#invite=token
+        createdAt:
+          type: string
+          format: date-time
+          description: When it was created.
+          example: "2026-11-09T12:00:00Z"
+        expiresAt:
+          type: string
+          format: date-time
+          description: When it stops registering accounts.
+          example: "2026-11-16T12:00:00Z"
+    AdminAccount:
+      type: object
+      description: An account as admins see it.
+      required: [id, name, disabled, admin]
+      properties:
+        id:
+          type: string
+          description: The account's ID, the same as its visitor ID.
+          example: 01JBX6Z8Q3M5W2K7R9T4V1C0DE
+        name:
+          type: string
+          description: The account's name.
+          example: Alice
+        disabled:
+          type: boolean
+          description: Whether the account is disabled, which is permanent.
+          example: false
+        admin:
+          type: boolean
+          description: Whether the account is an admin.
+          example: false
+    AdminAccountList:
+      type: object
+      description: Every account.
+      required: [accounts]
+      properties:
+        accounts:
+          type: array
+          description: The accounts, oldest first.
+          items:
+            $ref: "#/components/schemas/AdminAccount"
+          example:
+            - id: 01JBX6Z8Q3M5W2K7R9T4V1C0DE
+              name: Alice
+              disabled: false
+              admin: true
     AccountEmpty:
       type: object
       additionalProperties: false
@@ -2707,7 +3118,9 @@ components:
       properties:
         invitation:
           type: string
-          description: Single-use seven-day operator invitation bearer.
+          description: >-
+            Single-use seven-day invitation bearer, issued by the operator or
+            an admin.
           example: opaque-value
         name:
           type: string
@@ -2798,6 +3211,7 @@ components:
       required:
       - visitor
       - kind
+      - admin
       properties:
         visitor:
           $ref: '#/components/schemas/Visitor'
@@ -2808,6 +3222,11 @@ components:
           - account
           description: Current identity kind.
           example: account
+        admin:
+          type: boolean
+          description: Whether this session's own account is an admin, read on every request; always false
+            for a guest. No other response says whether an identity is an admin.
+          example: false
         expiresAt:
           x-go-type-skip-optional-pointer: false
           type: string
@@ -2825,6 +3244,7 @@ components:
             palette: sky
             revision: 1
         kind: account
+        admin: false
         expiresAt: '2027-02-07T12:00:00Z'
     RecoveryCodes:
       type: object
@@ -2877,6 +3297,7 @@ components:
               palette: sky
               revision: 1
           kind: account
+          admin: false
           expiresAt: '2027-02-07T12:00:00Z'
         recoveryCodes: *id004
     AccountPasskey:
@@ -3148,7 +3569,9 @@ components:
             also use `attachment_not_found`, `attachment_expired`, `invalid_attachments`,
             `attachment_too_large`, `invalid_image`, `image_dimensions`, `attachment_busy`,
             `attachment_capacity`, `attachment_processing`, `attachment_unavailable` and
-            `upload_timeout`; each operation documents their status and meaning.
+            `upload_timeout`; each operation documents their status and meaning. Admin operations
+            also use `admin_required`, `recent_proof_required`, `invitation_not_found`,
+            `account_not_found` and `account_is_admin`.
           example: not_found
         message:
           type: string

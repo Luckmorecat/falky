@@ -20,14 +20,16 @@ const ceremonyCookie = "__Host-falky-ceremony"
 
 func accountProtection(next http.Handler, origin string, limit *platform.Limiter, signIns *SignInLimits) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Admin requests take no attempt limit: each one needs an admin
+		// account with a recent passkey proof.
+		if strings.HasPrefix(r.URL.Path, "/api/admin/") && !sameOriginUncached(w, r, origin, "admin") {
+			return
+		}
 		if strings.HasPrefix(r.URL.Path, "/api/accounts/") {
-			w.Header().Set("Cache-Control", "no-store")
-			w.Header().Set("Pragma", "no-cache")
+			if !sameOriginUncached(w, r, origin, "account") {
+				return
+			}
 			if r.Method != http.MethodGet {
-				if r.Header.Get("Origin") != origin {
-					writeError(w, 403, "origin_forbidden", "account operations require this server's exact origin")
-					return
-				}
 				attempts := limit
 				if r.URL.Path == "/api/accounts/signin-requests" && r.Method == http.MethodPost {
 					attempts = signIns.LinkAttempts
@@ -119,8 +121,28 @@ func (s *server) accountError(ctx context.Context, err error) bool {
 	return true
 }
 
-func (s *server) sessionBody(session identity.Session) api.AccountSession {
-	body := api.AccountSession{Visitor: s.visitorBody(session.Visitor), Kind: api.AccountSessionKind(session.Kind)}
+// sameOriginUncached marks the response uncacheable and refuses a change
+// whose Origin is not this server's exact origin, naming kind in the refusal.
+// It reports whether the request may go on.
+func sameOriginUncached(w http.ResponseWriter, r *http.Request, origin, kind string) bool {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Pragma", "no-cache")
+	if r.Method != http.MethodGet && r.Header.Get("Origin") != origin {
+		writeError(w, 403, "origin_forbidden", kind+" operations require this server's exact origin")
+		return false
+	}
+	return true
+}
+
+// sessionBody is session as its own browser sees it. When the admin flag
+// cannot be read it reports no admin rather than fail: sign-ins that call it
+// have already committed credentials, and the admin API checks the flag again.
+func (s *server) sessionBody(ctx context.Context, session identity.Session) api.AccountSession {
+	admin, err := s.identity.Admin(ctx, session)
+	if err != nil {
+		s.logger.ErrorContext(ctx, "read admin flag", "error", err)
+	}
+	body := api.AccountSession{Visitor: s.visitorBody(session.Visitor), Kind: api.AccountSessionKind(session.Kind), Admin: admin}
 	if !session.ExpiresAt.IsZero() {
 		expiry := session.ExpiresAt
 		body.ExpiresAt = &expiry
@@ -161,7 +183,7 @@ func (s *server) enrollment(ctx context.Context, e identity.Enrollment) (api.Acc
 		codes = []string{}
 	}
 	cookie := (&http.Cookie{Name: cookieName, Value: e.Token, Path: "/api", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: 90 * 24 * 60 * 60}).String()
-	return api.AccountEnrollment{Session: s.sessionBody(e.Session), RecoveryCodes: codes}, cookie
+	return api.AccountEnrollment{Session: s.sessionBody(ctx, e.Session), RecoveryCodes: codes}, cookie
 }
 
 func (s *server) BeginRegistration(ctx context.Context, req api.BeginRegistrationRequestObject) (api.BeginRegistrationResponseObject, error) {
@@ -256,7 +278,7 @@ func (s *server) FinishReauthentication(ctx context.Context, req api.FinishReaut
 	if s.accountError(ctx, err) {
 		return nil, nil
 	}
-	return api.FinishReauthentication200JSONResponse{Body: s.sessionBody(session)}, nil
+	return api.FinishReauthentication200JSONResponse{Body: s.sessionBody(ctx, session)}, nil
 }
 
 func (s *server) FinishAddPasskey(ctx context.Context, req api.FinishAddPasskeyRequestObject) (api.FinishAddPasskeyResponseObject, error) {
@@ -301,7 +323,7 @@ func (s *server) RegenerateRecoveryCodes(ctx context.Context, _ api.RegenerateRe
 }
 
 func (s *server) GetAccountSession(ctx context.Context, _ api.GetAccountSessionRequestObject) (api.GetAccountSessionResponseObject, error) {
-	return api.GetAccountSession200JSONResponse(s.sessionBody(currentSession(ctx))), nil
+	return api.GetAccountSession200JSONResponse(s.sessionBody(ctx, currentSession(ctx))), nil
 }
 
 func (s *server) Logout(ctx context.Context, _ api.LogoutRequestObject) (api.LogoutResponseObject, error) {
