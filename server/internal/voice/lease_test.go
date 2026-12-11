@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -428,5 +429,64 @@ func TestAbsenceGraceBeginsWhenSuccessfulListingCompletes(t *testing.T) {
 	clock.advance(time.Nanosecond)
 	if got := leaseStatus(t, s, creds.Token); got != 403 {
 		t.Fatalf("successful observation deadline: %d", got)
+	}
+}
+
+func TestALapsedGrantShowsItsRoomInUseOnlyWhileItsSignallingIsOpen(t *testing.T) {
+	lk := voicetest.New()
+	s, clock := idleService(t, lk)
+	guard, _ := leaseGuard(t, s, lk)
+	granted := func() []string {
+		t.Helper()
+		roomIDs, err := s.GrantedRooms(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return roomIDs
+	}
+	unused, err := s.Join(t.Context(), bob, roomA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	connected, err := s.Join(t.Context(), bob, roomB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ws := dialLease(t, guard, connected.Token)
+	if got := granted(); !slices.Equal(got, []string{roomA, roomB}) {
+		t.Fatalf("within the grace: %v", got)
+	}
+	// A listing that sees the connected grant absent starts its grace; LiveKit
+	// then becomes unreachable, so neither grant can be revoked.
+	present, err := lk.Participants(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range present {
+		lk.Leave(p)
+	}
+	if err := s.Refresh(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	lk.Fail(errors.New("list unavailable"))
+	clock.advance(voice.IdleGrace)
+	if err := s.Refresh(t.Context()); !errors.Is(err, voice.ErrUnavailable) {
+		t.Fatal(err)
+	}
+	for name, token := range map[string]string{"unused": unused.Token, "connected": connected.Token} {
+		if got := leaseStatus(t, s, token); got != http.StatusForbidden {
+			t.Fatalf("%s grant past the grace: %d", name, got)
+		}
+	}
+	if got := granted(); !slices.Equal(got, []string{roomB}) {
+		t.Fatalf("past the grace with signalling open in roomB: %v", got)
+	}
+	_ = ws.CloseNow()
+	deadline := time.Now().Add(2 * time.Second)
+	for len(granted()) != 0 {
+		if time.Now().After(deadline) {
+			t.Fatalf("past the grace with no signalling: %v", granted())
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
 }

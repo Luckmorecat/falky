@@ -186,11 +186,15 @@ func (s *Service) cleanupGrants(ctx context.Context, grants []*voiceGrant) error
 	return err
 }
 
-// GrantedRooms returns the rooms someone holds an unrevoked voice grant for, in
+// GrantedRooms returns the rooms someone holds a usable voice grant for, in
 // order: someone is in their voice, or holds a grant for it and is within the
 // idle grace. Unlike the view, grants are durable, so they show a room in use
 // even before the first listing after a restart. Grants are issued under the
 // lifecycle gate, so a caller holding it sees every grant there is.
+//
+// A grant past the idle grace stays unrevoked until a listing succeeds, so it
+// counts only while its signalling is still open: an unreachable LiveKit must
+// not make a room nobody is in look used.
 func (s *Service) GrantedRooms(ctx context.Context) ([]string, error) {
 	grants, err := s.allGrants(ctx)
 	if err != nil {
@@ -200,9 +204,10 @@ func (s *Service) GrantedRooms(ctx context.Context) ([]string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, g := range grants {
-		if !g.revoked {
-			roomIDs = append(roomIDs, g.room)
+		if g.revoked || (s.lapsedLocked(g) && len(g.sockets) == 0) {
+			continue
 		}
+		roomIDs = append(roomIDs, g.room)
 	}
 	slices.Sort(roomIDs)
 	return slices.Compact(roomIDs), nil

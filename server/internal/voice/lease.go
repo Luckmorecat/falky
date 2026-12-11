@@ -18,7 +18,7 @@ func (s *Service) checkLease(ctx context.Context, g *voiceGrant, reserve bool) e
 	defer s.storeMu.unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.grants[g.transport] != g || g.revoked || (!g.disconnectedSince.IsZero() && !s.now().Before(g.disconnectedSince.Add(IdleGrace))) {
+	if s.grants[g.transport] != g || g.revoked || s.lapsedLocked(g) {
 		return identity.ErrNoVisitor
 	}
 	if reserve {
@@ -26,6 +26,12 @@ func (s *Service) checkLease(ctx context.Context, g *voiceGrant, reserve bool) e
 		g.revision++
 	}
 	return nil
+}
+
+// lapsedLocked reports whether g has been absent for the whole idle grace, so
+// that it can no longer admit a reconnect.
+func (s *Service) lapsedLocked(g *voiceGrant) bool {
+	return !g.disconnectedSince.IsZero() && !s.now().Before(g.disconnectedSince.Add(IdleGrace))
 }
 
 func (s *Service) releaseLease(g *voiceGrant) {
