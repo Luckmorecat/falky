@@ -1525,7 +1525,9 @@ paths:
         for 60 seconds; opening live updates (`GET /api/live`) holds it while
         connected. Account registration or rename may claim a guest's name,
         assigning that guest a replacement and refreshing connected clients.
-        Attempts are limited per client IP, whether they succeed or not.
+        A room guest holding the name receives another name instead of keeping
+        the guest from it. Attempts are limited per client IP, whether they
+        succeed or not.
       requestBody:
         description: The secret and the name to enter under.
         required: true
@@ -1631,7 +1633,8 @@ paths:
       description: >-
         Saves only the cookie owner. Any palette is allowed, including duplicates.
         Every accepted save advances the persistent revision, including an unchanged
-        palette, and broadcasts visitor.colour.changed to all live connections.
+        palette, and sends visitor.colour.changed to the live connections of
+        every identity that can see the caller, the caller's own included.
       requestBody:
         description: The exact palette to save.
         required: true
@@ -1695,19 +1698,305 @@ paths:
     get:
       operationId: listRooms
       tags: [rooms]
-      summary: List every room with its occupancy.
+      summary: List the rooms open to the caller, with their occupancy.
       description: >-
-        Returns every room, in the order they were created, each with the
-        participants in its voice. The operator creates and renames rooms.
+        Returns the rooms open to the caller, in the order they were created,
+        each with the participants in its voice: every ordinary room when the
+        caller has server access, and the private rooms the caller has room
+        access to. A room guest gets only their private rooms. Ordinary rooms
+        look as they always have; a private room carries `private`, `wipesAt`
+        and `isCreator`. The operator creates and renames ordinary rooms.
       responses:
         "200":
-          description: Every room.
+          description: The rooms open to the caller.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/RoomList"
         "401":
           $ref: "#/components/responses/VisitorRequired"
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createPrivateRoom
+      tags: [rooms]
+      summary: Create a private room.
+      description: >-
+        Creates a private room whose room creator is the calling account and
+        returns it with its room link. Only accounts the operator allows may
+        (`mayCreatePrivateRooms` on `GET /api/me`), and a room creator has at
+        most five private rooms at a time. The room creator has room access
+        from the start; their live connections receive `room.access.gained`.
+        Private room names follow the name rules but need not be unique, among
+        private rooms or with ordinary rooms.
+      requestBody:
+        description: The private room's name.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePrivateRoomRequest"
+      responses:
+        "201":
+          description: Created; the body is the private room and its room link.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreatedPrivateRoom"
+        "400":
+          $ref: "#/components/responses/InvalidName"
+        "401":
+          $ref: "#/components/responses/VisitorRequired"
+        "403":
+          description: >-
+            The caller is not an account the operator allows to create private
+            rooms (`private_rooms_not_allowed`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The caller has five private rooms already (`private_room_limit`);
+            another can be created once one is wiped.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Error"
+  /api/rooms/{id}:
+    parameters:
+      - $ref: "#/components/parameters/RoomId"
+    delete:
+      operationId: wipeRoom
+      tags: [rooms]
+      summary: Wipe a private room.
+      description: >-
+        Wipes a private room for good: the room, its messages and their
+        reactions, its attachments and their files, room access, the room link
+        and voice grants are removed, and its voice ends. Each identity that
+        had room access receives `room.access.ended` with reason `wiped`. A
+        room guest left with no room access and with no messages or
+        attachments anywhere is removed with its sessions: its live
+        connections receive that event and then close with code 4001, and its
+        cookie is refused from then on. Afterwards the room's ID answers as a
+        room that does not exist and its room link answers `invalid_link`.
+        Only the room creator may; a room the caller may not see answers as a
+        room that does not exist. The operator can wipe private rooms too, and
+        the server wipes a private room that stays unused for the operator's
+        idle period.
+      responses:
+        "204":
+          description: The room is wiped.
+        "401":
+          $ref: "#/components/responses/VisitorRequired"
+        "403":
+          $ref: "#/components/responses/NotRoomCreator"
+        "404":
+          $ref: "#/components/responses/RoomNotFound"
+        default:
+          $ref: "#/components/responses/Error"
+  /api/rooms/{id}/link:
+    parameters:
+      - $ref: "#/components/parameters/RoomId"
+    get:
+      operationId: getRoomLink
+      tags: [rooms]
+      summary: Read a private room's room link.
+      description: >-
+        Returns the current room link of a private room to its room creator.
+        Anyone else who may see the room is refused; a room the caller may not
+        see answers as a room that does not exist.
+      responses:
+        "200":
+          description: The current room link.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoomLink"
+        "401":
+          $ref: "#/components/responses/VisitorRequired"
+        "403":
+          $ref: "#/components/responses/NotRoomCreator"
+        "404":
+          $ref: "#/components/responses/RoomNotFound"
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: replaceRoomLink
+      tags: [rooms]
+      summary: Replace a private room's room link.
+      description: >-
+        Gives a private room a new room link and returns it; the old one
+        answers `invalid_link` from then on. Room guests lose their room access
+        to the room: their live connections receive `room.access.ended` and
+        stop receiving the room's events at once, and they leave its voice no
+        later than the next maintenance pass. Accounts and guests with server
+        access keep theirs. Only the room creator may; a room the caller may
+        not see answers as a room that does not exist.
+      responses:
+        "200":
+          description: The new room link.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoomLink"
+        "401":
+          $ref: "#/components/responses/VisitorRequired"
+        "403":
+          $ref: "#/components/responses/NotRoomCreator"
+        "404":
+          $ref: "#/components/responses/RoomNotFound"
+        default:
+          $ref: "#/components/responses/Error"
+  /api/room-links/preview:
+    post:
+      operationId: previewRoomLink
+      security: []
+      tags: [rooms]
+      summary: Read the name of a room link's private room.
+      description: >-
+        Exchanges the secret from a room link (the `room` value in its URL
+        fragment) for the private room's name, and nothing else, so the entry
+        screen can show it. Attempts are limited per client IP together with
+        the other entry operations, whether they succeed or not.
+      requestBody:
+        description: The room link's secret.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RoomLinkSecret"
+      responses:
+        "200":
+          description: The private room's name.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoomLinkPreview"
+        "403":
+          $ref: "#/components/responses/InvalidRoomLink"
+        "429":
+          $ref: "#/components/responses/EntryRateLimited"
+        default:
+          $ref: "#/components/responses/Error"
+  /api/room-links/enter:
+    post:
+      operationId: enterByRoomLink
+      security: []
+      tags: [rooms]
+      summary: Enter as a room guest with a room link's secret and a name.
+      description: >-
+        Exchanges a room link's secret and a name for a new room guest: an
+        identity with a guest session and room access to that private room
+        alone, which sees nothing else of the server. Sets the visitor cookie.
+        The secret is checked first. A name that another identity holds or an
+        account reserves is not refused: the room guest enters under another
+        name, which the body reports. Attempts are limited per client IP
+        together with the other entry operations.
+      requestBody:
+        description: The room link's secret and the name to enter under.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RoomLinkEntry"
+      responses:
+        "201":
+          description: Entered; the body is the new room guest and the private room.
+          headers:
+            Set-Cookie:
+              description: >-
+                The visitor cookie `falky_visitor`, as `POST /api/enter` sets
+                it. A room guest's cookie stays valid when the access link is
+                replaced.
+              schema:
+                type: string
+                example: falky_visitor=6GQ3VQKXHVY4HRSMBJ2TQ5W7DA; Path=/api; Max-Age=34560000; HttpOnly; Secure; SameSite=Strict
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoomEntry"
+        "400":
+          $ref: "#/components/responses/InvalidName"
+        "403":
+          $ref: "#/components/responses/InvalidRoomLink"
+        "429":
+          $ref: "#/components/responses/EntryRateLimited"
+        default:
+          $ref: "#/components/responses/Error"
+  /api/room-links/open:
+    post:
+      operationId: openRoomLink
+      tags: [rooms]
+      summary: Gain room access with a room link.
+      description: >-
+        Gives the caller, of any kind, room access to the room link's private
+        room and returns the room. Room access is remembered, so opening a link
+        again changes nothing. When the room access is new, the caller's live
+        connections receive `room.access.gained`. Attempts are limited per
+        client IP together with the entry operations.
+      requestBody:
+        description: The room link's secret.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RoomLinkSecret"
+      responses:
+        "200":
+          description: The private room, which the caller now has room access to.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Room"
+        "401":
+          $ref: "#/components/responses/VisitorRequired"
+        "403":
+          $ref: "#/components/responses/InvalidRoomLink"
+        "429":
+          $ref: "#/components/responses/EntryRateLimited"
+        default:
+          $ref: "#/components/responses/Error"
+  /api/access-link/open:
+    post:
+      operationId: openAccessLink
+      tags: [visitors]
+      summary: Gain server access with the access link.
+      description: >-
+        A room guest who opens the access link becomes an ordinary guest with
+        the same identity, name, messages and room access, and now sees the
+        ordinary rooms. If their name clashes at that moment, they receive
+        another name rather than being refused. Their live connections close
+        with the retryable code 1001 so clients refresh `GET /api/me` and the
+        room list. For an identity that has server access already, nothing
+        changes. Attempts are limited per client IP together with the entry
+        operations.
+      requestBody:
+        description: The access link's secret.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AccessLinkSecret"
+      responses:
+        "200":
+          description: The caller, now with server access.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Visitor"
+        "401":
+          $ref: "#/components/responses/VisitorRequired"
+        "403":
+          description: The secret is not the current access link's (`invalid_link`). Nothing changes.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/EntryRateLimited"
         default:
           $ref: "#/components/responses/Error"
   /api/rooms/{id}/messages:
@@ -2185,6 +2474,9 @@ paths:
         sent; a client that lets it fill up is disconnected with close code
         4000. Replacing the guest access link sends `access.revoked` and closes
         only old guest connections with code 4001; account connections survive.
+        Guests with room access carry on as room guests: their connections
+        close with the retryable code 1001 instead, and room guests' connections
+        are not affected.
         Logout closes only that browser session; recovery closes old account
         sessions while preserving its new session; disablement closes that
         account's sessions. Revoked sessions close promptly with code 4001;
@@ -2234,7 +2526,9 @@ paths:
           description: >-
             Another connected guest holds this guest's name
             (`name_taken`), as `GET /api/me` reports; rename first. No
-            WebSocket is opened.
+            WebSocket is opened. A room guest is not refused: it receives
+            another name, and its connections close with code 1001 so its
+            clients refresh it.
           content:
             application/json:
               schema:
@@ -2387,7 +2681,8 @@ components:
         The opaque `falky_visitor` cookie is set by guest entry or successful
         account registration, authentication or recovery. Both kinds use
         Secure, HttpOnly, SameSite=Strict and Path=/api. Guest cookies require
-        the current guest-link generation and expire server-side after 400 days;
+        the current guest-link generation, except a room guest's, which gives
+        no server access and survives replacing the access link, and expire server-side after 400 days;
         account sessions expire server-side after 90 days and survive guest-link
         rotation. Both deadlines are absolute and do not slide with activity. Missing,
         unknown, logged-out, revoked or expired sessions and disabled accounts
@@ -2424,7 +2719,32 @@ components:
           schema:
             $ref: "#/components/schemas/Error"
     RoomNotFound:
-      description: No room has this ID (`room_not_found`).
+      description: >-
+        No room has this ID (`room_not_found`). A private room the caller has
+        no room access to, and for a room guest every ordinary room, answers
+        the same.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    NotRoomCreator:
+      description: >-
+        Only the private room's room creator may do this (`not_room_creator`);
+        an ordinary room has no room creator.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    InvalidRoomLink:
+      description: >-
+        The secret is no private room's room link (`invalid_link`): wrong,
+        replaced, or its room was wiped. Nothing changes and no cookie is set.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    EntryRateLimited:
+      description: Too many entry attempts from this client IP (`rate_limited`); try again later.
       content:
         application/json:
           schema:
@@ -3137,7 +3457,10 @@ components:
             `signin_conflict` (409 conflicts). Stable, machine-readable error code: `not_found` (no such route),
             `invalid_request` (the request does not match the contract),
             `internal` (the server failed), `visitor_required` (no valid
-            visitor cookie), `invalid_link` (wrong access link secret),
+            visitor cookie), `invalid_link` (wrong access link or room link
+            secret), `private_rooms_not_allowed` (the caller may not create
+            private rooms), `private_room_limit` (the room creator has five
+            private rooms), `not_room_creator` (only the room creator may),
             `invalid_name` (a name breaks the name rules), `name_taken`
             (another visitor holds the name), `rate_limited` (too many
             requests), `room_not_found` (no such room), `invalid_message` (a
@@ -3200,9 +3523,22 @@ components:
             available. Account names are reserved offline and report false.
             Account name claims give displaced guests replacement names and
             refresh their clients instead of setting an account's nameTaken.
+            A room guest reports false: on a clash they receive another name
+            when they connect instead.
           example: false
         colour:
           $ref: "#/components/schemas/VisitorColour"
+        roomGuest:
+          type: boolean
+          description: >-
+            Whether this identity is a room guest: it has no server access and
+            sees only the private rooms it has room access to. Opening the
+            access link (`POST /api/access-link/open`) gives it server access.
+          example: false
+        mayCreatePrivateRooms:
+          type: boolean
+          description: Whether this identity is an account the operator allows to create private rooms.
+          example: false
     PaletteName:
       type: string
       description: One of the shared sixteen visitor palettes.
@@ -3317,8 +3653,9 @@ components:
         name:
           type: string
           description: >-
-            The room's name. No two rooms have names that are the same when
-            compared as visitor names are.
+            The room's name. No two ordinary rooms have names that are the
+            same when compared as visitor names are; a private room's name
+            need not be unique.
           example: Lounge
         occupancy:
           type: array
@@ -3329,6 +3666,22 @@ components:
             - connectionId: 01JBX6Z8Q3M5W2K7R9T4V1C0DE.01JBX8C4N2F6H8K0P3R5T7W9YZ
               visitorId: 01JBX6Z8Q3M5W2K7R9T4V1C0DE
               name: Bob
+        private:
+          type: boolean
+          description: Set to true on a private room; absent on an ordinary room.
+          example: true
+        wipesAt:
+          x-go-type-skip-optional-pointer: false
+          type: string
+          format: date-time
+          description: >-
+            On a private room, when it will be wiped if it stays unused. A
+            message posted in it or someone in its voice moves this later.
+          example: "2026-12-04T18:30:05Z"
+        isCreator:
+          type: boolean
+          description: On a private room, whether the caller is its room creator.
+          example: true
     Participant:
       type: object
       description: One independent voice connection; an identity may have several.
@@ -3543,7 +3896,10 @@ components:
         `room.changed` a `RoomChange`, `occupancy.changed` an
         `OccupancyChange`, `visitor.colour.changed` a `VisitorColour`,
         `access.revoked` an `AccessRevoked`, `attachments.expired` an
-        `AttachmentsExpired`. Private `account.signin.requested` reaches only the exact issuing
+        `AttachmentsExpired`, `room.access.gained` a `Room`, `room.access.ended`
+        a `RoomAccessEnded`. Events about a private room reach only identities
+        with room access to it, and a room guest receives no event about an
+        ordinary room. Private `account.signin.requested` reaches only the exact issuing
         session; `account.signin.state_changed` reaches only its bound candidate. Both carry
         a sanitized `SignInRequest` with durable version. Issuer reconnect snapshots repeat
         its links requests in stable creation/identifier order. Private `knock` reaches only the
@@ -3580,6 +3936,8 @@ components:
             - $ref: "#/components/schemas/AttachmentsExpired"
             - $ref: "#/components/schemas/SignInRequest"
             - $ref: "#/components/schemas/Knock"
+            - $ref: "#/components/schemas/Room"
+            - $ref: "#/components/schemas/RoomAccessEnded"
         timestamp:
           type: string
           format: date-time
@@ -3609,15 +3967,22 @@ components:
         or its reactions changed (its payload is the whole `Message` as it now reads); `room.changed`, a room was created or
         renamed (its payload is the `RoomChange`); `occupancy.changed`,
         someone joined or left a room's voice, or a participant's new name
-        reached it (its payload is the `OccupancyChange`); `access.revoked`,
+        reached it (its payload is the `OccupancyChange`); both reach only
+        identities the room is open to. `access.revoked`,
         the guest link was replaced (its payload is the `AccessRevoked`), and
         the server closes the connection next; `visitor.colour.changed`, an explicit
-        saved colour change (its payload is the `VisitorColour`) to all visitors;
+        saved colour change (its payload is the `VisitorColour`) to the identities
+        that can see that identity: those with server access see each other, and a
+        room guest and another identity see each other while both have room
+        access to the same private room; private `room.access.gained`, this
+        identity gained room access to a private room (its payload is the `Room`
+        as this identity sees it); private `room.access.ended`, this identity's
+        room access ended (its payload is the `RoomAccessEnded`);
         `attachments.expired`, posted files expired in this room (its payload is
         `AttachmentsExpired`); private `account.signin.requested` and
         `account.signin.state_changed` carry `SignInRequest`. Private `knock` reaches only the
         knocked identity's connections and carries a `Knock`. Private drafts are never broadcast.
-      enum: [message.created, room.changed, occupancy.changed, access.revoked, visitor.colour.changed, attachments.expired, account.signin.requested, account.signin.state_changed, knock, message.updated]
+      enum: [message.created, room.changed, occupancy.changed, access.revoked, visitor.colour.changed, attachments.expired, account.signin.requested, account.signin.state_changed, knock, message.updated, room.access.gained, room.access.ended]
       example: message.created
     KnockRequest:
       type: object
@@ -3664,6 +4029,16 @@ components:
           type: string
           description: The room's name now.
           example: Lounge
+        private:
+          type: boolean
+          description: Set to true for a private room; absent for an ordinary room.
+          example: true
+        wipesAt:
+          x-go-type-skip-optional-pointer: false
+          type: string
+          format: date-time
+          description: For a private room, when it will be wiped if it stays unused.
+          example: "2026-12-04T18:30:05Z"
     OccupancyChange:
       type: object
       description: >-
@@ -3700,6 +4075,99 @@ components:
             guest sessions while preserving account sessions.
           enum: [link_replaced]
           example: link_replaced
+    RoomAccessEnded:
+      type: object
+      description: >-
+        This identity's room access to a private room ended; the room leaves
+        its room list, and none of the room's events reach it any more.
+      required: [roomId, reason]
+      properties:
+        roomId:
+          type: string
+          description: The private room's ID.
+          example: 01JBX7A2K9D4F6H8M0P3R5T7VW
+        reason:
+          type: string
+          description: >-
+            `link_replaced`: the room creator replaced the room link, which
+            ends room guests' room access; `wiped`: the room was wiped and is
+            gone.
+          enum: [link_replaced, wiped]
+          example: link_replaced
+    CreatePrivateRoomRequest:
+      type: object
+      description: The name of the private room to create.
+      required: [name]
+      properties:
+        name:
+          $ref: "#/components/schemas/Name"
+    CreatedPrivateRoom:
+      type: object
+      description: A new private room and its room link.
+      required: [room, link]
+      properties:
+        room:
+          $ref: "#/components/schemas/Room"
+        link:
+          $ref: "#/components/schemas/RoomLink"
+    RoomLink:
+      type: object
+      description: A private room's room link, which admits whoever opens it.
+      required: [url]
+      properties:
+        url:
+          type: string
+          description: >-
+            The room link: the server's public origin with the secret in the
+            URL fragment as `room`, which browsers never send to a server.
+          example: https://falky.example/#room=6GQ3VQKXHVY4HRSMBJ2TQ5W7DA
+    RoomLinkSecret:
+      type: object
+      description: A room link's secret.
+      required: [secret]
+      properties:
+        secret:
+          type: string
+          description: The `room` value from the room link's URL fragment.
+          example: 6GQ3VQKXHVY4HRSMBJ2TQ5W7DA
+    RoomLinkPreview:
+      type: object
+      description: What a room link shows before entering.
+      required: [name]
+      properties:
+        name:
+          type: string
+          description: The private room's name.
+          example: Book club
+    RoomLinkEntry:
+      type: object
+      description: A room link's secret and the name to enter under.
+      required: [secret, name]
+      properties:
+        secret:
+          type: string
+          description: The `room` value from the room link's URL fragment.
+          example: 6GQ3VQKXHVY4HRSMBJ2TQ5W7DA
+        name:
+          $ref: "#/components/schemas/Name"
+    RoomEntry:
+      type: object
+      description: A new room guest and the private room it entered.
+      required: [visitor, room]
+      properties:
+        visitor:
+          $ref: "#/components/schemas/Visitor"
+        room:
+          $ref: "#/components/schemas/Room"
+    AccessLinkSecret:
+      type: object
+      description: The access link's secret.
+      required: [secret]
+      properties:
+        secret:
+          type: string
+          description: The `k` value from the access link's URL fragment.
+          example: 6GQ3VQKXHVY4HRSMBJ2TQ5W7DA
     LiveKitEvent:
       type: object
       description: >-

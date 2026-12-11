@@ -94,16 +94,27 @@ func newReservations() *reservations {
 // takenBy reports whether a visitor other than visitorID holds key at now,
 // connected or by a reservation from entering. The caller holds n.mu.
 func (n *reservations) takenBy(key, visitorID string, now time.Time) bool {
-	h, ok := n.held[key]
-	return ok && h.visitorID != visitorID && h.inForce(now)
+	_, held := n.holder(key, visitorID, now, false)
+	return held
 }
 
 // takenByConnected reports whether a connected visitor other than visitorID
 // holds key. A reservation from entering does not count. The caller holds
 // n.mu.
 func (n *reservations) takenByConnected(key, visitorID string) bool {
+	// A connected holder holds its name whatever the time.
+	_, held := n.holder(key, visitorID, time.Time{}, true)
+	return held
+}
+
+// holder returns the identity other than identityID that holds key at now, if
+// any; with connectedOnly, only one that is connected. The caller holds n.mu.
+func (n *reservations) holder(key, identityID string, now time.Time, connectedOnly bool) (string, bool) {
 	h, ok := n.held[key]
-	return ok && h.visitorID != visitorID && h.connections > 0
+	if !ok || h.visitorID == identityID || connectedOnly && h.connections == 0 || !h.inForce(now) {
+		return "", false
+	}
+	return h.visitorID, true
 }
 
 // reserve makes visitorID hold key until now plus reservationTime, and drops

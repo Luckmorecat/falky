@@ -24,6 +24,8 @@ const cookieMaxAge = int(identity.GuestSessionTTL / time.Second)
 var openOperations = map[string]bool{
 	"BeginSignInRequest": true, "BeginQRSignIn": true, "CancelQRSignIn": true, "GetSignInRequest": true, "ResendSignInRequest": true, "FinishSignInRequest": true,
 	"Enter":                true,
+	"PreviewRoomLink":      true,
+	"EnterByRoomLink":      true,
 	"GetLiveness":          true,
 	"GetReadiness":         true,
 	"BeginRegistration":    true,
@@ -129,11 +131,10 @@ func clientIP(r *http.Request) string {
 }
 
 func (s *server) Enter(ctx context.Context, req api.EnterRequestObject) (api.EnterResponseObject, error) {
-	ip, _ := ctx.Value(clientIPKey{}).(string)
-	if !s.enterLimit.Allow(ip) {
-		return api.Enter429JSONResponse{Code: "rate_limited", Message: "too many attempts to enter; try again later"}, nil
+	if !s.allowEntry(ctx) {
+		return api.Enter429JSONResponse(entryRateLimited), nil
 	}
-	v, token, err := s.identity.Enter(ctx, req.Body.Secret, req.Body.Name)
+	v, token, err := s.enter(ctx, req.Body.Secret, req.Body.Name)
 	switch {
 	case errors.Is(err, identity.ErrWrongSecret):
 		return api.Enter403JSONResponse{Code: "invalid_link", Message: "the access link is not valid"}, nil
@@ -144,23 +145,41 @@ func (s *server) Enter(ctx context.Context, req api.EnterRequestObject) (api.Ent
 	case err != nil:
 		return nil, err
 	}
-	cookie := &http.Cookie{
-		Name:     cookieName,
-		Value:    token,
-		Path:     "/api",
-		MaxAge:   cookieMaxAge,
-		HttpOnly: true,
-		Secure:   true,
-		SameSite: http.SameSiteStrictMode,
+	body, err := s.visitorBody(ctx, v)
+	if err != nil {
+		return nil, err
 	}
 	return api.Enter201JSONResponse{
-		Body:    s.visitorBody(v),
-		Headers: api.Enter201ResponseHeaders{SetCookie: cookie.String()},
+		Body:    body,
+		Headers: api.Enter201ResponseHeaders{SetCookie: visitorCookie(token).String()},
 	}, nil
 }
 
+// enter admits a guest, enforcing the renaming of a room guest who held the
+// name under the admission gate.
+func (s *server) enter(ctx context.Context, secret, name string) (identity.Visitor, string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	s.lifecycle.Lock()
+	defer s.lifecycle.Unlock()
+	v, token, effects, err := s.identity.EnterWithEffects(ctx, secret, name)
+	if err != nil {
+		return identity.Visitor{}, "", err
+	}
+	if len(effects.Displaced) != 0 {
+		if err := s.lifecycle.Apply(ctx, effects); err != nil {
+			return identity.Visitor{}, "", err
+		}
+	}
+	return v, token, nil
+}
+
 func (s *server) GetMe(ctx context.Context, _ api.GetMeRequestObject) (api.GetMeResponseObject, error) {
-	return api.GetMe200JSONResponse(s.visitorBody(currentVisitor(ctx))), nil
+	body, err := s.visitorBody(ctx, currentVisitor(ctx))
+	if err != nil {
+		return nil, err
+	}
+	return api.GetMe200JSONResponse(body), nil
 }
 
 func (s *server) RenameMe(ctx context.Context, req api.RenameMeRequestObject) (api.RenameMeResponseObject, error) {
@@ -196,7 +215,11 @@ func (s *server) RenameMe(ctx context.Context, req api.RenameMeRequestObject) (a
 			s.logger.WarnContext(ctx, "voice occupancy refresh after rename failed", "error", err)
 		}
 	}
-	return api.RenameMe200JSONResponse(s.visitorBody(v)), nil
+	body, err := s.visitorBody(ctx, v)
+	if err != nil {
+		return nil, err
+	}
+	return api.RenameMe200JSONResponse(body), nil
 }
 
 // visitorRequired is the answer to a request without a valid visitor cookie.
@@ -204,9 +227,22 @@ var visitorRequired = api.VisitorRequiredJSONResponse{
 	Code: "visitor_required", Message: "no valid visitor cookie; enter through the access link",
 }
 
-// visitorBody is v as the contract shows it.
-func (s *server) visitorBody(v identity.Visitor) api.Visitor {
-	return api.Visitor{Id: v.ID, Name: v.Name, NameTaken: s.identity.NameTaken(v), Colour: colourBody(v.Colour)}
+// visitorBody is v as the contract shows it. A room guest's name is never
+// reported taken: connecting gives it another name instead.
+func (s *server) visitorBody(ctx context.Context, v identity.Visitor) (api.Visitor, error) {
+	m, err := s.identity.Markers(ctx, v.ID)
+	if err != nil {
+		return api.Visitor{}, err
+	}
+	return s.visitorFields(v, m), nil
+}
+
+// visitorFields is v, with the markers m, as the contract shows it.
+func (s *server) visitorFields(v identity.Visitor, m identity.Markers) api.Visitor {
+	return api.Visitor{
+		Id: v.ID, Name: v.Name, NameTaken: !m.RoomGuest && s.identity.NameTaken(v), Colour: colourBody(v.Colour),
+		RoomGuest: m.RoomGuest, MayCreatePrivateRooms: m.MayCreatePrivateRooms,
+	}
 }
 
 func invalidName(err error) api.InvalidNameJSONResponse {

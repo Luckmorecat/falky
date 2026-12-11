@@ -49,7 +49,8 @@ func (l *Lifecycle) Unlock() {
 	}
 }
 
-func (l *Lifecycle) lock(ctx context.Context) error {
+// LockContext takes the gate as Lock does, unless ctx ends first.
+func (l *Lifecycle) LockContext(ctx context.Context) error {
 	select {
 	case l.semaphore() <- struct{}{}:
 		return nil
@@ -64,7 +65,7 @@ func (l *Lifecycle) Maintain(ctx context.Context, hub *realtime.Hub, voices *voi
 	err := func() error {
 		// Shutdown joins maintenance before canceling active HTTP requests.
 		// Waiting for an admission that holds the gate must remain cancellable.
-		if err := l.lock(ctx); err != nil {
+		if err := l.LockContext(ctx); err != nil {
 			return err
 		}
 		defer l.Unlock()
@@ -116,7 +117,7 @@ func Enforcer(events Events, voices *voice.Service) func(context.Context, identi
 			return err
 		}
 		if voices != nil {
-			if effects.GuestGeneration != 0 || effects.RevokedIdentity != "" || len(effects.RevokedSessions) != 0 || len(effects.Displaced) != 0 {
+			if effects.GuestGeneration != 0 || effects.RevokedIdentity != "" || len(effects.RevokedSessions) != 0 || len(effects.Displaced) != 0 || len(effects.Refresh) != 0 {
 				if err := voices.ValidateGrants(ctx); err != nil {
 					return err
 				}
@@ -135,11 +136,15 @@ func (l *Lifecycle) Apply(ctx context.Context, effects identity.Effects) error {
 }
 
 func fenceEffects(ctx context.Context, events Events, voices *voice.Service, effects identity.Effects) error {
+	roomGuests := make(map[string]bool, len(effects.RoomGuestSessions))
+	for _, id := range effects.RoomGuestSessions {
+		roomGuests[id] = true
+	}
 	matches := func(session identity.Session) bool {
 		if slices.ContainsFunc(effects.RevokedSessions, func(revoked identity.Session) bool { return revoked.ID == session.ID }) {
 			return true
 		}
-		if effects.GuestGeneration != 0 && session.Kind == identity.Guest && session.Generation < effects.GuestGeneration {
+		if effects.GuestGeneration != 0 && session.Kind == identity.Guest && session.Generation < effects.GuestGeneration && !roomGuests[session.ID] {
 			return true
 		}
 		return effects.RevokedIdentity == session.Visitor.ID && session.Kind == identity.Account && (effects.AccountDisabled || session.Generation < effects.SecurityGeneration)
@@ -160,6 +165,11 @@ func fenceEffects(ctx context.Context, events Events, voices *voice.Service, eff
 	for _, displaced := range effects.Displaced {
 		if events.Hub != nil {
 			events.Hub.RefreshIdentity(displaced.ID)
+		}
+	}
+	for _, id := range effects.Refresh {
+		if events.Hub != nil {
+			events.Hub.RefreshIdentity(id)
 		}
 	}
 	for _, change := range effects.SignInChanges {

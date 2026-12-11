@@ -3,10 +3,10 @@ package identity
 import (
 	"context"
 	"crypto/sha256"
-	"crypto/subtle"
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/oklog/ulid/v2"
 )
@@ -33,27 +33,25 @@ var ErrNoVisitor = errors.New("no such visitor")
 // It fails with ErrWrongSecret, an ErrInvalidName, or ErrNameTaken. The secret
 // is checked first, so a caller without it learns nothing about names.
 func (s *Service) Enter(ctx context.Context, secret, name string) (Visitor, string, error) {
+	v, token, _, err := s.EnterWithEffects(ctx, secret, name)
+	return v, token, err
+}
+
+// EnterWithEffects is Enter, also reporting the room guests who held the name
+// and received another one.
+func (s *Service) EnterWithEffects(ctx context.Context, secret, name string) (Visitor, string, Effects, error) {
 	name, nameErr := CleanName(name)
 	key := NameKey(name)
 	v := Visitor{ID: ulid.Make().String(), Name: name}
 	var token string
+	var effects Effects
 
 	s.reservations.mu.Lock()
 	defer s.reservations.mu.Unlock()
 	now := s.now()
 	err := s.db.Write(ctx, func(tx *sql.Tx) error {
-		var current string
-		if err := tx.QueryRowContext(ctx, "SELECT link_secret FROM access WHERE id = 1").
-			Scan(&current); err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
-				return ErrNoLink
-			}
+		if err := checkAccessSecret(ctx, tx, secret); err != nil {
 			return err
-		}
-		// Comparing the hashes takes the same time whatever the secrets are.
-		want, got := sha256.Sum256([]byte(current)), sha256.Sum256([]byte(secret))
-		if subtle.ConstantTimeCompare(want[:], got[:]) != 1 {
-			return ErrWrongSecret
 		}
 		if nameErr != nil {
 			return nameErr
@@ -61,8 +59,8 @@ func (s *Service) Enter(ctx context.Context, secret, name string) (Visitor, stri
 		if err := s.reservedName(ctx, tx, key, v.ID); err != nil {
 			return err
 		}
-		if s.reservations.takenBy(key, v.ID, now) {
-			return ErrNameTaken
+		if err := s.takeFromRoomGuest(ctx, tx, key, v.ID, now, false, &effects); err != nil {
+			return err
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO identities (id, name, created_at)
 			VALUES (?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`, v.ID, v.Name); err != nil {
@@ -78,12 +76,32 @@ func (s *Service) Enter(ctx context.Context, secret, name string) (Visitor, stri
 	})
 	if err != nil {
 		if errors.Is(err, ErrWrongSecret) || errors.Is(err, ErrInvalidName) || errors.Is(err, ErrNameTaken) {
-			return Visitor{}, "", err
+			return Visitor{}, "", Effects{}, err
 		}
-		return Visitor{}, "", fmt.Errorf("enter: %w", err)
+		return Visitor{}, "", Effects{}, fmt.Errorf("enter: %w", err)
 	}
+	s.applyNameEffects(effects)
 	s.reservations.reserve(key, v.ID, now)
-	return v, token, nil
+	return v, token, effects, nil
+}
+
+// takeFromRoomGuest checks that key is free for identityID, which has server
+// access: a room guest holding it receives another name, and anyone else
+// holding it keeps it, failing with ErrNameTaken. With connectedOnly, only a
+// connected holder counts. The caller holds s.reservations.mu.
+func (s *Service) takeFromRoomGuest(ctx context.Context, tx *sql.Tx, key, identityID string, now time.Time, connectedOnly bool, effects *Effects) error {
+	holder, held := s.reservations.holder(key, identityID, now, connectedOnly)
+	if !held {
+		return nil
+	}
+	yields, err := s.yields(ctx, tx, holder, now)
+	if err != nil {
+		return err
+	}
+	if !yields {
+		return ErrNameTaken
+	}
+	return s.displace(ctx, tx, holder, now, effects)
 }
 
 // Resolve returns the current identity for a valid guest or account cookie.
@@ -126,6 +144,7 @@ func (s *Service) RenameWithEffects(ctx context.Context, visitorID, name string)
 
 	s.reservations.mu.Lock()
 	defer s.reservations.mu.Unlock()
+	now := s.now()
 	var effects Effects
 	err = s.db.Write(ctx, func(tx *sql.Tx) error {
 		if err := s.reservedName(ctx, tx, key, visitorID); err != nil {
@@ -142,8 +161,16 @@ func (s *Service) RenameWithEffects(ctx context.Context, visitorID, name string)
 			_, err := tx.ExecContext(ctx, "UPDATE accounts SET name_key=? WHERE identity_id=?", key, visitorID)
 			return err
 		}
-		if s.reservations.takenBy(key, visitorID, s.now()) {
-			return ErrNameTaken
+		roomGuest, err := s.yields(ctx, tx, visitorID, now)
+		if err != nil {
+			return err
+		}
+		if roomGuest {
+			if s.reservations.takenBy(key, visitorID, now) {
+				return ErrNameTaken
+			}
+		} else if err := s.takeFromRoomGuest(ctx, tx, key, visitorID, now, false, &effects); err != nil {
+			return err
 		}
 		res, err := tx.ExecContext(ctx, "UPDATE identities SET name = ? WHERE id = ?", name, visitorID)
 		if err != nil {
@@ -185,36 +212,82 @@ func (s *Service) RenameWithEffects(ctx context.Context, visitorID, name string)
 // and holding it are one step, so two visitors with the same name cannot both
 // connect.
 func (s *Service) Connect(ctx context.Context, visitorID string) (disconnect func(opened bool), err error) {
+	disconnect, _, err = s.ConnectWithEffects(ctx, visitorID)
+	return disconnect, err
+}
+
+// ConnectWithEffects is Connect, where room guests yield names. A room guest
+// whose name another identity holds, connected or by a reservation from
+// entering, or an account reserves, is not refused: it receives another name
+// and is listed among the displaced, itself included, so that its clients
+// learn the name. An identity with server access whose name a connected room
+// guest holds connects, and the room guest receives another name.
+func (s *Service) ConnectWithEffects(ctx context.Context, identityID string) (disconnect func(opened bool), effects Effects, err error) {
 	s.reservations.mu.Lock()
 	defer s.reservations.mu.Unlock()
+	now := s.now()
 	// Rename writes names while holding the lock, so this one is current.
 	var name string
-	err = s.db.Read().QueryRowContext(ctx, "SELECT name FROM identities WHERE id = ?", visitorID).Scan(&name)
+	err = s.db.Read().QueryRowContext(ctx, "SELECT name FROM identities WHERE id = ?", identityID).Scan(&name)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, ErrNoVisitor
+		return nil, Effects{}, ErrNoVisitor
 	}
 	if err != nil {
-		return nil, fmt.Errorf("connect visitor: %w", err)
+		return nil, Effects{}, fmt.Errorf("connect visitor: %w", err)
+	}
+	roomGuest, err := s.yields(ctx, s.db.Read(), identityID, now)
+	if err != nil {
+		return nil, Effects{}, fmt.Errorf("connect visitor: %w", err)
 	}
 	key := NameKey(name)
-	if err := s.reservedName(ctx, s.db.Read(), key, visitorID); err != nil {
-		return nil, err
+	if roomGuest {
+		free, err := s.nameFree(ctx, s.db.Read(), name, identityID, now)
+		if err != nil {
+			return nil, Effects{}, fmt.Errorf("connect visitor: %w", err)
+		}
+		if !free {
+			err = s.db.Write(ctx, func(tx *sql.Tx) error {
+				v, err := s.visitorRecord(ctx, tx, identityID)
+				if err != nil {
+					return err
+				}
+				return s.displaceSelf(ctx, tx, v, now, &effects)
+			})
+			if err != nil {
+				return nil, Effects{}, fmt.Errorf("connect visitor: %w", err)
+			}
+			key = NameKey(effects.Displaced[len(effects.Displaced)-1].Name)
+		}
+	} else {
+		if err := s.reservedName(ctx, s.db.Read(), key, identityID); err != nil {
+			return nil, Effects{}, err
+		}
+		if _, held := s.reservations.holder(key, identityID, now, true); held {
+			err = s.db.Write(ctx, func(tx *sql.Tx) error {
+				return s.takeFromRoomGuest(ctx, tx, key, identityID, now, true, &effects)
+			})
+			if errors.Is(err, ErrNameTaken) {
+				return nil, Effects{}, err
+			}
+			if err != nil {
+				return nil, Effects{}, fmt.Errorf("connect visitor: %w", err)
+			}
+		}
 	}
-	if s.reservations.takenByConnected(key, visitorID) {
-		return nil, ErrNameTaken
-	}
-	s.reservations.connect(key, visitorID)
+	s.applyNameEffects(effects)
+	s.reservations.connect(key, identityID)
 	return func(opened bool) {
 		s.reservations.mu.Lock()
 		defer s.reservations.mu.Unlock()
-		s.reservations.disconnect(visitorID, opened, s.now())
-	}, nil
+		s.reservations.disconnect(identityID, opened, s.now())
+	}, effects, nil
 }
 
 // NameTaken reports whether another connected visitor holds v's name, as
 // happens to a visitor who returns after another took their name while they
 // were away. A reservation from entering does not count. Connect refuses such
-// a visitor until they rename.
+// a visitor until they rename, unless it is a room guest, which receives
+// another name instead.
 func (s *Service) NameTaken(v Visitor) bool {
 	s.reservations.mu.Lock()
 	defer s.reservations.mu.Unlock()

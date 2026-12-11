@@ -119,8 +119,16 @@ func (s *server) accountError(ctx context.Context, err error) bool {
 	return true
 }
 
-func (s *server) sessionBody(session identity.Session) api.AccountSession {
-	body := api.AccountSession{Visitor: s.visitorBody(session.Visitor), Kind: api.AccountSessionKind(session.Kind)}
+// sessionBody is session as the contract shows it. Enrollment answers with it
+// after committing, so a failure to read the identity's markers only leaves
+// them out.
+func (s *server) sessionBody(ctx context.Context, session identity.Session) api.AccountSession {
+	visitor, err := s.visitorBody(ctx, session.Visitor)
+	if err != nil {
+		s.logger.ErrorContext(ctx, "identity markers not read", "identity", session.Visitor.ID, "error", err)
+		visitor = s.visitorFields(session.Visitor, identity.Markers{})
+	}
+	body := api.AccountSession{Visitor: visitor, Kind: api.AccountSessionKind(session.Kind)}
 	if !session.ExpiresAt.IsZero() {
 		expiry := session.ExpiresAt
 		body.ExpiresAt = &expiry
@@ -161,7 +169,7 @@ func (s *server) enrollment(ctx context.Context, e identity.Enrollment) (api.Acc
 		codes = []string{}
 	}
 	cookie := (&http.Cookie{Name: cookieName, Value: e.Token, Path: "/api", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: 90 * 24 * 60 * 60}).String()
-	return api.AccountEnrollment{Session: s.sessionBody(e.Session), RecoveryCodes: codes}, cookie
+	return api.AccountEnrollment{Session: s.sessionBody(ctx, e.Session), RecoveryCodes: codes}, cookie
 }
 
 func (s *server) BeginRegistration(ctx context.Context, req api.BeginRegistrationRequestObject) (api.BeginRegistrationResponseObject, error) {
@@ -256,7 +264,7 @@ func (s *server) FinishReauthentication(ctx context.Context, req api.FinishReaut
 	if s.accountError(ctx, err) {
 		return nil, nil
 	}
-	return api.FinishReauthentication200JSONResponse{Body: s.sessionBody(session)}, nil
+	return api.FinishReauthentication200JSONResponse{Body: s.sessionBody(ctx, session)}, nil
 }
 
 func (s *server) FinishAddPasskey(ctx context.Context, req api.FinishAddPasskeyRequestObject) (api.FinishAddPasskeyResponseObject, error) {
@@ -301,7 +309,7 @@ func (s *server) RegenerateRecoveryCodes(ctx context.Context, _ api.RegenerateRe
 }
 
 func (s *server) GetAccountSession(ctx context.Context, _ api.GetAccountSessionRequestObject) (api.GetAccountSessionResponseObject, error) {
-	return api.GetAccountSession200JSONResponse(s.sessionBody(currentSession(ctx))), nil
+	return api.GetAccountSession200JSONResponse(s.sessionBody(ctx, currentSession(ctx))), nil
 }
 
 func (s *server) Logout(ctx context.Context, _ api.LogoutRequestObject) (api.LogoutResponseObject, error) {

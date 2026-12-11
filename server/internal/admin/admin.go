@@ -24,6 +24,7 @@ import (
 	"github.com/kisshot/falky/server/internal/platform"
 	"github.com/kisshot/falky/server/internal/rooms"
 	"github.com/kisshot/falky/server/internal/voice"
+	"github.com/kisshot/falky/server/internal/wipes"
 )
 
 // Listen listens on the Unix socket at path, readable and writable by the
@@ -80,6 +81,8 @@ type Deps struct {
 	Rooms     *rooms.Service
 	// Voice is emptied once the access link is replaced.
 	Voice *voice.Service
+	// Wipes serves the operator's wipe; without it, wiping answers 503.
+	Wipes *wipes.Service
 	// DB is the database snapshots are taken of, into SnapshotDir.
 	DB          *platform.DB
 	SnapshotDir string
@@ -98,6 +101,13 @@ type roomNameBody struct {
 type roomBody struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+}
+
+// PrivateRoom is a private room as the operator lists it.
+type PrivateRoom struct {
+	rooms.PrivateRoomInfo
+	// CreatorName is the room creator's name.
+	CreatorName string
 }
 
 type snapshotBody struct {
@@ -162,6 +172,35 @@ func Handler(deps Deps) http.Handler {
 			return
 		}
 		writeRoom(w, deps.Logger, "rename room", room, err)
+	})
+	mux.HandleFunc("GET /rooms/private", func(w http.ResponseWriter, r *http.Request) {
+		list, err := privateRooms(r.Context(), deps)
+		if err != nil {
+			deps.Logger.Error("admin: list private rooms", "error", err)
+			writeJSON(w, http.StatusInternalServerError, errorBody{Error: "cannot list private rooms"})
+			return
+		}
+		writeJSON(w, http.StatusOK, list)
+	})
+	mux.HandleFunc("POST /rooms/{id}/wipe", func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		if deps.Wipes == nil {
+			writeJSON(w, http.StatusServiceUnavailable, errorBody{Error: "wiping rooms is unavailable"})
+			return
+		}
+		err := deps.Wipes.Wipe(r.Context(), id, rooms.Wiper{})
+		switch {
+		case errors.Is(err, rooms.ErrNotFound):
+			writeJSON(w, http.StatusNotFound, errorBody{Error: fmt.Sprintf("no private room has the ID %q", id)})
+		case errors.Is(err, rooms.ErrWipeUnfinished):
+			deps.Logger.Error("admin: wipe room", "room", id, "error", err)
+			writeJSON(w, http.StatusInternalServerError, errorBody{Error: "the room is wiped and gone for everyone, but removing its content stopped part-way; the server retries within a minute, or run the command again"})
+		case err != nil:
+			deps.Logger.Error("admin: wipe room", "room", id, "error", err)
+			writeJSON(w, http.StatusInternalServerError, errorBody{Error: "cannot wipe the room"})
+		default:
+			writeJSON(w, http.StatusOK, struct{}{})
+		}
 	})
 	mux.HandleFunc("POST /snapshots", func(w http.ResponseWriter, r *http.Request) {
 		path, err := snapshot(r.Context(), deps)
@@ -293,6 +332,19 @@ func (c *Client) RenameRoom(ctx context.Context, id, name string) error {
 	return c.do(ctx, http.MethodPatch, "/rooms/"+url.PathEscape(id), roomNameBody{Name: name}, &body)
 }
 
+// PrivateRooms returns every private room.
+func (c *Client) PrivateRooms(ctx context.Context) ([]PrivateRoom, error) {
+	var out []PrivateRoom
+	err := c.do(ctx, http.MethodGet, "/rooms/private", nil, &out)
+	return out, err
+}
+
+// WipeRoom wipes the private room id.
+func (c *Client) WipeRoom(ctx context.Context, id string) error {
+	var out struct{}
+	return c.do(ctx, http.MethodPost, "/rooms/"+url.PathEscape(id)+"/wipe", nil, &out)
+}
+
 // Snapshot has the server take a snapshot of its database and returns where
 // the snapshot went, as a path inside the server's file system.
 func (c *Client) Snapshot(ctx context.Context) (string, error) {
@@ -349,4 +401,21 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) (err 
 		return fmt.Errorf("admin response: %w", err)
 	}
 	return nil
+}
+
+// privateRooms lists every private room with its room creator's name.
+func privateRooms(ctx context.Context, deps Deps) ([]PrivateRoom, error) {
+	infos, err := deps.Rooms.PrivateRooms(ctx)
+	if err != nil {
+		return nil, err
+	}
+	list := make([]PrivateRoom, 0, len(infos))
+	for _, info := range infos {
+		creator, err := deps.Identity.AccountInfo(ctx, info.CreatorID)
+		if err != nil && !errors.Is(err, identity.ErrNoVisitor) {
+			return nil, err
+		}
+		list = append(list, PrivateRoom{PrivateRoomInfo: info, CreatorName: creator.Name})
+	}
+	return list, nil
 }

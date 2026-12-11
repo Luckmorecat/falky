@@ -18,8 +18,10 @@ export async function bootstrap(navigation: Navigation = browserNavigation): Pro
   const url = new URL(navigation.href());
   const state = await bootstrapState(url.searchParams.get('scenario') ?? undefined);
   preparePreferences(state.instanceId, state.generation);
-  if (state.scenario === 'entry' && !state.visitor && !getDeviceEntry() && !Object.keys(getEntryLinks()).length && !['k', 'invite', 'recover', 'signin', 'qr-signin'].some((key) => new URLSearchParams(url.hash.slice(1)).has(key))) {
-    url.hash = new URL(state.accessLink, url).hash;
+  // Entry scenarios open with their link unless the page already carries one.
+  const link = state.scenario === 'entry' ? state.accessLink : state.scenario === 'room-link' ? state.privateRooms[0]?.link : undefined;
+  if (link && !state.visitor && !getDeviceEntry() && !Object.keys(getEntryLinks()).length && !['k', 'room', 'invite', 'recover', 'signin', 'qr-signin'].some((key) => new URLSearchParams(url.hash.slice(1)).has(key))) {
+    url.hash = new URL(link, url).hash;
     navigation.replaceURL(url.href);
   }
   let stopped = false;

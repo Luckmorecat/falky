@@ -113,6 +113,14 @@ func WithPostedQuota(bytes int64) Option { return func(s *Store) { s.limits.Post
 
 func WithStagingQuota(bytes int64) Option { return func(s *Store) { s.limits.StagingBytes = bytes } }
 
+// WithPrivateRoomQuota gives each room that private reports, within the
+// posting transaction, a posted quota of its own: posting there expires that
+// room's own oldest posted files first, and its files still count toward the
+// server-wide posted quota.
+func WithPrivateRoomQuota(bytes int64, private func(ctx context.Context, tx *sql.Tx, roomID string) (bool, error)) Option {
+	return func(s *Store) { s.roomQuota, s.private = bytes, private }
+}
+
 // WithExpiryPublisher receives committed expiry notifications. publish must not block.
 func WithExpiryPublisher(publish func(Expiry)) Option { return func(s *Store) { s.publish = publish } }
 
@@ -132,6 +140,10 @@ type Store struct {
 	report    func(error)
 	remove    func(string) error
 	limiter   *platform.Limiter
+	// roomQuota is the posted quota of each room private reports; zero when
+	// rooms have none of their own.
+	roomQuota int64
+	private   func(ctx context.Context, tx *sql.Tx, roomID string) (bool, error)
 
 	// Lock order: chat's publishing guard, mu, SQLite writer. Client reads
 	// and child processing never hold mu.
@@ -152,7 +164,7 @@ func New(db *platform.DB, root string, opts ...Option) (*Store, error) {
 	for _, opt := range opts {
 		opt(s)
 	}
-	if s.limits.PostedBytes <= 0 || s.limits.StagingBytes <= 0 || s.limits.StagingBytes > DefaultStagingBytes || s.processor == nil || s.now == nil || s.publish == nil || s.report == nil || s.remove == nil {
+	if s.limits.PostedBytes <= 0 || s.limits.StagingBytes <= 0 || s.limits.StagingBytes > DefaultStagingBytes || s.processor == nil || s.now == nil || s.publish == nil || s.report == nil || s.remove == nil || s.roomQuota < 0 || (s.roomQuota > 0) != (s.private != nil) {
 		return nil, errors.New("invalid attachment settings")
 	}
 	if err := os.MkdirAll(s.root, 0o700); err != nil {

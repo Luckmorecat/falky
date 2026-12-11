@@ -51,6 +51,14 @@ func accountRoutes(mux *http.ServeMux, deps Deps) {
 		}
 		writeJSON(w, 200, grant)
 	})
+	for method, allowed := range map[string]bool{"PUT": true, "DELETE": false} {
+		mux.HandleFunc(method+" /accounts/{id}/private-rooms", func(w http.ResponseWriter, r *http.Request) {
+			if adminAccountError(w, deps.Identity.SetPrivateRooms(r.Context(), r.PathValue("id"), allowed)) {
+				return
+			}
+			writeJSON(w, 200, struct{}{})
+		})
+	}
 	mux.HandleFunc("POST /accounts/{id}/disable", func(w http.ResponseWriter, r *http.Request) {
 		if deps.Lifecycle == nil {
 			writeJSON(w, http.StatusServiceUnavailable, errorBody{Error: "lifecycle enforcement unavailable"})
@@ -104,6 +112,20 @@ func (c *Client) Accounts(ctx context.Context) ([]identity.AccountInfo, error) {
 	var out []identity.AccountInfo
 	err := c.do(ctx, http.MethodGet, "/accounts", nil, &out)
 	return out, err
+}
+
+// AllowPrivateRooms marks the account id as allowed to create private rooms,
+// from its next request on.
+func (c *Client) AllowPrivateRooms(ctx context.Context, id string) error {
+	var out struct{}
+	return c.do(ctx, http.MethodPut, "/accounts/"+url.PathEscape(id)+"/private-rooms", nil, &out)
+}
+
+// DisallowPrivateRooms clears the mark AllowPrivateRooms sets. The account's
+// private rooms carry on until they go unused.
+func (c *Client) DisallowPrivateRooms(ctx context.Context, id string) error {
+	var out struct{}
+	return c.do(ctx, http.MethodDelete, "/accounts/"+url.PathEscape(id)+"/private-rooms", nil, &out)
 }
 
 func (c *Client) DisableAccount(ctx context.Context, id string) error {

@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"strings"
 	"testing"
+	"time"
 )
 
 func env(vars map[string]string) func(string) string {
@@ -20,13 +21,16 @@ func TestLoadConfigDefaultsToLoopback(t *testing.T) {
 		InternalAddr:   "127.0.0.1:9090",
 		DBPath:         "falky.db",
 		AttachmentRoot: "attachments", AttachmentPostedBytes: 5_000_000_000,
-		SnapshotDir:   "snapshots",
-		AdminSocket:   "falky-admin.sock",
-		PublicOrigin:  "http://127.0.0.1:8080",
-		LogLevel:      slog.LevelInfo,
-		LiveKitURL:    "ws://127.0.0.1:8080",
-		LiveKitAPIURL: "http://127.0.0.1:7880",
-		VoiceRoomCap:  8,
+		SnapshotDir:     "snapshots",
+		AdminSocket:     "falky-admin.sock",
+		PublicOrigin:    "http://127.0.0.1:8080",
+		LogLevel:        slog.LevelInfo,
+		LiveKitURL:      "ws://127.0.0.1:8080",
+		LiveKitAPIURL:   "http://127.0.0.1:7880",
+		VoiceRoomCap:    8,
+		PrivateRoomIdle: 30 * 24 * time.Hour,
+
+		PrivateRoomAttachmentBytes: 500_000_000,
 	}
 	if cfg != want {
 		t.Errorf("cfg = %+v, want %+v", cfg, want)
@@ -47,18 +51,21 @@ func TestOptionalSignallingListener(t *testing.T) {
 
 func TestLoadConfigReadsEnvironment(t *testing.T) {
 	cfg, err := LoadConfig(env(map[string]string{
-		EnvPublicAddr:       ":8080",
-		EnvInternalAddr:     ":9090",
-		EnvDBPath:           "/data/falky.db",
-		EnvSnapshotDir:      "/snapshots",
-		EnvAdminSocket:      "/run/falky/admin.sock",
-		EnvPublicOrigin:     "https://falky.example/",
-		EnvLogLevel:         "debug",
-		EnvLiveKitURL:       "wss://voice.falky.example:7443",
-		EnvLiveKitAPIURL:    "http://livekit:7880",
-		EnvLiveKitAPIKey:    "falky",
-		EnvLiveKitAPISecret: "a-secret-of-at-least-32-characters",
-		EnvVoiceRoomCap:     "5",
+		EnvPublicAddr:          ":8080",
+		EnvInternalAddr:        ":9090",
+		EnvDBPath:              "/data/falky.db",
+		EnvSnapshotDir:         "/snapshots",
+		EnvAdminSocket:         "/run/falky/admin.sock",
+		EnvPublicOrigin:        "https://falky.example/",
+		EnvLogLevel:            "debug",
+		EnvLiveKitURL:          "wss://voice.falky.example:7443",
+		EnvLiveKitAPIURL:       "http://livekit:7880",
+		EnvLiveKitAPIKey:       "falky",
+		EnvLiveKitAPISecret:    "a-secret-of-at-least-32-characters",
+		EnvVoiceRoomCap:        "5",
+		EnvPrivateRoomIdleDays: "7",
+
+		EnvPrivateRoomAttachmentBytes: "1000",
 	}))
 	if err != nil {
 		t.Fatalf("LoadConfig: %v", err)
@@ -77,6 +84,9 @@ func TestLoadConfigReadsEnvironment(t *testing.T) {
 		LiveKitAPIKey:    "falky",
 		LiveKitAPISecret: "a-secret-of-at-least-32-characters",
 		VoiceRoomCap:     5,
+		PrivateRoomIdle:  7 * 24 * time.Hour,
+
+		PrivateRoomAttachmentBytes: 1000,
 	}
 	if cfg != want {
 		t.Errorf("cfg = %+v, want %+v", cfg, want)
@@ -100,6 +110,13 @@ func TestLoadConfigRefusesBadValues(t *testing.T) {
 		"LiveKit API URL not http": {EnvLiveKitAPIURL: "ws://livekit:7880"},
 		"room cap zero":            {EnvVoiceRoomCap: "0"},
 		"room cap not a number":    {EnvVoiceRoomCap: "eight"},
+		"idle period zero":         {EnvPrivateRoomIdleDays: "0"},
+		"idle period negative":     {EnvPrivateRoomIdleDays: "-3"},
+		"idle period not days":     {EnvPrivateRoomIdleDays: "30d"},
+		"idle period too long":     {EnvPrivateRoomIdleDays: "36501"},
+		"room file cap zero":       {EnvPrivateRoomAttachmentBytes: "0"},
+		"room file cap negative":   {EnvPrivateRoomAttachmentBytes: "-1"},
+		"room file cap not bytes":  {EnvPrivateRoomAttachmentBytes: "500MB"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := LoadConfig(env(vars)); err == nil {
