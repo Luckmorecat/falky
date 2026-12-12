@@ -1,7 +1,8 @@
 -- What an account may do beyond its own rooms is a set of grants, one row per
 -- account and grant name. The names are roles the server defines in code as
 -- bundles of permissions; a name the code does not know gives nothing, so
--- the table does not restrict names. Only the operator grants or revokes.
+-- the table does not restrict names. Only the operator grants or revokes admin
+-- and overseer; admins also set private_rooms from the app.
 CREATE TABLE account_grants (
     identity_id TEXT NOT NULL REFERENCES accounts(identity_id),
     name TEXT NOT NULL,
