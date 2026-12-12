@@ -19,8 +19,8 @@ import (
 )
 
 // migratedBefore opens a database migrated with the identity migrations
-// whose names sort before version.
-func migratedBefore(t *testing.T, version string) *platform.DB {
+// whose names sort before version, and the later ones named in also.
+func migratedBefore(t *testing.T, version string, also ...string) *platform.DB {
 	t.Helper()
 	legacy := fstest.MapFS{}
 	entries, err := fs.ReadDir(identity.Migrations(), ".")
@@ -28,7 +28,7 @@ func migratedBefore(t *testing.T, version string) *platform.DB {
 		t.Fatal(err)
 	}
 	for _, entry := range entries {
-		if entry.Name() >= version {
+		if entry.Name() >= version && !slices.Contains(also, entry.Name()) {
 			continue
 		}
 		body, err := fs.ReadFile(identity.Migrations(), entry.Name())
@@ -70,7 +70,9 @@ func migrateAll(t *testing.T, db *platform.DB) int {
 }
 
 func TestAdminMigrationLeavesExistingAccountsWithoutTheFlag(t *testing.T) {
-	db := migratedBefore(t, "0021")
+	// The current service enrolls Alice and requires the invitation redeemer
+	// columns.
+	db := migratedBefore(t, "0021", "0022_invitation_redeemers.sql")
 	c := &clock{now: time.Date(2026, 11, 9, 12, 0, 0, 0, time.UTC)}
 	service := identity.New(db, "https://falky.example", identity.WithClock(c.Now))
 	if _, err := service.EnsureLink(t.Context()); err != nil {
@@ -96,7 +98,9 @@ func TestAdminMigrationLeavesExistingAccountsWithoutTheFlag(t *testing.T) {
 }
 
 // The grants migration turns every admin flag and private room mark into a
-// grant, disabled accounts' included, and drops both columns.
+// grant, disabled accounts' included, and drops both columns. It runs after
+// the invitation redeemers migration, whose reference to the account an
+// invitation registered must survive the dropped columns.
 func TestGrantsMigrationCarriesAdminFlagsAndPrivateRoomMarksOver(t *testing.T) {
 	db := migratedBefore(t, "0022")
 	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
@@ -112,21 +116,26 @@ func TestGrantsMigrationCarriesAdminFlagsAndPrivateRoomMarksOver(t *testing.T) {
 		{id: "dave"},
 	}
 	if err := db.Write(t.Context(), func(tx *sql.Tx) error {
-		for _, a := range accounts {
+		for i, a := range accounts {
 			if _, err := tx.ExecContext(t.Context(), "INSERT INTO identities(id,name,created_at) VALUES(?,?,?)", a.id, a.id, now.Format(time.RFC3339Nano)); err != nil {
 				return err
 			}
-			if _, err := tx.ExecContext(t.Context(), "INSERT INTO accounts(identity_id,name_key,created_at,disabled,admin,private_rooms) VALUES(?,?,?,?,?,?)", a.id, a.id, now.Unix(), a.disabled, a.admin, a.privateRooms); err != nil {
+			if _, err := tx.ExecContext(t.Context(), "INSERT INTO accounts(identity_id,name_key,created_at,disabled,admin,private_rooms) VALUES(?,?,?,?,?,?)", a.id, a.id, now.Unix()+int64(10*i), a.disabled, a.admin, a.privateRooms); err != nil {
 				return err
 			}
 		}
-		return nil
+		_, err := tx.ExecContext(t.Context(), "INSERT INTO account_invitations(id,token_hash,created_at,expires_at,redeemed_at) VALUES('alice-invite',x'01',?,?,?)", now.Unix()-60, now.Unix()+60, now.Unix())
+		return err
 	}); err != nil {
 		t.Fatal(err)
 	}
 
-	if applied := migrateAll(t, db); applied != 1 {
-		t.Fatalf("applied %d migrations, want account grants", applied)
+	if applied := migrateAll(t, db); applied != 2 {
+		t.Fatalf("applied %d migrations, want invitation redeemers and account grants", applied)
+	}
+	var broken int
+	if err := db.Read().QueryRowContext(t.Context(), "SELECT count(*) FROM pragma_foreign_key_check").Scan(&broken); err != nil || broken != 0 {
+		t.Errorf("foreign key violations after migrating = %d, %v; want none", broken, err)
 	}
 	var columns int
 	if err := db.Read().QueryRowContext(t.Context(), "SELECT count(*) FROM pragma_table_info('accounts') WHERE name IN ('admin','private_rooms')").Scan(&columns); err != nil || columns != 0 {
@@ -137,6 +146,9 @@ func TestGrantsMigrationCarriesAdminFlagsAndPrivateRoomMarksOver(t *testing.T) {
 		t.Errorf("grants after migrating = %d, %v; want 4 with a grant time", grants, err)
 	}
 	service := identity.New(db, "https://falky.example")
+	if invitations, err := service.Invitations(t.Context()); err != nil || len(invitations) != 1 || invitations[0].Redemption == nil || invitations[0].Redemption.AccountID != "alice" {
+		t.Errorf("invitations after migrating = %+v, %v; want one redeemed by alice", invitations, err)
+	}
 	for _, a := range accounts {
 		info, err := service.AccountInfo(t.Context(), a.id)
 		if err != nil || info.Admin != a.admin || info.PrivateRooms != a.privateRooms || info.Overseer || info.Disabled != a.disabled {

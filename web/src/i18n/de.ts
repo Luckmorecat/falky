@@ -503,6 +503,8 @@ export const de: Strings = {
     noInvitations: 'Noch keine Konto-Einladungen.',
     status: { pending: 'Offen', redeemed: 'Eingelöst', revoked: 'Widerrufen', expired: 'Abgelaufen' },
     invitationDates: (created: string, expires: string) => `Erstellt am ${created} · gültig bis ${expires}`,
+    redeemedBy: (name: string) => `Eingelöst von ${name}`,
+    invitationRedeemed: (created: string, redeemed: string) => `Erstellt am ${created} · eingelöst am ${redeemed}`,
     revoke: 'Widerrufen',
     revokeLabel: (date: string) => `Einladung vom ${date} widerrufen`,
     invitationGone: 'Diese Einladung gibt es nicht mehr.',

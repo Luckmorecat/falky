@@ -78,10 +78,11 @@ test('lists invitations by status without links, shows a new link once and revok
   try {
     const admin = browser(server.url);
     await admin('/__mock/bootstrap', 'POST', {});
-    const list = async () => (await (await admin('/api/admin/invitations')).json()).invitations as { id: string; redeemed: boolean; revoked: boolean; link?: string }[];
+    const list = async () => (await (await admin('/api/admin/invitations')).json()).invitations as { id: string; redeemed: boolean; revoked: boolean; link?: string; redemption?: { accountName?: string; ip?: string } }[];
     const seeded = await list();
     assert.deepEqual(seeded.map(({ redeemed, revoked }) => [redeemed, revoked]), [[false, false], [true, false], [false, true]]);
     assert.ok(seeded.every((invitation) => !('link' in invitation)));
+    assert.deepEqual(seeded.map(({ redemption }) => redemption?.accountName), [undefined, 'Sam', undefined]);
     const created = await admin('/api/admin/invitations', 'POST');
     assert.equal(created.status, 201);
     const invitation = await created.json();

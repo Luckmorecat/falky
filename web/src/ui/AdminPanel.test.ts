@@ -150,6 +150,22 @@ it('shows a new invitation link once, lists invitations without links and revoke
   expect(seam.api.adminInvitations.mock.calls.length).toBe(loads + 1);
 });
 
+it('names the account that used an invitation, its ID and where it registered from, as far as the server knows them', async () => {
+  const day = (at: string) => new Date(at).toLocaleDateString(t.locale, { day: 'numeric', month: 'long', year: 'numeric' });
+  const used = { expiresAt: '2099-12-09T00:00:00Z', redeemed: true, revoked: false };
+  seam.api.adminInvitations.mockResolvedValue([
+    { ...used, id: 'known', createdAt: '2026-12-02T00:00:00Z', redemption: { at: '2026-12-03T12:00:00Z', accountId: '01JBX6Z8Q3M5W2K7R9T4V1C0DE', accountName: 'Sam', ip: '203.0.113.42', location: { countryCode: 'UA', city: 'Kyiv' } } },
+    { ...used, id: 'unmatched', createdAt: '2026-11-20T00:00:00Z', redemption: { at: '2026-11-21T12:00:00Z' } },
+  ]);
+  await render();
+  expect(shown('Used by Sam')).toBe(true);
+  expect(shown(`Created ${day('2026-12-02T00:00:00Z')} · used ${day('2026-12-03T12:00:00Z')}`)).toBe(true);
+  expect([...host.querySelectorAll('.admin-redeemer-id')].map(el => el.textContent)).toEqual(['Account ID 01JBX6Z8Q3M5W2K7R9T4V1C0DE']);
+  expect([...host.querySelectorAll('.admin-redeemer-from')].map(el => el.textContent)).toEqual(['Approximate location ≈ Kyiv, Ukraine · 203.0.113.42']);
+  expect(shown(`Created ${day('2026-11-20T00:00:00Z')} · used ${day('2026-11-21T12:00:00Z')}`)).toBe(true);
+  expect([...host.querySelectorAll('strong')].filter(el => el.textContent === 'Used')).toHaveLength(1);
+});
+
 it('disables an account only after naming it and saying it is permanent, never an admin or a disabled one', async () => {
   await render();
   expect(buttons().filter(b => b.textContent === 'Disable')).toHaveLength(1);

@@ -156,8 +156,8 @@ func TestUpgradingCarriesRoomsTheirContentAndSessionsThroughPrivateRooms(t *test
 	if err != nil {
 		t.Fatalf("migrating through private rooms: %v", err)
 	}
-	if applied != 7 {
-		t.Errorf("applied %d migrations, want the seven of private rooms, room guests, private room wipes, account admins, account grants, room blocks and room removals", applied)
+	if applied != 8 {
+		t.Errorf("applied %d migrations, want the eight of private rooms, room guests, private room wipes, account admins, invitation redeemers, account grants, room blocks and room removals", applied)
 	}
 	wantForeignKeysHold(t, db)
 	if after := counts(); !maps.Equal(before, after) {
@@ -347,8 +347,8 @@ func TestUpgradingKeepsPrivateRoomsAndTheirContentThroughWipes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if applied, err := db.Migrate(ctx, all); err != nil || applied != 5 {
-		t.Fatalf("migrating through private room wipes applied %d, %v; want it, account admins, account grants, room blocks and room removals", applied, err)
+	if applied, err := db.Migrate(ctx, all); err != nil || applied != 6 {
+		t.Fatalf("migrating through private room wipes applied %d, %v; want it, account admins, invitation redeemers, account grants, room blocks and room removals", applied, err)
 	}
 	wantForeignKeysHold(t, db)
 	if after := counts(); !maps.Equal(before, after) {

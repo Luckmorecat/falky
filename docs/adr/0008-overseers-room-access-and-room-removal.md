@@ -15,7 +15,7 @@ power on the account. Roles are bundles of permissions defined in code: `admin`
 gives managing the server, `overseer` gives that and overseeing private rooms,
 and `private_rooms` gives creating private rooms. Handlers and services ask
 whether an account has a permission, never which grants it holds, and a name
-the code does not know gives nothing. Migration `0022_account_grants.sql`
+the code does not know gives nothing. Migration `0023_account_grants.sql`
 copies every admin flag and private room mark into grants, disabled accounts'
 included, and drops the two columns. ADR-0007's rules now hold for every grant:
 only the operator grants or revokes admin and overseer, admins can still set
@@ -155,7 +155,7 @@ overseers, which only the operator can turn into an immediate wipe.
 - A removed room's files stay on disk and count toward the attachment quotas
   until its wipe.
 - Backups and snapshots keep removed and wiped content until they rotate out.
-- Migration `0022_account_grants.sql` drops `accounts.admin` and
+- Migration `0023_account_grants.sql` drops `accounts.admin` and
   `accounts.private_rooms` after copying them. Rolling back means restoring a
   pre-upgrade snapshot with the older binary; an older binary started by hand on
   the migrated database fails wherever it reads either column instead of

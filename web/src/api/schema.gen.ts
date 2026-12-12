@@ -727,7 +727,7 @@ export interface paths {
         };
         /**
          * List account invitations.
-         * @description Lists every account invitation by reference, oldest first, without its bearer link, which is shown only once when created. Requires an admin account with a recent passkey proof.
+         * @description Lists every account invitation by reference, oldest first, without its bearer link, which is shown only once when created. A redeemed invitation names the account registered with it and the address it registered from, with the approximate location saved then. Requires an admin account with a recent passkey proof.
          */
         get: operations["adminListInvitations"];
         put?: never;
@@ -1908,6 +1908,52 @@ export interface components {
              * @example false
              */
             revoked: boolean;
+            /**
+             * @description Who registered with it; present once it is redeemed.
+             * @example {
+             *       "at": "2026-11-10T09:30:00Z",
+             *       "accountId": "01JBX6Z8Q3M5W2K7R9T4V1C0DE",
+             *       "accountName": "Alice",
+             *       "ip": "203.0.113.42",
+             *       "location": {
+             *         "countryCode": "UA",
+             *         "city": "Kyiv"
+             *       }
+             *     }
+             */
+            redemption?: components["schemas"]["AdminInvitationRedemption"];
+        };
+        /** @description The registration that redeemed an account invitation. */
+        AdminInvitationRedemption: {
+            /**
+             * Format: date-time
+             * @description When the account was registered.
+             * @example 2026-11-10T09:30:00Z
+             */
+            at: string;
+            /**
+             * @description The registered account's ID. Absent for an invitation redeemed before the server recorded its account, when the two could not be matched afterwards.
+             * @example 01JBX6Z8Q3M5W2K7R9T4V1C0DE
+             */
+            accountId?: string;
+            /**
+             * @description The registered account's current name; present with `accountId`.
+             * @example Alice
+             */
+            accountName?: string;
+            /**
+             * @description Full client IP the trusted reverse proxy reported at registration. Absent for older redemptions or when unavailable.
+             * @example 203.0.113.42
+             */
+            ip?: string;
+            /**
+             * @description Approximate location derived from `ip` and saved when the account was registered. Absent when no lookup answered then.
+             * @example {
+             *       "countryCode": "UA",
+             *       "city": "Kyiv"
+             *     }
+             */
+            location?: components["schemas"]["SignInLocation"];
         };
         /** @description Every account invitation. */
         AdminInvitationList: {

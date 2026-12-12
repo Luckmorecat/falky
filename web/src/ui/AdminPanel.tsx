@@ -1,5 +1,5 @@
 import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from 'react';
-import { api, ApiError, type AdminAccount, type AdminInvitation, type AdminNewInvitation, type AdminPrivateRoom, type AdminRemovedRoomList, type Room } from '../api/client';
+import { api, ApiError, type AdminAccount, type AdminInvitation, type AdminInvitationRedemption, type AdminNewInvitation, type AdminPrivateRoom, type AdminRemovedRoomList, type Room } from '../api/client';
 import { reauthenticate } from '../app/accounts';
 import { adminRequest, invitationStatus, isOverseer, loadAdmin, proofRequired, type AdminData, type Oversight } from '../app/admin';
 import { gainRoom } from '../app/roomAccess';
@@ -10,6 +10,7 @@ import { Button } from './Button';
 import { Icon } from './Icon';
 import { LinkPlate } from './PrivateRoom';
 import { SettingsGroup } from './SettingsParts';
+import { ApproximateLocation, locationName } from './SignInRequestDetails';
 import { Toggle } from './Toggle';
 import './AccountFlow.css';
 import './AccountPanel.css';
@@ -219,14 +220,32 @@ function InvitationsGroup({ active, invitations, disabled, act }: { active: bool
     {sorted.length === 0 && <div className="account-row"><p className="set-note">{t.admin.noInvitations}</p></div>}
     {sorted.map(invitation => {
       const status = invitationStatus(invitation);
+      const by = invitation.redemption;
       return <div className="account-row" key={invitation.id}>
-        <div><strong>{t.admin.status[status]}</strong><p className="set-note">{t.admin.invitationDates(day(invitation.createdAt), day(invitation.expiresAt))}</p></div>
+        <div>
+          <strong>{by?.accountName ? t.admin.redeemedBy(by.accountName) : t.admin.status[status]}</strong>
+          <p className="set-note">{by ? t.admin.invitationRedeemed(day(invitation.createdAt), day(by.at)) : t.admin.invitationDates(day(invitation.createdAt), day(invitation.expiresAt))}</p>
+          {by && <Redeemer by={by} />}
+        </div>
         {status === 'pending' && <Button disabled={disabled} aria-label={t.admin.revokeLabel(day(invitation.createdAt))} onClick={() => { setError(''); void act(() => api.adminRevokeInvitation(invitation.id), setError); }}>{t.admin.revoke}</Button>}
       </div>;
     })}
     <div className="account-row"><span /><Button disabled={disabled} onClick={create}><Icon name="plus" /><span className="tx">{t.admin.createInvitation}</span></Button></div>
     {error && <p className="field-err admin-status" role="alert">{error}</p>}
   </SettingsGroup>;
+}
+
+/** The account an invitation registered and where it registered from, as far as the server knows them. */
+function Redeemer({ by }: { by: AdminInvitationRedemption }) {
+  const place = locationName(by.location, t.locale);
+  return <>
+    {by.accountId && <p className="set-note admin-redeemer-id">{t.account.accountId} <bdi>{by.accountId}</bdi></p>}
+    {(place || by.ip) && <p className="set-note admin-redeemer-from">
+      {place && <ApproximateLocation place={place} />}
+      {place && by.ip && ' · '}
+      {by.ip && <bdi>{by.ip}</bdi>}
+    </p>}
+  </>;
 }
 
 function AccountsGroup({ accounts, disabled, act }: { accounts: AdminAccount[]; disabled: boolean; act: Act }) {

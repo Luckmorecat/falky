@@ -15,6 +15,19 @@ import (
 	"github.com/kisshot/falky/server/internal/identity/passkeytest"
 )
 
+// startPublicWithGeoIP is startPublic serving accounts through a server that
+// looks addresses up at geoIPURL.
+func startPublicWithGeoIP(t *testing.T, geoIPURL string) publicServer {
+	t.Helper()
+	p := startPublic(t, 100)
+	p.srv = httptest.NewTLSServer(New(Deps{
+		Metrics: http.NotFoundHandler(), Logger: p.events.Logger, Identity: p.identity, SignInNow: p.clock.Now,
+		Lifecycle: p.lifecycle, Live: p.events.Hub, PublicOrigin: testOrigin, GeoIPURL: geoIPURL,
+	}).Public)
+	t.Cleanup(p.srv.Close)
+	return p
+}
+
 func TestSignInApproverLocation(t *testing.T) {
 	var calls atomic.Int32
 	geo := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -55,12 +68,7 @@ func TestSignInApproverLocation(t *testing.T) {
 	}))
 	t.Cleanup(geo.Close)
 
-	p := startPublic(t, 100)
-	p.srv = httptest.NewTLSServer(New(Deps{
-		Metrics: http.NotFoundHandler(), Logger: p.events.Logger, Identity: p.identity, SignInNow: p.clock.Now,
-		Lifecycle: p.lifecycle, Live: p.events.Hub, PublicOrigin: testOrigin, GeoIPURL: geo.URL,
-	}).Public)
-	t.Cleanup(p.srv.Close)
+	p := startPublicWithGeoIP(t, geo.URL)
 	_, approver := p.browserWithHTTP(t)
 	enrollAccount(t, p, approver, "Approver", passkeytest.New(t))
 	_, other := p.browserWithHTTP(t)

@@ -30,6 +30,7 @@ export type CreatedPrivateRoom = Schemas['CreatedPrivateRoom'];
 export type RoomEntry = Schemas['RoomEntry'];
 export type AdminRoom = Schemas['AdminRoom'];
 export type AdminInvitation = Schemas['AdminInvitation'];
+export type AdminInvitationRedemption = Schemas['AdminInvitationRedemption'];
 export type AdminNewInvitation = Schemas['AdminNewInvitation'];
 export type AdminAccount = Schemas['AdminAccount'];
 export type AdminRemovedRoomList = Schemas['AdminRemovedRoomList'];
