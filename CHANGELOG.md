@@ -1,5 +1,67 @@
 # Changelog
 
+## [1.4.0](https://github.com/Luckmorecat/falky/compare/v1.3.0...v1.4.0) (2026-12-12)
+
+
+### Features
+
+* **admin:** add account grants and the overseer tier ([b0d4a38](https://github.com/Luckmorecat/falky/commit/b0d4a38b0ad1afaffb2cbf90f59fc3db56284adc))
+* **admin:** add admin accounts and the /api/admin routes ([c20bdb9](https://github.com/Luckmorecat/falky/commit/c20bdb94cffa44326d8823395d404ef3e7f30811))
+* **admin:** let admins allow and disallow private rooms ([148b849](https://github.com/Luckmorecat/falky/commit/148b849edeae75b00d11cb853c70e2c4a6c2844f))
+* **admin:** show who redeemed an account invitation ([0be2284](https://github.com/Luckmorecat/falky/commit/0be2284adf4d9c37e5d78fd243ec3b76639defd2))
+* **api:** describe overseer, room removal and room access control ([75546c9](https://github.com/Luckmorecat/falky/commit/75546c921cfb78c546ac3f11836fe0085bbd2625))
+* **auth:** show approximate location on sign-in approvals ([cc42cec](https://github.com/Luckmorecat/falky/commit/cc42cec66fcc749885468d3344999bc4ce182bb6))
+* **deploy:** enable per-instance LiveKit TURN ([cb67eb9](https://github.com/Luckmorecat/falky/commit/cb67eb96529f279890635a1c90d75d2ace0d902d))
+* **rooms:** add private rooms, room links and room guests ([b1752f3](https://github.com/Luckmorecat/falky/commit/b1752f32948047c1ad37c3dbed777882cafbf861))
+* **rooms:** wipe private rooms and cap their attachments ([575f21d](https://github.com/Luckmorecat/falky/commit/575f21d9b2a530f6185f15afa0ea38bd04bb98f2))
+* **server:** add room access management and overseer oversight ([2afdaed](https://github.com/Luckmorecat/falky/commit/2afdaeddbfc2154623402c3cd3b090cb6ec29745))
+* **server:** knock to call someone into your voice ([56b9e24](https://github.com/Luckmorecat/falky/commit/56b9e24b0a4566f71e1e0b2ca95cea3cd4260789))
+* **server:** remove and restore rooms for a limited time ([ab4b27f](https://github.com/Luckmorecat/falky/commit/ab4b27f449b9c177371af743020469ad4a91a7f1))
+* **server:** reply to, edit, delete and react to chat messages ([efb79d0](https://github.com/Luckmorecat/falky/commit/efb79d0bfc69a8af11fbcf09c52dce71507fcdf6))
+* **web:** adapt visitor colours to the light theme ([4505967](https://github.com/Luckmorecat/falky/commit/450596702848148f3449d7b4add56ea15b48d02d))
+* **web:** add a volume control for a screen share's sound ([4e892b8](https://github.com/Luckmorecat/falky/commit/4e892b88e67e9a507cf20fe5c6ad195fd657300d))
+* **web:** add app-wide toasts ([7053828](https://github.com/Luckmorecat/falky/commit/7053828b749c12e477d2cb185d68172e1993ba16))
+* **web:** add private rooms to the web client ([5e813da](https://github.com/Luckmorecat/falky/commit/5e813da345e31ccbcaa4708983b87f296fa0a052))
+* **web:** add the Admin tab to Settings ([62db04c](https://github.com/Luckmorecat/falky/commit/62db04c54abbe25a88bde24838c3844e20123607))
+* **web:** burst reactions and a meme soundboard heard on every press ([77c68c5](https://github.com/Luckmorecat/falky/commit/77c68c5d1ad9414c37c6474bcb4669619808f521))
+* **web:** confirm before leaving voice ([d99fea3](https://github.com/Luckmorecat/falky/commit/d99fea3ceacb37c378e3e568a30d628091ccd574))
+* **web:** knock from the chat and answer a knock in one tap ([03dc288](https://github.com/Luckmorecat/falky/commit/03dc288795cdaa6bdf0b2a4c90639626467de862))
+* **web:** manage room removal, oversight and room access ([e2776fd](https://github.com/Luckmorecat/falky/commit/e2776fd2707ddb85e8d5c3833b37034f82b8b644))
+* **web:** message actions beside the bubble and in a menu ([17592cd](https://github.com/Luckmorecat/falky/commit/17592cd7db697c6a4f2376c1908114be08dbaa18))
+* **web:** open chat from the dock as a card ([117b963](https://github.com/Luckmorecat/falky/commit/117b963b0f4b7085192f924147914566131990ef))
+* **web:** play soundboard sounds to the room ([7632f70](https://github.com/Luckmorecat/falky/commit/7632f704b5a500599753c8e8a04605aa692e13b9))
+* **web:** push to talk, away mute and a Leave shortcut ([132ee27](https://github.com/Luckmorecat/falky/commit/132ee27b353b396a1f17efeadf630c773a23dc4e))
+* **web:** reply to, edit, delete and react to chat messages ([cc81318](https://github.com/Luckmorecat/falky/commit/cc81318c992505aa9b0f9c7578c2974bbda15d05))
+* **web:** rework the settings window ([484c85d](https://github.com/Luckmorecat/falky/commit/484c85d6934112530196c69493bb02a5ead39138))
+* **web:** send emoji reactions that rise from your orb ([0c87a3b](https://github.com/Luckmorecat/falky/commit/0c87a3bc7cda397ed6ad50c621ac7e77327e15cd))
+
+
+### Bug Fixes
+
+* **build:** upgrade Go to 1.27.5 and patch dependencies for security fixes ([591e26e](https://github.com/Luckmorecat/falky/commit/591e26ecdb2d9381303e6c85509904845a1903bc))
+* **rooms:** keep room guests when no rooms are excluded from a wipe ([06ceae9](https://github.com/Luckmorecat/falky/commit/06ceae9651a473db9e0e57e75e294b3a2aa62b4f))
+* **server:** remove a blocked room guest when their room is wiped ([1a47e03](https://github.com/Luckmorecat/falky/commit/1a47e0358bf10eb5be929e4e1ef7095b8fc01ef5))
+* **server:** upgrade Go, pion/dtls and x/net for security fixes ([da72473](https://github.com/Luckmorecat/falky/commit/da72473c101f833a240750933eb53b08d56147cd))
+* **voice:** stop lapsed voice grants from showing a room in use ([55c38ce](https://github.com/Luckmorecat/falky/commit/55c38ce60d332c06287a04ab52330c572f0b4749))
+* **web:** isolate native audio across subscriptions ([24fb0f2](https://github.com/Luckmorecat/falky/commit/24fb0f2a33d417cd9437f5de2b5d6ea306d681e0))
+* **web:** keep sound names from covering the reaction row ([7be6c5c](https://github.com/Luckmorecat/falky/commit/7be6c5c93a6264cd26d0e50dacf4375aa7357bde))
+* **web:** keep the call's own audio out of shared sound ([251ed06](https://github.com/Luckmorecat/falky/commit/251ed06be7a701abb44bec4fb0fdc3dd81c51f4c))
+* **web:** let push-to-talk retry microphone capture ([fc1c000](https://github.com/Luckmorecat/falky/commit/fc1c0006829a83fe407f50eaff0a7ee1eddbec19))
+* **web:** nest the chat's corners and drop the field's focus ring ([c9f2bb9](https://github.com/Luckmorecat/falky/commit/c9f2bb9644a49b4b9de93fc7594721eb4ebad882))
+* **web:** recover avatars after WebGL context loss ([f880c55](https://github.com/Luckmorecat/falky/commit/f880c55fb54690d4ca18760cb15d4aaa852b18f9))
+* **web:** recover blocked iOS voice playback ([df1bf47](https://github.com/Luckmorecat/falky/commit/df1bf47333b92a2ce5674cd65d6374e24302287d))
+* **web:** recover interrupted iOS voice sinks ([457a998](https://github.com/Luckmorecat/falky/commit/457a998f369ef63be1b0969fb79cf27f49036be8))
+* **web:** recover stale live connections ([f94e70e](https://github.com/Luckmorecat/falky/commit/f94e70ea7da72b3e4f836e32b845fb26da958625))
+* **web:** reveal the volume slider without a sideways lurch ([307b3d6](https://github.com/Luckmorecat/falky/commit/307b3d68eb3cdaeb5e75cade77f7b83617b3a023))
+* **web:** show first-join status in the top banner ([7d255a6](https://github.com/Luckmorecat/falky/commit/7d255a660b9307754820da503f187f78feada998))
+* **web:** slide the chat card in without scaling it ([d67b62d](https://github.com/Luckmorecat/falky/commit/d67b62d84e1c9282724c3e476eeb3a22470e2c8b))
+* **web:** soften the voice halo in the live background ([c666df2](https://github.com/Luckmorecat/falky/commit/c666df23955675d640a744e580f844acc8a24c74))
+* **web:** stabilize mobile calls and media ([2915dca](https://github.com/Luckmorecat/falky/commit/2915dca632c6462c9cfee3ff5e6db663d092eb3c))
+* **web:** stop the chat feed pulling back while scrolling ([933e791](https://github.com/Luckmorecat/falky/commit/933e79187f31bf228e4a0f0e46f0d66231cced14))
+* **web:** turn only the room chevron, not its plate ([d31f24c](https://github.com/Luckmorecat/falky/commit/d31f24cd5363571edc71722f237eaff4565a24d7))
+* **web:** use direct voice playback on iOS ([dfbb039](https://github.com/Luckmorecat/falky/commit/dfbb039ee028688c95b41f7a4948956cd8561569))
+* **web:** wait for mic setup on first room join ([87aab0f](https://github.com/Luckmorecat/falky/commit/87aab0fde086e1ef25a403fe46a9e14ee8fbe7bd))
+
 ## [1.3.0](https://github.com/Luckmorecat/falky/compare/v1.2.0...v1.3.0) (2026-11-13)
 
 
