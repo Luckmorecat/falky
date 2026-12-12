@@ -146,7 +146,7 @@ func (s *Service) inVoice(ctx context.Context, roomID string) (bool, error) {
 // begun but not finished, is going. Room access cannot keep them through such
 // a room either, since beginning its wipe ended it.
 func (s *Service) removeGuests(roomID string) rooms.GuestRemover {
-	return func(ctx context.Context, tx *sql.Tx, holders []string) ([]string, error) {
+	return func(ctx context.Context, tx *sql.Tx, known []string) ([]string, error) {
 		authors, err := chat.AuthorsIn(ctx, tx, roomID)
 		if err != nil {
 			return nil, err
@@ -159,7 +159,7 @@ func (s *Service) removeGuests(roomID string) rooms.GuestRemover {
 		if err != nil {
 			return nil, err
 		}
-		candidates := slices.Concat(holders, authors, owners)
+		candidates := slices.Concat(known, authors, owners)
 		slices.Sort(candidates)
 		return s.identity.RemoveRoomGuests(ctx, tx, slices.Compact(candidates), func(ctx context.Context, identityID string) (bool, error) {
 			if authored, err := chat.AuthoredOutside(ctx, tx, identityID, going); err != nil || authored {

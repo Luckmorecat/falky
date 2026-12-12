@@ -727,3 +727,24 @@ func TestPrivateRoomFilesCountTowardTheServerWideQuota(t *testing.T) {
 		t.Errorf("posted bytes = %d, over the server-wide quota of 12", n)
 	}
 }
+
+// A7, R12: a wipe removes the room guest whose room access to the room was
+// removed and who has nothing else, and keeps the one with another room.
+func TestAWipeRemovesABlockedRoomGuestLeftWithNothing(t *testing.T) {
+	p := startPublic(t, 100)
+	alice := p.account(t, "Alice", true)
+	bookClub := createPrivate(t, alice, "Book club")
+	chess := createPrivate(t, alice, "Chess")
+	zed, _ := p.roomGuest(t, secretOf(t, bookClub.Link), "Zed")
+	yan, _ := p.roomGuest(t, secretOf(t, bookClub.Link), "Yan")
+	openRoomLink(t, yan, secretOf(t, chess.Link))
+	removeAccess(t, alice, bookClub.Room.Id, zed.id, http.StatusNoContent, "")
+	removeAccess(t, alice, bookClub.Room.Id, yan.id, http.StatusNoContent, "")
+
+	wipe(t, alice, bookClub.Room.Id)
+
+	p.wantRemoved(t, "Zed after the wipe", zed)
+	if got := me(t, yan.api); got.Id != yan.id {
+		t.Errorf("Yan after the wipe = %+v, want her identity", got)
+	}
+}

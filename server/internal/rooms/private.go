@@ -358,7 +358,15 @@ type rowsQuerier interface {
 }
 
 func accessHolders(ctx context.Context, q rowsQuerier, roomID string) ([]string, error) {
-	rows, err := q.QueryContext(ctx, "SELECT identity_id FROM room_access WHERE room_id=? ORDER BY identity_id", roomID)
+	return identityIDs(ctx, q, "SELECT identity_id FROM room_access WHERE room_id=? ORDER BY identity_id", roomID)
+}
+
+func blockedFrom(ctx context.Context, q rowsQuerier, roomID string) ([]string, error) {
+	return identityIDs(ctx, q, "SELECT identity_id FROM room_blocks WHERE room_id=? ORDER BY identity_id", roomID)
+}
+
+func identityIDs(ctx context.Context, q rowsQuerier, query, roomID string) ([]string, error) {
+	rows, err := q.QueryContext(ctx, query, roomID)
 	if err != nil {
 		return nil, err
 	}

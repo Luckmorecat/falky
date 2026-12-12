@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/kisshot/falky/server/internal/identity"
@@ -79,15 +80,17 @@ type Wipe struct {
 	// room has none: its holders were told when it was removed.
 	Holders []string
 	// Removed are the room guests the wipe removed, holders or not: those
-	// left with no room access and no content outside rooms being wiped.
+	// left with no room access and no content outside rooms being wiped. A
+	// room guest blocked from the room is among them.
 	Removed []string
 }
 
 // GuestRemover removes, within tx, the room guests whom the wipe leaves with
-// nothing of theirs, among holders and among those the remover knows to have
+// nothing of theirs, among known, the room's access holders and the
+// identities blocked from it, and among those the remover knows to have
 // content in the room, and returns the ones it removed. It runs once the
 // room's wipe has begun, so Wiping lists the room.
-type GuestRemover func(ctx context.Context, tx *sql.Tx, holders []string) ([]string, error)
+type GuestRemover func(ctx context.Context, tx *sql.Tx, known []string) ([]string, error)
 
 // BeginWipe begins wiping the room roomID, a private room or a removed room,
 // if by may. In one transaction its room access ends, its room link stops
@@ -148,7 +151,11 @@ func (s *Service) BeginWipe(ctx context.Context, roomID string, by Wiper, remove
 		if _, err := tx.ExecContext(ctx, "DELETE FROM room_access WHERE room_id=?", roomID); err != nil {
 			return err
 		}
-		gone, err := removeGuests(ctx, tx, holders)
+		blocked, err := blockedFrom(ctx, tx, roomID)
+		if err != nil {
+			return err
+		}
+		gone, err := removeGuests(ctx, tx, slices.Concat(holders, blocked))
 		if err != nil {
 			return err
 		}
