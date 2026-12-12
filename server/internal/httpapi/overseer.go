@@ -58,7 +58,7 @@ func (s *server) OverseerReplaceRoomLink(ctx context.Context, req api.OverseerRe
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	var by identity.Session
-	secret, err := s.replaceRoomLink(ctx, req.Id, rooms.ByOverseer(), s.lockAsOverseer(ctx, &by))
+	secret, err := s.replaceRoomLink(ctx, req.Id, rooms.ByOverseer(), s.lockInto(ctx, s.overseer, &by))
 	switch {
 	case errors.Is(err, errNotLocked):
 		return nil, nil
@@ -95,7 +95,7 @@ func (s *server) OverseerRemoveRoomAccess(ctx context.Context, req api.OverseerR
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	var by identity.Session
-	lock := s.lockAsOverseer(ctx, &by)
+	lock := s.lockInto(ctx, s.overseer, &by)
 	err := s.removeRoomAccess(ctx, req.Id, req.VisitorId, rooms.ByOverseer(), func() string { return by.Visitor.ID }, lock)
 	switch {
 	case errors.Is(err, errNotLocked):
@@ -130,12 +130,12 @@ func (s *server) OverseerAllowRoomAccess(ctx context.Context, req api.OverseerAl
 	return api.OverseerAllowRoomAccess204Response{}, nil
 }
 
-// lockAsOverseer is the lock of an overseer's change that ends room access:
-// lockAs with the overseer guard, which records the caller in by.
-func (s *server) lockAsOverseer(ctx context.Context, by *identity.Session) func() bool {
+// lockInto is the lock of an admin's or an overseer's change that ends room
+// access: lockAs with guard, which records the caller in by.
+func (s *server) lockInto(ctx context.Context, guard func(context.Context) (identity.Session, bool), by *identity.Session) func() bool {
 	return func() bool {
 		var ok bool
-		*by, ok = s.lockAs(ctx, s.overseer)
+		*by, ok = s.lockAs(ctx, guard)
 		return ok
 	}
 }

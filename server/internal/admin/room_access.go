@@ -11,9 +11,11 @@ import (
 	"github.com/kisshot/falky/server/internal/rooms"
 )
 
-// Events tells live connections that room access ended.
+// Events tells live connections that room access ended, or that a room was
+// restored.
 type Events interface {
 	RoomAccessEnded(roomID string, reason api.RoomAccessEndedReason, identityIDs ...string)
+	RoomRestored(room rooms.Room, holders []string)
 }
 
 // The operator manages a private room's room link and room access as an

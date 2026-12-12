@@ -1455,8 +1455,8 @@ paths:
         its name unless the body gives a new one; a name another ordinary room
         has taken meanwhile is refused with `name_taken`, and restoring under
         another name then succeeds. A room that is not removed, a private room,
-        and a room whose restore period has ended answer as a room that does
-        not exist. Requires an admin account with a recent passkey proof.
+        and a room whose restore period has ended answer `room_not_found`.
+        Requires an admin account with a recent passkey proof.
       requestBody:
         description: >-
           Optional: the name to restore the room under instead of its own.
@@ -1479,7 +1479,7 @@ paths:
         "403":
           $ref: "#/components/responses/AdminRefused"
         "404":
-          $ref: "#/components/responses/RoomNotFound"
+          $ref: "#/components/responses/RemovedRoomNotFound"
         "409":
           description: >-
             Another ordinary room has the name to restore under (`name_taken`);
@@ -1977,8 +1977,8 @@ paths:
         wipe starts over, and it may take its room creator past five private
         rooms. Only an overseer may; its room creator cannot. A room that is
         not removed, an ordinary room, and a room whose restore period has
-        ended answer as a room that does not exist. Requires an overseer
-        account with a recent passkey proof.
+        ended answer `room_not_found`. Requires an overseer account with a
+        recent passkey proof.
       responses:
         "204":
           description: The private room is restored.
@@ -1987,7 +1987,7 @@ paths:
         "403":
           $ref: "#/components/responses/OverseerRefused"
         "404":
-          $ref: "#/components/responses/RoomNotFound"
+          $ref: "#/components/responses/RemovedRoomNotFound"
         default:
           $ref: "#/components/responses/Error"
   /api/rooms/{id}/attachments:
@@ -3546,6 +3546,16 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/Error"
+    RemovedRoomNotFound:
+      description: >-
+        No removed room that can still be restored has this ID
+        (`room_not_found`). A room that is not removed, a removed room of the
+        other kind, and a removed room whose restore period has ended or that
+        is being wiped answer the same.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
     NotRoomCreator:
       description: >-
         Only the private room's room creator may do this (`not_room_creator`);
@@ -4025,7 +4035,14 @@ components:
       description: How to restore a removed ordinary room.
       properties:
         name:
-          $ref: "#/components/schemas/Name"
+          description: >-
+            The name to restore the room under instead of its own, by the rules
+            of `Name`. Left out, the room keeps its own; given, even empty, it
+            must be a valid name.
+          allOf:
+            - $ref: "#/components/schemas/Name"
+          example: Old games
+          x-go-type-skip-optional-pointer: false
     AdminRemovedRoom:
       type: object
       description: A removed ordinary room that can still be restored.

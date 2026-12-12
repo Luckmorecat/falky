@@ -98,6 +98,9 @@ func adminRoutes(roomID, invitationID, accountID string) []adminRoute {
 		{"PUT", "/api/admin/accounts/" + accountID + "/private-rooms", nil, 204},
 		{"DELETE", "/api/admin/accounts/" + accountID + "/private-rooms", nil, 204},
 		{"POST", "/api/admin/accounts/" + accountID + "/disable", nil, 204},
+		{"DELETE", "/api/admin/rooms/" + roomID, nil, 204},
+		{"GET", "/api/admin/removed-rooms", nil, 200},
+		{"POST", "/api/admin/removed-rooms/" + roomID + "/restore", map[string]any{"name": "Lounge 2"}, 200},
 	}
 }
 
@@ -552,8 +555,9 @@ func TestAdminAPIListsAndDisablesAccountsButNeverAnAdmin(t *testing.T) {
 	if !strings.Contains(logs, `"msg":"admin disabled account"`) || !strings.Contains(logs, `"account":"`+memberID+`"`) || !strings.Contains(logs, `"by":"`+a.adminID+`"`) {
 		t.Errorf("logs lack the disabling by the admin:\n%s", logs)
 	}
-	if strings.Count(logs, `"msg":"admin disabled account"`) != 1 {
-		t.Errorf("logs record a refused disabling as a change:\n%s", logs)
+	adminCall(t, p, a.admin, "POST", "/api/admin/accounts/"+memberID+"/disable", nil).want(t, "disable the member again", 204, "")
+	if strings.Count(p.logs.String(), `"msg":"admin disabled account"`) != 1 {
+		t.Errorf("logs record a refused or repeated disabling as a change:\n%s", p.logs.String())
 	}
 }
 
@@ -621,7 +625,8 @@ func TestAdminAPIAllowsAndDisallowsPrivateRoomsLikeTheOperatorCommands(t *testin
 	}
 
 	logs := p.logs.String()
-	for msg, count := range map[string]int{`"msg":"admin allowed private rooms"`: 3, `"msg":"admin disallowed private rooms"`: 2} {
+	// Allowing or disallowing again changes nothing and is not logged.
+	for msg, count := range map[string]int{`"msg":"admin allowed private rooms"`: 2, `"msg":"admin disallowed private rooms"`: 1} {
 		if got := strings.Count(logs, msg); got != count {
 			t.Errorf("logs have %d of %s, want %d:\n%s", got, msg, count, logs)
 		}
@@ -633,9 +638,8 @@ func TestAdminAPIAllowsAndDisallowsPrivateRoomsLikeTheOperatorCommands(t *testin
 	}
 }
 
-// The admin API is exactly the operations adminRoutes, overseerRoutes,
-// pendingAdminRoutes and pendingOverseerRoutes call, so the guard tests reach
-// every one. Issuing
+// The admin API is exactly the operations adminRoutes and overseerRoutes
+// call, so the guard tests reach every one. Issuing
 // recovery, granting or revoking admin or overseer, re-enabling accounts,
 // snapshots and cutting a restore period short stay with the operator.
 func TestTheAdminAPIIsExactlyTheOperationsTheGuardTestsCall(t *testing.T) {
@@ -649,9 +653,7 @@ func TestTheAdminAPIIsExactlyTheOperationsTheGuardTestsCall(t *testing.T) {
 			t.Errorf("%s %s grants or revokes a tier over HTTP; only the operator may", o.method, o.path)
 		}
 	}
-	routes := append(adminRoutes("{id}", "{invitationId}", "{accountId}"), pendingAdminRoutes("{id}")...)
-	routes = append(routes, overseerRoutes("{id}", "{visitorId}")...)
-	routes = append(routes, pendingOverseerRoutes("{id}")...)
+	routes := append(adminRoutes("{id}", "{invitationId}", "{accountId}"), overseerRoutes("{id}", "{visitorId}")...)
 	for _, route := range routes {
 		called = append(called, route.method+" "+route.path)
 	}
@@ -726,15 +728,12 @@ func TestAnOverseerPassesEveryAdminCheck(t *testing.T) {
 	memberID := enrollAccount(t, p, member, "Member", passkeytest.New(t)).Session.Visitor.ID
 
 	p.clock.Advance(identity.RecentProofTTL + time.Minute)
-	for _, route := range append(adminRoutes(room.ID, invite.ID, memberID), pendingAdminRoutes(room.ID)...) {
+	for _, route := range adminRoutes(room.ID, invite.ID, memberID) {
 		adminCall(t, p, o.admin, route.method, route.path, route.body).want(t, route.method+" "+route.path+" from an overseer without a recent proof", 403, "recent_proof_required")
 	}
 	reauthenticate(t, p, o.admin, o.key)
 	for _, route := range adminRoutes(room.ID, invite.ID, memberID) {
 		adminCall(t, p, o.admin, route.method, route.path, route.body).want(t, route.method+" "+route.path+" from an overseer", route.success, "")
-	}
-	for _, route := range pendingAdminRoutes(room.ID) {
-		adminCall(t, p, o.admin, route.method, route.path, route.body).want(t, route.method+" "+route.path+" from an overseer", 501, "not_implemented")
 	}
 	if logs := p.logs.String(); !strings.Contains(logs, `"msg":"admin created room"`) || !strings.Contains(logs, `"by":"`+o.adminID+`"`) {
 		t.Errorf("logs lack the overseer's changes:\n%s", logs)

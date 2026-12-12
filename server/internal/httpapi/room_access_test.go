@@ -27,6 +27,9 @@ func overseerRoutes(privateRoomID, visitorID string) []adminRoute {
 		{"DELETE", "/api/admin/private-rooms/" + privateRoomID + "/access/" + visitorID, nil, 204},
 		{"DELETE", "/api/admin/private-rooms/" + privateRoomID + "/blocked/" + visitorID, nil, 204},
 		{"POST", "/api/admin/private-rooms/" + privateRoomID + "/link", nil, 200},
+		{"DELETE", "/api/admin/private-rooms/" + privateRoomID, nil, 204},
+		{"GET", "/api/admin/removed-private-rooms", nil, 200},
+		{"POST", "/api/admin/removed-private-rooms/" + privateRoomID + "/restore", nil, 204},
 	}
 }
 
@@ -128,7 +131,7 @@ func TestOverseerOperationsRefuseEveryoneButARecentlyVerifiedOverseer(t *testing
 	o, key := p.overseer(t, "Overseer")
 	_, disabled := p.browserWithHTTP(t)
 	disabledID := enrollAccount(t, p, disabled, "Former overseer", passkeytest.New(t)).Session.Visitor.ID
-	if err := p.identity.SetOverseer(t.Context(), disabledID, true); err != nil {
+	if _, err := p.identity.SetOverseer(t.Context(), disabledID, true); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := p.identity.DisableAccount(t.Context(), disabledID); err != nil {
@@ -205,7 +208,7 @@ func TestAnOverseerListsEveryPrivateRoomWithWhoMayEnterIt(t *testing.T) {
 	chess := createPrivate(t, carol, "Chess")
 	// A wipe that has begun and not finished leaves the room's record behind.
 	wiping := createPrivate(t, carol, "Wiping")
-	if _, err := p.rooms.BeginWipe(t.Context(), wiping.Room.Id, rooms.Wiper{}, func(context.Context, *sql.Tx, []string) ([]string, error) { return nil, nil }); err != nil {
+	if _, err := p.rooms.BeginWipe(t.Context(), wiping.Room.Id, rooms.WipeByOperator(), func(context.Context, *sql.Tx, []string) ([]string, error) { return nil, nil }); err != nil {
 		t.Fatalf("BeginWipe: %v", err)
 	}
 

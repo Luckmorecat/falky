@@ -34,7 +34,7 @@ func (p publicServer) account(t *testing.T, name string, allowed bool) browser {
 	c, hc := p.browserWithHTTP(t)
 	enrolled := enrollAccount(t, p, hc, name, passkeytest.New(t))
 	if allowed {
-		if err := p.identity.SetPrivateRooms(t.Context(), enrolled.Session.Visitor.ID, true); err != nil {
+		if _, err := p.identity.SetPrivateRooms(t.Context(), enrolled.Session.Visitor.ID, true); err != nil {
 			t.Fatalf("SetPrivateRooms: %v", err)
 		}
 	}

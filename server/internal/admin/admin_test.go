@@ -595,10 +595,14 @@ func TestOperatorGrantsAndRevokesOverseerOverOwnerSocket(t *testing.T) {
 	if err := c.GrantOverseer(t.Context(), id); err == nil || !strings.Contains(err.Error(), "is disabled and cannot be an overseer") {
 		t.Errorf("grant to a disabled account = %v, want a refusal saying it is disabled", err)
 	}
+	if err := c.RevokeOverseer(t.Context(), id); err != nil {
+		t.Fatal(err)
+	}
+	// Granting or revoking again changes nothing and is not logged.
 	got := logs.String()
-	for _, want := range []string{`"msg":"overseer granted"`, `"msg":"overseer revoked"`, `"account":"` + id + `"`} {
-		if !strings.Contains(got, want) {
-			t.Errorf("logs lack %s:\n%s", want, got)
+	for want, n := range map[string]int{`"msg":"overseer granted"`: 1, `"msg":"overseer revoked"`: 1, `"account":"` + id + `"`: 2, `"by":"operator"`: 2} {
+		if strings.Count(got, want) != n {
+			t.Errorf("logs hold %d of %s, want %d:\n%s", strings.Count(got, want), want, n, got)
 		}
 	}
 }

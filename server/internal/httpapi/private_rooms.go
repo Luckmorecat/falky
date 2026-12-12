@@ -323,6 +323,12 @@ func (s *server) roomBody(r rooms.Room, viewerID string) api.Room {
 	} else {
 		occupancy = participants(nil)
 	}
+	return viewRoom(r, viewerID, occupancy)
+}
+
+// viewRoom is the room r as the identity viewerID sees it, with occupancy in
+// its voice.
+func viewRoom(r rooms.Room, viewerID string, occupancy []api.Participant) api.Room {
 	body := api.Room{Id: r.ID, Name: r.Name, Occupancy: occupancy}
 	if r.Private {
 		body.Private, body.IsCreator = true, r.CreatorID == viewerID

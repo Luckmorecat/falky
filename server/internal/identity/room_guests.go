@@ -50,6 +50,36 @@ func ServerAccess(ctx context.Context, q Querier, identityID string, now time.Ti
 	return ok, nil
 }
 
+// RowsQuerier is a Querier that also runs queries returning rows: the read
+// pool or a write transaction.
+type RowsQuerier interface {
+	Querier
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}
+
+// WithServerAccess returns, read through q, every identity with server access
+// at now, as ServerAccess describes, in ID order.
+func WithServerAccess(ctx context.Context, q RowsQuerier, now time.Time) ([]string, error) {
+	rows, err := q.QueryContext(ctx, `SELECT identity_id FROM accounts WHERE disabled=0
+		UNION SELECT t.identity_id `+serverGuestSessions+` ORDER BY 1`, now.Unix())
+	if err != nil {
+		return nil, fmt.Errorf("list identities with server access: %w", err)
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			_ = rows.Close()
+			return nil, fmt.Errorf("list identities with server access: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return nil, fmt.Errorf("list identities with server access: %w", err)
+	}
+	return ids, nil
+}
+
 // serverGuestSessions selects the guest sessions that give server access: not
 // expired at the first argument, in Unix seconds, bound to the current access
 // link, and of identities that are not accounts.

@@ -669,7 +669,7 @@ export interface paths {
         put?: never;
         /**
          * Restore a removed ordinary room.
-         * @description Restores a removed ordinary room as `falky room restore` does, under the same ID with its messages and attachments. Connected visitors the room is open to are sent `room.access.gained` with the room. It keeps its name unless the body gives a new one; a name another ordinary room has taken meanwhile is refused with `name_taken`, and restoring under another name then succeeds. A room that is not removed, a private room, and a room whose restore period has ended answer as a room that does not exist. Requires an admin account with a recent passkey proof.
+         * @description Restores a removed ordinary room as `falky room restore` does, under the same ID with its messages and attachments. Connected visitors the room is open to are sent `room.access.gained` with the room. It keeps its name unless the body gives a new one; a name another ordinary room has taken meanwhile is refused with `name_taken`, and restoring under another name then succeeds. A room that is not removed, a private room, and a room whose restore period has ended answer `room_not_found`. Requires an admin account with a recent passkey proof.
          */
         post: operations["adminRestoreRoom"];
         delete?: never;
@@ -1012,7 +1012,7 @@ export interface paths {
         put?: never;
         /**
          * Restore a removed private room.
-         * @description Restores a removed private room as `falky room restore` does, with everything it had: its messages and attachments, the same room link, the same room access, room guests included, and the same blocked identities. Each identity with room access to it is sent `room.access.gained`. Restoring counts as using the room, so its idle wipe starts over, and it may take its room creator past five private rooms. Only an overseer may; its room creator cannot. A room that is not removed, an ordinary room, and a room whose restore period has ended answer as a room that does not exist. Requires an overseer account with a recent passkey proof.
+         * @description Restores a removed private room as `falky room restore` does, with everything it had: its messages and attachments, the same room link, the same room access, room guests included, and the same blocked identities. Each identity with room access to it is sent `room.access.gained`. Restoring counts as using the room, so its idle wipe starts over, and it may take its room creator past five private rooms. Only an overseer may; its room creator cannot. A room that is not removed, an ordinary room, and a room whose restore period has ended answer `room_not_found`. Requires an overseer account with a recent passkey proof.
          */
         post: operations["overseerRestorePrivateRoom"];
         delete?: never;
@@ -2002,6 +2002,10 @@ export interface components {
         };
         /** @description How to restore a removed ordinary room. */
         AdminRestoreRoom: {
+            /**
+             * @description The name to restore the room under instead of its own, by the rules of `Name`. Left out, the room keeps its own; given, even empty, it must be a valid name.
+             * @example Old games
+             */
             name?: components["schemas"]["Name"];
         };
         /** @description A removed ordinary room that can still be restored. */
@@ -3324,6 +3328,15 @@ export interface components {
         };
         /** @description No room has this ID (`room_not_found`). A private room the caller has no room access to, a removed room (even to the room creator, who keeps room access to it), and for a room guest every ordinary room, answer the same. */
         RoomNotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description No removed room that can still be restored has this ID (`room_not_found`). A room that is not removed, a removed room of the other kind, and a removed room whose restore period has ended or that is being wiped answer the same. */
+        RemovedRoomNotFound: {
             headers: {
                 [name: string]: unknown;
             };
@@ -4780,7 +4793,7 @@ export interface operations {
             400: components["responses"]["InvalidName"];
             401: components["responses"]["VisitorRequired"];
             403: components["responses"]["AdminRefused"];
-            404: components["responses"]["RoomNotFound"];
+            404: components["responses"]["RemovedRoomNotFound"];
             /** @description Another ordinary room has the name to restore under (`name_taken`); restore under another name. */
             409: {
                 headers: {
@@ -5277,7 +5290,7 @@ export interface operations {
             };
             401: components["responses"]["VisitorRequired"];
             403: components["responses"]["OverseerRefused"];
-            404: components["responses"]["RoomNotFound"];
+            404: components["responses"]["RemovedRoomNotFound"];
             default: components["responses"]["Error"];
         };
     };

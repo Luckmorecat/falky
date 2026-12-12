@@ -97,6 +97,10 @@ const (
 // testIdlePeriod is how long the test server's private rooms may go unused.
 const testIdlePeriod = 30 * 24 * time.Hour
 
+// testRestorePeriod is how long the test server's removed rooms can be
+// restored.
+const testRestorePeriod = 7 * 24 * time.Hour
+
 // startPublic serves the public listener, limiting entering to enterBurst
 // attempts per client IP with no refill during the test, and posting
 // generously.
@@ -157,7 +161,7 @@ func startPublicAttachments(t *testing.T, enterBurst, postBurst int, attachmentO
 			t.Error(err)
 		}
 	})
-	rs := rooms.New(db, rooms.WithPublisher(events.RoomChanged), rooms.WithNameCheck(ident.NameTaken), rooms.WithClock(clk.Now), rooms.WithIdlePeriod(testIdlePeriod))
+	rs := rooms.New(db, rooms.WithPublisher(events.RoomChanged), rooms.WithNameCheck(ident.NameTaken), rooms.WithClock(clk.Now), rooms.WithIdlePeriod(testIdlePeriod), rooms.WithRestorePeriod(testRestorePeriod))
 	lk := voicetest.New()
 	vs := voice.New(lk, ident, rs, voice.Config{
 		URL: testLiveKitURL, APIKey: testLiveKitKey, APISecret: testLiveKitSecret, RoomCap: testRoomCap,

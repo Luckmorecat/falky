@@ -50,17 +50,7 @@ func (p publicServer) lastUsed(t *testing.T, roomID string) int64 {
 // does not exist, and its room link with secret answers invalid_link.
 func (p publicServer) wantGone(t *testing.T, b browser, roomID, secret string) {
 	t.Helper()
-	const missingRoom, missingMessage = "01JBX7A2K9D4F6H8M0P3R5T7VW", "01JBX8C4N2F6H8K0P3R5T7W9YZ"
-	for _, call := range roomScopedCalls(t, p) {
-		status, body := call.do(b, roomID, missingMessage)
-		wantStatus, wantBody := call.do(b, missingRoom, missingMessage)
-		if status != wantStatus || errorCode(body) != errorCode(wantBody) || status < 400 {
-			t.Errorf("%s on the wiped room = %d %s; for a missing room %d %s", call.name, status, body, wantStatus, wantBody)
-		}
-	}
-	if _, ok := listed(t, b)[roomID]; ok {
-		t.Errorf("the wiped room is still listed")
-	}
+	p.wantMissing(t, b, roomID, "the wiped room")
 	preview, err := p.browser(t).PreviewRoomLinkWithResponse(t.Context(), api.RoomLinkSecret{Secret: secret})
 	if err != nil {
 		t.Fatal(err)
@@ -76,6 +66,24 @@ func (p publicServer) wantGone(t *testing.T, b browser, roomID, secret string) {
 		t.Fatal(err)
 	}
 	wantError(t, "entering by the wiped room's link", entered.StatusCode(), entered.Body, http.StatusForbidden, "invalid_link")
+}
+
+// wantMissing fails the test unless the room roomID, described as what,
+// answers b's room-scoped calls as a room that does not exist and is not in
+// b's room list.
+func (p publicServer) wantMissing(t *testing.T, b browser, roomID, what string) {
+	t.Helper()
+	const missingRoom, missingMessage = "01JBX7A2K9D4F6H8M0P3R5T7VW", "01JBX8C4N2F6H8K0P3R5T7W9YZ"
+	for _, call := range roomScopedCalls(t, p) {
+		status, body := call.do(b, roomID, missingMessage)
+		wantStatus, wantBody := call.do(b, missingRoom, missingMessage)
+		if status != wantStatus || errorCode(body) != errorCode(wantBody) || status < 400 {
+			t.Errorf("%s on %s = %d %s; for a missing room %d %s", call.name, what, status, body, wantStatus, wantBody)
+		}
+	}
+	if _, ok := listed(t, b)[roomID]; ok {
+		t.Errorf("%s is still listed", what)
+	}
 }
 
 // replaceLink replaces the room link of the private room roomID as its room
@@ -365,7 +373,7 @@ func TestAWipeInterruptedAfterItsFirstStepIsFinishedByTheNextPass(t *testing.T) 
 
 	// The server stops once the first step's transaction commits, before any
 	// content goes.
-	if _, err := p.rooms.BeginWipe(t.Context(), id, rooms.Wiper{}, func(context.Context, *sql.Tx, []string) ([]string, error) { return nil, nil }); err != nil {
+	if _, err := p.rooms.BeginWipe(t.Context(), id, rooms.WipeByOperator(), func(context.Context, *sql.Tx, []string) ([]string, error) { return nil, nil }); err != nil {
 		t.Fatalf("BeginWipe: %v", err)
 	}
 	p.wantGone(t, bob, id, secret)
@@ -457,8 +465,8 @@ func TestTheOperatorListsAndWipesPrivateRooms(t *testing.T) {
 		t.Error("the wiped room is still listed for its room creator")
 	}
 	for name, roomID := range map[string]string{"an ordinary room": lounge.ID, "a wiped room": bookClub.Room.Id, "a missing room": "01JBX7A2K9D4F6H8M0P3R5T7VW"} {
-		if err := operator.WipeRoom(t.Context(), roomID); err == nil || !strings.Contains(err.Error(), "no private room has the ID") {
-			t.Errorf("wiping %s = %v, want no private room", name, err)
+		if err := operator.WipeRoom(t.Context(), roomID); err == nil || !strings.Contains(err.Error(), "no private room or removed room has the ID") {
+			t.Errorf("wiping %s = %v, want neither a private room nor a removed room", name, err)
 		}
 	}
 }

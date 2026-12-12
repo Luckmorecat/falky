@@ -34,7 +34,8 @@ func ByCreator(creatorID string) Manager {
 }
 
 // ByOverseer is an overseer or the operator, who may manage any private room
-// whose wipe has not begun. Callers check that the caller is one first.
+// that is not removed and whose wipe has not begun. Callers check that the
+// caller is one first.
 func ByOverseer() Manager {
 	return Manager{overseer: true}
 }
@@ -56,11 +57,11 @@ func (s *Service) manage(ctx context.Context, q identity.Querier, roomID string,
 }
 
 // checkManaged fails with ErrNotFound unless the room roomID is a private room
-// an overseer or the operator may manage, read through q: one whose wipe has
-// not begun.
+// an overseer or the operator may manage, read through q: one that is not
+// removed and whose wipe has not begun.
 func checkManaged(ctx context.Context, q identity.Querier, roomID string) error {
 	var ok bool
-	if err := q.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM private_rooms WHERE room_id=? AND wiped_at IS NULL)", roomID).Scan(&ok); err != nil {
+	if err := q.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM private_rooms WHERE room_id=?1 AND wiped_at IS NULL) AND NOT EXISTS(SELECT 1 FROM removed_rooms WHERE room_id=?1)", roomID).Scan(&ok); err != nil {
 		return err
 	}
 	if !ok {
@@ -127,12 +128,12 @@ type OverseenRoom struct {
 	Access      Access
 }
 
-// Overseen returns every private room whose wipe has not begun, in the order
-// they were created, as overseers see it.
+// Overseen returns every private room that is not removed and whose wipe has
+// not begun, in the order they were created, as overseers see it.
 func (s *Service) Overseen(ctx context.Context) ([]OverseenRoom, error) {
 	list := []OverseenRoom{}
 	err := s.readOnly(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, "SELECT room_id, name, creator_id, last_used_at FROM private_rooms WHERE wiped_at IS NULL ORDER BY room_id")
+		rows, err := tx.QueryContext(ctx, "SELECT room_id, name, creator_id, last_used_at FROM private_rooms WHERE wiped_at IS NULL AND room_id NOT IN (SELECT room_id FROM removed_rooms) ORDER BY room_id")
 		if err != nil {
 			return err
 		}

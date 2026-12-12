@@ -54,7 +54,7 @@ func accountRoutes(mux *http.ServeMux, deps Deps) {
 	})
 	for method, allowed := range map[string]bool{"PUT": true, "DELETE": false} {
 		mux.HandleFunc(method+" /accounts/{id}/private-rooms", func(w http.ResponseWriter, r *http.Request) {
-			if adminAccountError(w, deps.Identity.SetPrivateRooms(r.Context(), r.PathValue("id"), allowed)) {
+			if _, err := deps.Identity.SetPrivateRooms(r.Context(), r.PathValue("id"), allowed); adminAccountError(w, err) {
 				return
 			}
 			writeJSON(w, 200, struct{}{})
@@ -78,7 +78,7 @@ func accountRoutes(mux *http.ServeMux, deps Deps) {
 	})
 	// Admin and overseer are granted and revoked here only: no app endpoint
 	// can.
-	for tier, set := range map[string]func(context.Context, string, bool) error{"admin": deps.Identity.SetAdmin, "overseer": deps.Identity.SetOverseer} {
+	for tier, set := range map[string]func(context.Context, string, bool) (bool, error){"admin": deps.Identity.SetAdmin, "overseer": deps.Identity.SetOverseer} {
 		for method, held := range map[string]bool{"POST": true, "DELETE": false} {
 			mux.HandleFunc(method+" /accounts/{id}/"+tier, func(w http.ResponseWriter, r *http.Request) {
 				setTier(w, r, deps, tier, set, held)
@@ -87,9 +87,9 @@ func accountRoutes(mux *http.ServeMux, deps Deps) {
 	}
 }
 
-func setTier(w http.ResponseWriter, r *http.Request, deps Deps, tier string, set func(context.Context, string, bool) error, held bool) {
+func setTier(w http.ResponseWriter, r *http.Request, deps Deps, tier string, set func(context.Context, string, bool) (bool, error), held bool) {
 	id := r.PathValue("id")
-	err := set(r.Context(), id, held)
+	changed, err := set(r.Context(), id, held)
 	switch {
 	case errors.Is(err, identity.ErrNoVisitor):
 		writeJSON(w, http.StatusNotFound, errorBody{Error: fmt.Sprintf("no account has the ID %q", id)})
@@ -99,10 +99,12 @@ func setTier(w http.ResponseWriter, r *http.Request, deps Deps, tier string, set
 		deps.Logger.Error("admin: set "+tier+" grant", "error", err)
 		writeJSON(w, http.StatusInternalServerError, errorBody{Error: "cannot change the " + tier + " grant"})
 	default:
-		if held {
-			deps.Logger.Info(tier+" granted", "account", id)
-		} else {
-			deps.Logger.Info(tier+" revoked", "account", id)
+		switch {
+		case !changed:
+		case held:
+			deps.Logger.Info(tier+" granted", "account", id, "by", "operator")
+		default:
+			deps.Logger.Info(tier+" revoked", "account", id, "by", "operator")
 		}
 		writeJSON(w, http.StatusOK, struct{}{})
 	}

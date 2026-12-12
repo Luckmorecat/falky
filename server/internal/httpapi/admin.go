@@ -211,6 +211,11 @@ func (s *server) AdminDisableAccount(ctx context.Context, req api.AdminDisableAc
 		return nil, nil
 	}
 	defer s.lifecycle.Unlock()
+	// Every disabling holds the gate, so what is read here still holds.
+	before, err := s.identity.AccountInfo(ctx, req.AccountId)
+	if err != nil && !errors.Is(err, identity.ErrNoVisitor) {
+		return nil, err
+	}
 	effects, err := s.identity.DisableAccountUnlessAdmin(ctx, req.AccountId)
 	switch {
 	case errors.Is(err, identity.ErrNoVisitor):
@@ -220,7 +225,9 @@ func (s *server) AdminDisableAccount(ctx context.Context, req api.AdminDisableAc
 	case err != nil:
 		return nil, err
 	}
-	s.logger.InfoContext(ctx, "admin disabled account", "account", req.AccountId, "by", by.Visitor.ID)
+	if !before.Disabled {
+		s.logger.InfoContext(ctx, "admin disabled account", "account", req.AccountId, "by", by.Visitor.ID)
+	}
 	if err := s.lifecycle.Apply(ctx, effects); err != nil {
 		return nil, err
 	}
@@ -236,14 +243,16 @@ func (s *server) AdminAllowPrivateRooms(ctx context.Context, req api.AdminAllowP
 	if !ok {
 		return nil, nil
 	}
-	err := s.identity.SetPrivateRooms(ctx, req.AccountId, true)
+	changed, err := s.identity.SetPrivateRooms(ctx, req.AccountId, true)
 	switch {
 	case errors.Is(err, identity.ErrNoVisitor):
 		return api.AdminAllowPrivateRooms404JSONResponse(accountNotFound), nil
 	case err != nil:
 		return nil, err
 	}
-	s.logger.InfoContext(ctx, "admin allowed private rooms", "account", req.AccountId, "by", by.Visitor.ID)
+	if changed {
+		s.logger.InfoContext(ctx, "admin allowed private rooms", "account", req.AccountId, "by", by.Visitor.ID)
+	}
 	return api.AdminAllowPrivateRooms204Response{}, nil
 }
 
@@ -252,13 +261,15 @@ func (s *server) AdminDisallowPrivateRooms(ctx context.Context, req api.AdminDis
 	if !ok {
 		return nil, nil
 	}
-	err := s.identity.SetPrivateRooms(ctx, req.AccountId, false)
+	changed, err := s.identity.SetPrivateRooms(ctx, req.AccountId, false)
 	switch {
 	case errors.Is(err, identity.ErrNoVisitor):
 		return api.AdminDisallowPrivateRooms404JSONResponse(accountNotFound), nil
 	case err != nil:
 		return nil, err
 	}
-	s.logger.InfoContext(ctx, "admin disallowed private rooms", "account", req.AccountId, "by", by.Visitor.ID)
+	if changed {
+		s.logger.InfoContext(ctx, "admin disallowed private rooms", "account", req.AccountId, "by", by.Visitor.ID)
+	}
 	return api.AdminDisallowPrivateRooms204Response{}, nil
 }

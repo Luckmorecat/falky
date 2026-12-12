@@ -14,6 +14,7 @@ import (
 	"github.com/kisshot/falky/server/internal/admin"
 	"github.com/kisshot/falky/server/internal/api"
 	"github.com/kisshot/falky/server/internal/platform"
+	"github.com/kisshot/falky/server/internal/rooms"
 	"github.com/kisshot/falky/server/internal/voice"
 	"github.com/kisshot/falky/server/internal/voice/voicetest"
 )
@@ -30,6 +31,12 @@ func (e *endings) RoomAccessEnded(roomID string, reason api.RoomAccessEndedReaso
 	for _, id := range identityIDs {
 		e.got = append(e.got, fmt.Sprintf("%s %s %s", roomID, reason, id))
 	}
+}
+
+func (e *endings) RoomRestored(room rooms.Room, holders []string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.got = append(e.got, fmt.Sprintf("%s restored %s %q", room.ID, room.Name, holders))
 }
 
 func (e *endings) list() []string {

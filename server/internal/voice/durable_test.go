@@ -406,8 +406,9 @@ func TestAccountSessionResetRejectsPersistedVoiceAndPreservesGuestGrant(t *testi
 			t.Fatal(err)
 		}
 		for _, entry := range entries {
-			// The current code seeds the fixture and reads private rooms.
-			if entry.Name() >= "0013" && entry.Name() != "0018_private_rooms.sql" {
+			// The current code seeds the fixture and reads private rooms and
+			// removed rooms.
+			if entry.Name() >= "0013" && entry.Name() != "0018_private_rooms.sql" && entry.Name() != "0024_room_removals.sql" {
 				continue
 			}
 			raw, err := fs.ReadFile(source, entry.Name())

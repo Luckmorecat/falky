@@ -26,7 +26,8 @@ const (
 )
 
 // grant is the name of a role an account holds, as stored in
-// account_grants. Only the operator grants or revokes.
+// account_grants. Only the operator grants or revokes admin and overseer;
+// admins also set private_rooms from the app.
 type grant string
 
 const (
@@ -225,31 +226,34 @@ func (s *Service) permittedSession(ctx context.Context, token string, need ...Pe
 // SetAdmin grants or revokes admin to the account accountID. It fails with
 // ErrNoVisitor for an unknown account, and refuses granting to a disabled
 // account with ErrDisabled, since disabling is permanent and the grant could
-// never take effect.
-func (s *Service) SetAdmin(ctx context.Context, accountID string, held bool) error {
+// never take effect. It reports whether the account's grants changed.
+func (s *Service) SetAdmin(ctx context.Context, accountID string, held bool) (bool, error) {
 	return s.setGrant(ctx, accountID, grantAdmin, held, true)
 }
 
 // SetOverseer grants or revokes overseer as SetAdmin grants admin.
-func (s *Service) SetOverseer(ctx context.Context, accountID string, held bool) error {
+func (s *Service) SetOverseer(ctx context.Context, accountID string, held bool) (bool, error) {
 	return s.setGrant(ctx, accountID, grantOverseer, held, true)
 }
 
 // SetPrivateRooms marks the account accountID as allowed to create private
 // rooms, or clears the mark. It takes effect on the account's next request.
 // It fails with ErrNoVisitor for an unknown account. Unlike SetAdmin it marks
-// a disabled account too, where the mark has no effect.
-func (s *Service) SetPrivateRooms(ctx context.Context, accountID string, allowed bool) error {
-	err := s.setGrant(ctx, accountID, grantPrivateRooms, allowed, false)
+// a disabled account too, where the mark has no effect. It reports whether
+// the mark changed.
+func (s *Service) SetPrivateRooms(ctx context.Context, accountID string, allowed bool) (bool, error) {
+	changed, err := s.setGrant(ctx, accountID, grantPrivateRooms, allowed, false)
 	if err != nil && !errors.Is(err, ErrNoVisitor) {
-		return fmt.Errorf("mark account for private rooms: %w", err)
+		return false, fmt.Errorf("mark account for private rooms: %w", err)
 	}
-	return err
+	return changed, err
 }
 
-// setGrant gives or takes g. Giving it again keeps when it was first given.
-func (s *Service) setGrant(ctx context.Context, accountID string, g grant, held, refuseDisabled bool) error {
-	return s.db.Write(ctx, func(tx *sql.Tx) error {
+// setGrant gives or takes g and reports whether the account's grants
+// changed. Giving it again keeps when it was first given.
+func (s *Service) setGrant(ctx context.Context, accountID string, g grant, held, refuseDisabled bool) (bool, error) {
+	var changed bool
+	err := s.db.Write(ctx, func(tx *sql.Tx) error {
 		var disabled bool
 		err := tx.QueryRowContext(ctx, "SELECT disabled FROM accounts WHERE identity_id=?", accountID).Scan(&disabled)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -258,16 +262,23 @@ func (s *Service) setGrant(ctx context.Context, accountID string, g grant, held,
 		if err != nil {
 			return err
 		}
-		if !held {
-			_, err = tx.ExecContext(ctx, "DELETE FROM account_grants WHERE identity_id=? AND name=?", accountID, string(g))
+		var res sql.Result
+		if held {
+			if refuseDisabled && disabled {
+				return ErrDisabled
+			}
+			res, err = tx.ExecContext(ctx, "INSERT INTO account_grants(identity_id,name,granted_at) VALUES(?,?,?) ON CONFLICT DO NOTHING", accountID, string(g), s.now().Unix())
+		} else {
+			res, err = tx.ExecContext(ctx, "DELETE FROM account_grants WHERE identity_id=? AND name=?", accountID, string(g))
+		}
+		if err != nil {
 			return err
 		}
-		if refuseDisabled && disabled {
-			return ErrDisabled
-		}
-		_, err = tx.ExecContext(ctx, "INSERT INTO account_grants(identity_id,name,granted_at) VALUES(?,?,?) ON CONFLICT DO NOTHING", accountID, string(g), s.now().Unix())
+		n, err := res.RowsAffected()
+		changed = n > 0
 		return err
 	})
+	return changed, err
 }
 
 // mayManageServer reports whether the account accountID holds a grant that

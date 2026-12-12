@@ -197,7 +197,7 @@ func TestPermissionsAreReadOnEveryCheckAndADisabledAccountHasNone(t *testing.T) 
 		return got
 	}
 
-	if err := f.ident.SetOverseer(ctx, id, true); err != nil {
+	if _, err := f.ident.SetOverseer(ctx, id, true); err != nil {
 		t.Fatal(err)
 	}
 	if got := can(); !slices.Equal(got, []identity.Permission{identity.ManageServer, identity.OverseePrivateRooms}) {
@@ -208,7 +208,7 @@ func TestPermissionsAreReadOnEveryCheckAndADisabledAccountHasNone(t *testing.T) 
 			t.Errorf("%s of an overseer = %v", name, err)
 		}
 	}
-	if err := f.ident.SetOverseer(ctx, id, false); err != nil {
+	if _, err := f.ident.SetOverseer(ctx, id, false); err != nil {
 		t.Fatal(err)
 	}
 	if got := can(); len(got) != 0 {
@@ -221,9 +221,12 @@ func TestPermissionsAreReadOnEveryCheckAndADisabledAccountHasNone(t *testing.T) 
 		t.Fatalf("a revoke ended the session: %v", err)
 	}
 
-	for _, grant := range []func(context.Context, string, bool) error{f.ident.SetAdmin, f.ident.SetOverseer, f.ident.SetPrivateRooms} {
-		if err := grant(ctx, id, true); err != nil {
-			t.Fatal(err)
+	for _, grant := range []func(context.Context, string, bool) (bool, error){f.ident.SetAdmin, f.ident.SetOverseer, f.ident.SetPrivateRooms} {
+		if changed, err := grant(ctx, id, true); err != nil || !changed {
+			t.Fatalf("granting = %v, %v; want a change", changed, err)
+		}
+		if changed, err := grant(ctx, id, true); err != nil || changed {
+			t.Errorf("granting again = %v, %v; want no change", changed, err)
 		}
 	}
 	if _, err := f.ident.DisableAccount(ctx, id); err != nil {
@@ -247,10 +250,10 @@ func TestOverseerSessionChecksTheTiersBeforeTheProof(t *testing.T) {
 	admin, _ := enroll(t, f, "Admin")
 	overseer, _ := enroll(t, f, "Overseer")
 	_, guest := f.enter(t, "Guest")
-	if err := f.ident.SetAdmin(t.Context(), admin.Session.Visitor.ID, true); err != nil {
+	if _, err := f.ident.SetAdmin(t.Context(), admin.Session.Visitor.ID, true); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.ident.SetOverseer(t.Context(), overseer.Session.Visitor.ID, true); err != nil {
+	if _, err := f.ident.SetOverseer(t.Context(), overseer.Session.Visitor.ID, true); err != nil {
 		t.Fatal(err)
 	}
 	f.clock.Advance(identity.RecentProofTTL + time.Minute)
@@ -276,7 +279,7 @@ func TestADisabledOverseerFailsTheOverseerGuard(t *testing.T) {
 	f := newFixture(t, filepath.Join(t.TempDir(), "falky.db"))
 	overseer, _ := enroll(t, f, "Overseer")
 	id := overseer.Session.Visitor.ID
-	if err := f.ident.SetOverseer(t.Context(), id, true); err != nil {
+	if _, err := f.ident.SetOverseer(t.Context(), id, true); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.ident.OverseerSession(t.Context(), overseer.Token); err != nil {
@@ -303,7 +306,7 @@ func TestTheSessionGuardFailsClosed(t *testing.T) {
 	f := newFixture(t, filepath.Join(t.TempDir(), "falky.db"))
 	member, _ := enroll(t, f, "Member")
 	marked, _ := enroll(t, f, "Marked")
-	if err := f.ident.SetPrivateRooms(t.Context(), marked.Session.Visitor.ID, true); err != nil {
+	if _, err := f.ident.SetPrivateRooms(t.Context(), marked.Session.Visitor.ID, true); err != nil {
 		t.Fatal(err)
 	}
 	if session, err := f.ident.PermittedSession(t.Context(), member.Token, identity.CreatePrivateRooms); err == nil || session != (identity.Session{}) {
@@ -326,13 +329,13 @@ func TestSetAdminNamesUnknownAndDisabledAccounts(t *testing.T) {
 	bob, _ := enroll(t, f, "Bob")
 	id := alice.Session.Visitor.ID
 
-	if err := f.ident.SetAdmin(t.Context(), "unknown", true); !errors.Is(err, identity.ErrNoVisitor) {
+	if _, err := f.ident.SetAdmin(t.Context(), "unknown", true); !errors.Is(err, identity.ErrNoVisitor) {
 		t.Errorf("grant to an unknown account = %v, want ErrNoVisitor", err)
 	}
-	if err := f.ident.SetAdmin(t.Context(), "unknown", false); !errors.Is(err, identity.ErrNoVisitor) {
+	if _, err := f.ident.SetAdmin(t.Context(), "unknown", false); !errors.Is(err, identity.ErrNoVisitor) {
 		t.Errorf("revoke from an unknown account = %v, want ErrNoVisitor", err)
 	}
-	if err := f.ident.SetAdmin(t.Context(), id, true); err != nil {
+	if _, err := f.ident.SetAdmin(t.Context(), id, true); err != nil {
 		t.Fatal(err)
 	}
 	if info, err := f.ident.AccountInfo(t.Context(), id); err != nil || !info.Admin || info.Overseer || !slices.Equal(info.Grants, []string{"admin"}) {
@@ -359,10 +362,10 @@ func TestSetAdminNamesUnknownAndDisabledAccounts(t *testing.T) {
 	if admin, err := f.ident.Can(t.Context(), alice.Session, identity.ManageServer); err != nil || admin {
 		t.Errorf("a disabled admin = %v, %v; want no admin powers", admin, err)
 	}
-	if err := f.ident.SetAdmin(t.Context(), id, true); !errors.Is(err, identity.ErrDisabled) {
+	if _, err := f.ident.SetAdmin(t.Context(), id, true); !errors.Is(err, identity.ErrDisabled) {
 		t.Errorf("grant to a disabled account = %v, want ErrDisabled", err)
 	}
-	if err := f.ident.SetAdmin(t.Context(), id, false); err != nil {
+	if _, err := f.ident.SetAdmin(t.Context(), id, false); err != nil {
 		t.Errorf("revoke from a disabled account = %v, want success", err)
 	}
 	if info, err := f.ident.AccountInfo(t.Context(), id); err != nil || info.Admin || !info.Disabled {
@@ -376,12 +379,12 @@ func TestSetOverseerNamesUnknownAndDisabledAccountsAndTheAppNeverDisablesAnOvers
 	id := alice.Session.Visitor.ID
 
 	for _, held := range []bool{true, false} {
-		if err := f.ident.SetOverseer(t.Context(), "unknown", held); !errors.Is(err, identity.ErrNoVisitor) {
+		if _, err := f.ident.SetOverseer(t.Context(), "unknown", held); !errors.Is(err, identity.ErrNoVisitor) {
 			t.Errorf("set overseer %v for an unknown account = %v, want ErrNoVisitor", held, err)
 		}
 	}
 	for range 2 {
-		if err := f.ident.SetOverseer(t.Context(), id, true); err != nil {
+		if _, err := f.ident.SetOverseer(t.Context(), id, true); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -398,10 +401,10 @@ func TestSetOverseerNamesUnknownAndDisabledAccountsAndTheAppNeverDisablesAnOvers
 	if _, err := f.ident.DisableAccount(t.Context(), id); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.ident.SetOverseer(t.Context(), id, true); !errors.Is(err, identity.ErrDisabled) {
+	if _, err := f.ident.SetOverseer(t.Context(), id, true); !errors.Is(err, identity.ErrDisabled) {
 		t.Errorf("grant overseer to a disabled account = %v, want ErrDisabled", err)
 	}
-	if err := f.ident.SetOverseer(t.Context(), id, false); err != nil {
+	if _, err := f.ident.SetOverseer(t.Context(), id, false); err != nil {
 		t.Errorf("revoke overseer from a disabled account = %v, want success", err)
 	}
 	if info, err := f.ident.AccountInfo(t.Context(), id); err != nil || info.Overseer || info.Admin || len(info.Grants) != 0 {
