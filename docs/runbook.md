@@ -491,8 +491,9 @@ instance, protecting any original bundle referenced by a pending attempt.
 Unrelated files and incomplete bundles are left alone. Pruning failure preserves
 the new complete backup and reports failure; after successful deployment it is
 a warning rather than a false deployment failure. Keep complete bundles off the
-VPS too. They contain the access link and LiveKit secret, and keep what a later
-private room wipe removed until they rotate out (see *Private rooms*).
+VPS too. They contain the access link and LiveKit secret, and keep removed rooms
+and what a later wipe deleted until they rotate out (see *Private rooms* and
+*Removed rooms*).
 Runtime caches currently have no automatic garbage collection; monitor disk
 usage.
 
@@ -705,11 +706,14 @@ Use the selected instance's `./compose.sh`; in local Compose use
 ./compose.sh exec falky /falky account recover ACCOUNT_ID
 ./compose.sh exec falky /falky admin grant ACCOUNT_ID
 ./compose.sh exec falky /falky admin revoke ACCOUNT_ID
+./compose.sh exec falky /falky overseer grant ACCOUNT_ID
+./compose.sh exec falky /falky overseer revoke ACCOUNT_ID
 ```
 
-An account the operator makes an admin can also do part of this work from the
-app, through the public admin API under `/api/admin/*`; see [Admins](#admins)
-for what it can and cannot do. Everything else needs the host.
+An account the operator makes an admin or an overseer can also do part of this
+work from the app, through the public admin API under `/api/admin/*`; see
+[Admins](#admins) and [Overseers](#overseers) for what each can and cannot do.
+Everything else needs the host.
 
 Creation prints one single-use seven-day `/#invite=<bearer>` link. It is not
 restricted by email and is separate from the reusable guest link. Listing shows
@@ -719,8 +723,9 @@ a guest cookie. If a valid guest cookie is present, verified enrollment upgrades
 that same identity and preserves messages, drafts and colour. Signing into an
 existing account switches identity without merging guest ownership.
 
-The private account list provides IDs, names, disabled and admin status and
-the private room mark for operator work. Admins see the same list in the app;
+The private account list provides IDs, names, disabled, admin and overseer
+status, the private room mark and the names of the grants each account holds
+for operator work. Admins see the same list in the app, without grant names;
 there is no roster for other accounts or guests. Accounts reserve names
 while offline or disabled. An account claiming a guest name moves affected
 guests to generated alternatives and refreshes their connected clients. Names at
@@ -739,8 +744,9 @@ including chains and unredeemed approvals. A credential used only for later
 reauthentication does not revoke that session, but its latest proof becomes
 unusable. Recovery/disable ends all affected account sessions. Account cookies expire server-side
 after 90 days absolute; logout ends only that browser's exact session and all of
-its grants, preserving other sessions of the same account. Guest-link rotation
-ends affected guest sessions and all their grants, preserving accounts.
+its voice grants, preserving other sessions of the same account. Guest-link
+rotation ends affected guest sessions and all their voice grants, preserving
+accounts.
 
 Enrollment, successful recovery and explicit regeneration return `recoveryCodes`
 as an array containing **one twelve-word recovery phrase**. Each word is selected
@@ -778,7 +784,7 @@ again; explicitly regenerate a phrase with the current version or use operator
 recovery. This format change alone does not require restoring a database snapshot.
 
 Successful recovery verifies and installs a replacement passkey, invalidates
-**all** old passkeys, sessions, saved recovery proofs and outstanding recovery grants
+**all** old passkeys, sessions, saved recovery proofs and outstanding recovery links
 and account-bound ceremonies, then returns a fresh session and phrase. Old live
 updates and voice end; the recovered identity, reserved name and history remain.
 Disablement immediately ends that account's sessions/live/voice and rejects
@@ -839,10 +845,11 @@ sessions retain their normal absolute lifetime.
 ### Private rooms
 
 Accounts the operator or an [admin](#admins) marks may each create up to five
-private rooms. A private room is open only to identities with room access: its
-room creator and whoever opened its room link. Room guests, who entered by a
-room link alone, see only the private rooms they have room access to. These
-commands use the admin socket as above:
+private rooms; a [removed](#removed-rooms) private room does not count. A
+private room is open only to identities with room access: its room creator,
+whoever opened its room link, and any [overseer](#overseers) who took room
+access. Room guests, who entered by a room link alone, see only the private
+rooms they have room access to. These commands use the admin socket as above:
 
 ```sh
 ./compose.sh exec falky /falky account allow-private-rooms ACCOUNT_ID
@@ -856,12 +863,16 @@ from the app, with the same effect. A change applies from the account's next
 request without a restart. Disallowing stops new private rooms only; the
 account's existing rooms carry on until they are wiped. `room list-private`
 prints JSON: each private room's ID, name, room creator ID and name, last use,
-wipe date, and `Wiping` while a wipe is still finishing. It names rooms and
-their creators; keep its output private. `room wipe` wipes one private room at
-once, whoever created it, and refuses ordinary rooms. The room creator can also
-wipe their room in the app. Listing all private rooms and wiping any of them
-stay with the operator: the Admin tab does neither, and an admin wipes only the
-private rooms it created, as any room creator does.
+wipe date, and `Wiping` while a wipe is still finishing. Removed private rooms
+are left out, unless their wipe is finishing; `room list-removed` lists them.
+It names rooms and their creators; keep its output private. `room wipe` wipes
+one private room at once, whoever created it, and wipes a removed room of either
+kind (see [Removed rooms](#removed-rooms)); it refuses an ordinary room that is
+not removed. The room creator can also wipe their room in the app, at once, but
+not while it is removed. No one else wipes a private room from the app: an
+overseer lists every private room and can remove one, which waits out the
+restore period before its wipe, and an admin that is not an overseer sees only
+the private rooms it has room access to, like any account.
 
 A private room is used when a message is posted in it and while anyone is in its
 voice; reading it, opening its link or staying connected does not count.
@@ -872,34 +883,37 @@ settings, then apply them with `./compose.sh up --detach --no-build --wait`. A
 pass at startup and once a minute wipes each private room unused that long, but
 never one with someone in its voice or holding a voice grant for it. The wipe
 date shown in the app and by `room list-private` is the last use plus this
-period, so changing the setting moves every wipe date from the next start.
+period, so changing the setting moves every wipe date from the next start. A
+removed private room is never wiped for going unused: its restore period
+decides instead, and restoring it counts as a use.
 
-A wipe removes the room, its messages, reactions, attachment rows and files,
-room access, room link and voice grants, and removes its voice participants.
+A wipe deletes the room, its messages, reactions, attachment rows and files,
+room access, room link, blocks and voice grants, and takes its voice
+participants out of its voice.
 Connected identities with room access learn at once that the room is gone;
 afterwards its ID answers as a room that does not exist and its link as
 `invalid_link`. Room guests who had room access to the room or messages or
 attachments in it, and are left with no room access and no messages or
-attachments in another room that is not itself being wiped, are removed with
+attachments in another room that is not itself being wiped, are deleted with
 their sessions, and their browsers return to the entry screen; their names
 become free. Room guests who still have messages or attachments elsewhere, for
-example in a room whose link was replaced, keep their identity. A removed room
+example in a room whose link was replaced, keep their identity. Such a room
 guest's reactions in other rooms and their expired or cancelled draft attachment
 rows stay as they are. Access ends first, in one transaction; files then go
 through attachment cleanup, so their bytes count toward the quotas until they
-are really gone. If removing content stops part-way (a file cannot be unlinked,
+are really gone. If deleting content stops part-way (a file cannot be unlinked,
 or an upload to the room is still running), the room stays gone for everyone and
-the next pass finishes it. `room wipe` reports this and can be run again; the
-log shows `private room wipe pass failed` or attachment cleanup failures until
-it finishes.
+the next pass finishes it. `room wipe` reports this and can be run again; until
+it finishes, the log shows a failed wipe pass or attachment cleanup failures.
 
 **Backups and snapshots taken before a wipe still hold what was wiped**: the
-room, its messages, reactions, attachment metadata, room link and removed room
-guests. They keep it until they rotate out: managed backups keep ten complete
-bundles and ten source snapshots per instance, while local `falky snapshot`
-files and copies kept off the VPS stay until you delete them. Attachment files
-are never in backups, so they are gone at once. Restoring such a backup brings
-the room back without its files; wipe it again if it must stay gone.
+room, its messages, reactions, attachment metadata, room link and the room
+guests it deleted. They keep it until they rotate out: managed backups keep ten
+complete bundles and ten source snapshots per instance, while local
+`falky snapshot` files and copies kept off the VPS stay until you delete them.
+Attachment files are never in backups, so they are gone at once. Restoring such
+a backup brings the room back without its files; wipe it again if it must stay
+gone.
 
 Each private room also has its own posted-file quota,
 `FALKY_PRIVATE_ROOM_ATTACHMENT_BYTES` (positive, default 500,000,000 bytes).
@@ -919,6 +933,20 @@ existing room ordinary and every existing session and its access. `serve` or
 restore the newer migration set, and rolling back means restoring that snapshot
 with the older binary, losing private rooms made since.
 
+`0022_account_grants.sql` moves admin status and the private room mark into a
+table of grants: it copies every account's admin flag and private room mark,
+disabled accounts' included, recording the upgrade time as when each was
+granted, and then drops the `admin` and `private_rooms` columns from `accounts`.
+Every account keeps exactly the powers it had, and nobody is an overseer until
+the operator makes one. `0023_room_blocks.sql` (blocks in private rooms) and
+`0024_room_removals.sql` (removed rooms) are additive and start empty. `serve`
+or `falky migrate` applies all three, each in one transaction. Snapshot before
+upgrading: an older binary cannot restore the newer migration set, and rolling
+back means restoring that snapshot with the older binary, losing grants,
+blocks and removals made since. An older binary started by hand on the migrated
+database fails wherever it reads the dropped columns, such as its admin checks
+and `account list`, rather than trusting stale flags.
+
 ### Admins
 
 An admin is an account allowed to manage the server from the Admin tab in the
@@ -932,20 +960,30 @@ removing accounts:
 ./compose.sh exec falky /falky admin revoke ACCOUNT_ID
 ```
 
-Both print a confirmation. An unknown account ID fails with a message naming it
-and a non-zero exit, and `admin grant` refuses a disabled account, since
-disablement is permanent. Granting an admin again or revoking a non-admin
-changes nothing. The flag is checked on every admin request: after a revoke the
-account's next admin request is refused without signing it out, and after a
-grant its next session fetch reports it as an admin and the app shows the
-Admin tab. `account list` shows the flag as `Admin`. An account keeps the flag
-through recovery. Grant and revoke each log one line (`admin granted`,
-`admin revoked`) with the account ID.
+Both print a confirmation (`account ACCOUNT_ID is an admin`,
+`account ACCOUNT_ID is no longer an admin`). An unknown account ID fails with a
+message naming it and a non-zero exit, and `admin grant` refuses a disabled
+account, since disablement is permanent. Granting an admin again or revoking a
+non-admin changes nothing. Admin is one of the account's grants, checked on
+every admin request: after a revoke the account's next admin request is
+refused without signing it out, and after a grant its next session fetch
+reports it as an admin and the app shows the Admin tab. An
+[overseer](#overseers) is an admin too, whether or not it also holds the admin
+grant, so revoking admin from an overseer leaves it every admin power until
+`overseer revoke`. `account list` shows `Admin` (true for overseers as well),
+`Overseer`, and under `Grants` the names of the grants the account holds. An
+account keeps its grants through recovery. Grant and revoke log one line each
+(`admin granted`, `admin revoked`) with the account ID and `by=operator`, only
+when something changed.
 
 From the app an admin can:
 
 - list, create and rename ordinary rooms, with the same name rules and live
   updates as `room create` and `room rename`;
+- remove an ordinary room, after a confirmation that names the restore period,
+  and list removed ordinary rooms and restore them, under a new name if another
+  room has taken theirs, with the same effects as `room remove`, `room
+  list-removed` and `room restore` (see [Removed rooms](#removed-rooms));
 - show and copy the access link, and rotate it with the same effects as
   `link rotate` (see [Rotate guest access](#rotate-guest-access));
 - create an account invitation, whose link is shown only once; list
@@ -961,18 +999,18 @@ From the app an admin can:
   mark but offers no control; the admin API still accepts the change, as those
   commands do, and the mark has no effect there.
 
-An admin cannot, from the app, grant or revoke admin, issue a recovery link,
-re-enable an account, delete a room, take a snapshot, restore, migrate or check
-health. Listing and wiping private rooms stay with the operator
-(`room list-private`, `room wipe`): the Admin tab neither lists nor wipes
-private rooms, and an admin, like any account, sees only the private rooms it
-has room access to and wipes only those it created.
+An admin cannot, from the app, grant or revoke admin or overseer, issue a
+recovery link, re-enable an account, wipe a room at once, take a snapshot,
+restore, migrate or check health. An admin that is not an overseer cannot see,
+remove or restore private rooms: like any account, it sees only the private
+rooms it has room access to and manages and wipes only those it created.
+Overseers can do more; see [Overseers](#overseers).
 
 Recovery always needs the host: an account that has lost its passkeys and its
 recovery phrase needs the operator's `account recover`. The app never disables
 an admin, the caller included, and answers 409 `account_is_admin`. To remove an
-admin, revoke the flag first and then disable the account from the app or the
-CLI. `falky account disable` still disables an admin directly; that account
+admin, revoke its admin and overseer grants first and then disable the account
+from the app or the CLI. `falky account disable` still disables an admin directly; that account
 keeps its `Admin` marker in `account list` but has no powers, because its
 sessions are gone, it cannot sign in again, and the admin API accepts only an
 enabled account.
@@ -993,11 +1031,183 @@ the endpoints.
 
 Each successful change writes one `info` log line naming the action, its target
 and the acting account ID (`by`): `admin created room`, `admin renamed room`,
+`admin removed room`, `admin restored room` (with the name it came back under),
 `admin rotated access link`, `admin created invitation`,
 `admin revoked invitation`, `admin disabled account`,
-`admin allowed private rooms` and `admin disallowed private rooms`. Access
-links and invitation links or tokens are never logged. There is no stored
-history of admin actions; keep the server logs (below) if you need a record.
+`admin allowed private rooms` and `admin disallowed private rooms`. Disabling
+and the private room mark log only when they change something. Access links and
+invitation links or tokens are never logged. There is no stored history of
+admin actions; keep the server logs (below) if you need a record.
+
+### Overseers
+
+An overseer is an account that can do everything an admin can and also oversee
+every private room from the Admin tab. Only the operator makes one, from the
+host; grant it only to people you would trust to decide what happens to other
+people's private rooms:
+
+```sh
+./compose.sh exec falky /falky overseer grant ACCOUNT_ID
+./compose.sh exec falky /falky overseer revoke ACCOUNT_ID
+```
+
+They print `account ACCOUNT_ID is an overseer` and
+`account ACCOUNT_ID is no longer an overseer`, and behave as `admin grant` and
+`admin revoke` do: an unknown account fails, `overseer grant` refuses a disabled
+account, a repeat changes nothing, the grant is checked on every request, and
+each logs `overseer granted` or `overseer revoked` with `by=operator` only when
+something changed. An overseer needs no separate admin grant. Revoking overseer
+leaves the admin grant if the account holds one. The app never disables an
+overseer, answering 409 `account_is_admin` as for an admin; revoke first.
+
+From the app an overseer can, besides everything an admin can:
+
+- list every private room with its name, room creator, last use and wipe date;
+- see who has room access to each, with kind and when it was granted, and who
+  is blocked there;
+- show, copy and replace a private room's room link, with the same effects as
+  `room link` and `room replace-link`;
+- remove an identity's room access and allow a blocked identity again, as its
+  room creator can (see [Room access and blocks](#room-access-and-blocks));
+- take room access to a private room, which it needs before it can read the
+  room's messages, join its voice or receive its live events. It then appears in
+  the room's access list like anyone else, and a block there does not stop it;
+- remove a private room, after a confirmation that names the restore period,
+  and list removed private rooms with their wipe dates and restore them (see
+  [Removed rooms](#removed-rooms)).
+
+An overseer cannot wipe a private room it did not create at once: removing it
+waits out the restore period. Taking room access is the one overseer action
+with no `falky` command, because the operator is not an identity and cannot
+hold room access. Every private room's details panel tells those with room
+access that overseers of this server can see the room and who has room access
+to it.
+
+Overseer requests use the admin API with the same recent passkey proof and the
+same origin and caching rules. An admin that is not an overseer gets 403
+`overseer_required` and is never asked to verify; an overseer without a recent
+proof gets 403 `recent_proof_required`. Each change writes one `info` log line
+with the room and the acting account ID: `overseer removed private room`,
+`overseer restored private room`, `overseer replaced room link`,
+`overseer took room access` (only when access is new), `room access removed`
+(with the identity) and `room access allowed again`. Showing a room link writes
+no line, so an overseer who copies a room link and opens it enters like anyone
+holding the link without an `overseer took room access` line, though it still
+appears in the access list. Room links are never logged.
+
+### Room access and blocks
+
+The room creator of a private room, an overseer, and the operator can see who
+has room access to it and who is blocked there, remove one identity's room
+access, and allow a blocked identity again:
+
+```sh
+./compose.sh exec falky /falky room access ROOM_ID
+./compose.sh exec falky /falky room remove-access ROOM_ID IDENTITY_ID
+./compose.sh exec falky /falky room allow-access ROOM_ID IDENTITY_ID
+./compose.sh exec falky /falky room link ROOM_ID
+./compose.sh exec falky /falky room replace-link ROOM_ID
+```
+
+`room access` prints JSON: under `Holders`, each identity with room access, its
+name, kind (`account`, `guest` or `room_guest`), when it was granted and whether
+it is the `RoomCreator`; under `Blocked`, each blocked identity, its name, kind
+and when it was blocked. It names people; keep its output private.
+`room remove-access` and `room allow-access` print nothing. `room link` prints
+the room link and `room replace-link` replaces it and prints the new one; both
+print secrets, so keep the output private. They work on private rooms that are
+not removed, and fail with a message naming the room ID otherwise.
+
+Removing room access ends it at once: the room leaves the identity's room list,
+its voice there ends, and it is blocked, so opening the room link as that
+identity is refused (`room_access_blocked`) until it is allowed again. The room
+creator's own room access cannot be removed. An identity that is already blocked
+is left as it is; one with neither room access nor a block is refused. Allowing
+again lifts the block only and gives no room access back: the identity must open
+the room link again. Blocks belong to the room: replacing the room link keeps
+them, and a wipe deletes them. A block names one identity, so a room guest whose
+room access was removed can come back as a new room guest from a fresh browser
+while the room link stays the same; replace the room link too if that must not
+happen. A block
+never binds an overseer, which can take room access again and ends its own
+block by doing so.
+
+The room creator does the same from the room's details panel in the app, without
+a passkey proof, and overseers from the Admin tab. Removals and allowances log
+`room access removed` and `room access allowed again` with the room, the
+identity and `by` (the acting account, or `operator`), only when they change
+something; `room replace-link` logs `room link replaced` with `by=operator`.
+`room access` and `room link` log nothing.
+
+### Removed rooms
+
+Admins remove ordinary rooms and overseers private rooms from the app; the
+operator can remove, restore and list both kinds, and wipe a removed room at
+once:
+
+```sh
+./compose.sh exec falky /falky room remove ROOM_ID
+./compose.sh exec falky /falky room list-removed
+./compose.sh exec falky /falky room restore ROOM_ID [NAME]
+./compose.sh exec falky /falky room wipe ROOM_ID
+```
+
+Removing takes the room away from everyone at once: it leaves every room list,
+its ID answers as a room that does not exist, a private room's link answers as
+`invalid_link`, and voice in it ends. Nothing in it is deleted: messages,
+attachments and, for a private room, its room access, room link, blocks and
+room guests stay until it is restored or wiped. Room guests whose only room
+access was to the removed room keep their identity and session through the
+restore period, even if the access link is replaced meanwhile, so a restore
+brings them back. A removed ordinary room's name is free at once. A removed
+private room no longer counts toward its room creator's five, and its room
+creator neither sees nor restores it. `room remove` prints nothing and refuses a
+room that is already removed, or a private room whose wipe has begun.
+
+`room list-removed` prints JSON: `restoreDays`, and under `rooms` each removed
+room that can still be restored, most recently removed first, with its ID,
+name, whether it is private, its room creator's ID and name for a private room,
+when it was removed and when it will be wiped. It names rooms and people; keep
+its output private.
+
+`room restore` brings a room back under the same ID with everything that was
+kept, and prints its name. An ordinary room whose name another room has taken
+meanwhile needs a new one (`room restore ROOM_ID "New name"`); a private room is
+always restored under its own name and refuses one. A restored private room
+counts as used and may take its room creator past five private rooms; everyone
+who had room access, room guests included, has it again, and the same room link
+works again.
+Restoring is refused once the restore period has ended, even before the wipe
+pass has run.
+
+`FALKY_ROOM_RESTORE_DAYS` (a whole number of days from 1 to 36500, default 7)
+sets the restore period. Set it in `deploy/.env` (on the VPS, the instance's
+`.env`) and apply it with `./compose.sh up --detach --no-build --wait`. A
+removed room's wipe date is when it was removed plus this period, read at the
+time, so changing the setting moves every pending wipe date, and shortening it
+can wipe removed rooms at the next pass. The same pass at startup and once a
+minute that wipes unused private rooms wipes each removed room whose period has
+passed, logging `private room wiped` or, for an ordinary room,
+`removed room wiped`, with `expired=true`; the wipe for going unused never
+takes a removed room. A wipe of a removed room deletes what any wipe does (see
+[Private rooms](#private-rooms)); those with room access were told at removal
+and are not told again.
+
+`room wipe` wipes a removed room of either kind at once, ending its restore
+period; it is the only way to delete an ordinary room for good before then. No
+one does this from the app, and a room creator cannot wipe their own private
+room while it is removed. A removed room's files stay on disk and count toward
+the attachment quotas until its wipe.
+
+**Backups and snapshots keep removed rooms and what later wipes deleted** until
+they rotate out, as described under [Private rooms](#private-rooms). Restoring
+one brings back rooms removed or wiped since, as they were when it was taken;
+remove or wipe them again if they must stay gone.
+
+The operator's changes log `operator removed room` and `operator restored room`
+with the room, whether it is private and `by=operator`; the app's log
+`admin removed room`, `admin restored room`, `overseer removed private room` and
+`overseer restored private room` with the acting account ID.
 
 ### Logs and host state
 

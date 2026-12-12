@@ -1,5 +1,10 @@
 # Private rooms admit anyone holding their room link
 
+[ADR-0008](0008-overseers-room-access-and-room-removal.md) reverses two parts
+of this decision: one identity's room access can now be removed, with a block,
+and overseers learn that a private room exists and who has room access to it
+without having room access themselves. The rest stands.
+
 Until now being on this server meant seeing every room: the operator created the
 rooms, and the access link or an account admitted to all of them. Friends wanted
 to open a room on the fly and bring in people who are not on the server, so an
