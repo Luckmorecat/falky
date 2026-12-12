@@ -54,12 +54,20 @@ Replacing an account's passkeys using a recovery code or an operator-issued reco
 An account whose access the operator or an admin has ended, with its identity, name and messages retained.
 
 **Operator**:
-The person with shell access to the host who runs the server and its `falky` commands. The operator can do everything an admin can and more.
-_Avoid_: Admin, owner
+The person with shell access to the host who runs the server and its `falky` commands. Not being an identity, the operator cannot take room access, but can otherwise do everything an overseer can and more, and alone makes and unmakes admins and overseers.
+_Avoid_: Admin, overseer, owner
 
 **Admin**:
-An account the operator has allowed to manage ordinary rooms, the access link, account invitations and accounts, including which accounts may create private rooms, from inside the app; it holds none of a room creator's powers over private rooms. Only the operator grants or revokes it, and recovery stays with the operator.
+An account the operator has allowed to manage ordinary rooms, removing and restoring them included, the access link, account invitations and accounts, including which accounts may create private rooms, from inside the app. Unless it is also an overseer, it learns nothing of private rooms it has no room access to. Only the operator grants or revokes it, and recovery stays with the operator.
 _Avoid_: Operator, moderator, owner
+
+**Overseer**:
+An account the operator has allowed to do everything an admin can and to oversee every private room from inside the app: to see each one and who has room access to it, and to manage it as its room creator can. It reads a private room's messages or joins its voice only after taking room access, which shows like anyone's.
+_Avoid_: Moderator, superadmin, owner
+
+**Grant**:
+A lasting power the operator gives an account beyond its own rooms: admin, overseer or the mark that lets it create private rooms, which admins can also give and take. Unlike a voice grant it belongs to the account rather than a session, and a disabled account can use none of its grants.
+_Avoid_: Role, flag, permission
 
 **Connected**:
 Someone is connected while they have the app open. This is never shown to others.
@@ -79,32 +87,48 @@ A named place where people talk by voice and chat. Every room has both.
 _Avoid_: Channel, voice channel, server, lobby
 
 **Private room**:
-A room that only identities with room access to it can see or enter, created by an account the operator or an admin allows to. It is wiped once it has gone unused for long enough.
+A room that only identities with room access to it can see or enter, created by an account the operator or an admin allows to; overseers also see that it exists and who has room access, but not what is inside unless they take room access. It is wiped once it has gone unused for long enough.
 _Avoid_: Hidden room, temporary room, secret room
 
 **Ordinary room**:
-A room that is not private, open to every account and every guest admitted through the access link. Room guests never see it.
+A room that is not private, open to every account and every guest admitted through the access link, which the operator and admins create, rename, remove and restore. Room guests never see it.
 _Avoid_: Public room, normal room
 
 **Room link**:
-The reusable secret link that gives whoever opens it room access to one private room, admitting them as a room guest if they are not on this server. Replacing it ends room guests' room access to that room while other identities keep theirs.
+The reusable secret link that gives whoever opens it room access to one private room, admitting them as a room guest if they are not on this server, unless they are blocked there. Its room creator and overseers can show and replace it; replacing it ends room guests' room access to that room while other identities keep theirs.
 _Avoid_: Access link, invite
 
 **Room access**:
-An identity's lasting permission to see and enter one private room, gained by opening its room link.
+An identity's lasting permission to see and enter one private room, gained by opening its room link or, for an overseer, by taking it. The room creator or an overseer can remove anyone's but the room creator's own.
 _Avoid_: Membership, member, admission
 
+**Blocked**:
+An identity whose room access to a private room was removed, which that room's link no longer admits until its room creator or an overseer allows it again. A block never keeps out an overseer taking room access.
+_Avoid_: Banned, kicked
+
 **Room creator**:
-The account that created a private room; it alone replaces the room link or wipes the room.
+The account that created a private room. It manages the room's room link and room access, as overseers can, and alone among the app's users can wipe the room; it can neither see nor restore the room while it is removed.
 _Avoid_: Owner, admin, host
 
 **Used**:
-A private room is used whenever someone is in its voice or posts a message in it. Looking at it does not count.
+A private room is used whenever someone is in its voice or posts a message in it, and when it is restored. Looking at it does not count.
 _Avoid_: Active, alive
 
+**Removed room**:
+A room an admin, an overseer or the operator has taken away from everyone at once, with everything in it kept so that it can be restored until its restore period ends, when it is wiped. Admins remove ordinary rooms and overseers private rooms.
+_Avoid_: Archived room, deleted room, trash
+
+**Restore period**:
+How long a removed room can be restored before it is wiped, set by the operator.
+_Avoid_: Retention, grace period
+
+**Restore**:
+Bringing a removed room back as it was, with its messages and attachments and, for a private room, its room link, room access and blocks. Admins restore ordinary rooms and overseers private rooms; a room creator cannot restore theirs.
+_Avoid_: Undelete, unarchive, recover
+
 **Wipe**:
-Removing a private room for good with its messages, attachments, room access and room link.
-_Avoid_: Archive, close, expire
+Deleting a private room or a removed room for good with its messages, attachments, room access, room link and blocks. A removed room is wiped once its restore period ends, unless the operator wipes it sooner.
+_Avoid_: Archive, close, expire, remove
 
 **Message**:
 Text, attachments, or both that someone posts in a room's chat, shown under the name they had when posting.
@@ -117,7 +141,7 @@ _Avoid_: Upload, media
 ## Voice
 
 **Voice grant**:
-A session's permission for one independent voice connection in one room, retained during participation and for ten minutes of continuous confirmed absence or nonuse, unless access expires or is revoked sooner. A session can hold several independent grants for the same or different rooms.
+A session's permission for one independent voice connection in one room, retained during participation and for ten minutes of continuous confirmed absence or nonuse, unless access expires or is revoked sooner. A session can hold several independent voice grants for the same or different rooms.
 
 **Participant**:
 One connection of an identity currently in a room's voice. The same identity can have several participants in the same or different rooms.

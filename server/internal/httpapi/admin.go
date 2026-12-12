@@ -15,18 +15,32 @@ import (
 // an access link or an invitation link, which are bearer secrets.
 
 // admin answers the request itself, and reports false, unless it comes from
-// an admin account whose session has a recent passkey proof.
+// an account with ManageServer whose session has a recent passkey proof.
 func (s *server) admin(ctx context.Context) (identity.Session, bool) {
-	session, err := s.identity.AdminSession(ctx, accountToken(ctx))
+	return s.permitted(ctx, s.identity.AdminSession)
+}
+
+// overseer is admin for the overseer API: the account also needs
+// OverseePrivateRooms. An admin that is not an overseer is refused with
+// overseer_required before any proof is asked for.
+func (s *server) overseer(ctx context.Context) (identity.Session, bool) {
+	return s.permitted(ctx, s.identity.OverseerSession)
+}
+
+func (s *server) permitted(ctx context.Context, check func(context.Context, string) (identity.Session, error)) (identity.Session, bool) {
+	session, err := check(ctx, accountToken(ctx))
 	if err == nil {
 		return session, true
 	}
-	if errors.Is(err, identity.ErrAdminRequired) {
-		_, w := accountHTTP(ctx)
+	_, w := accountHTTP(ctx)
+	switch {
+	case errors.Is(err, identity.ErrAdminRequired):
 		writeError(w, 403, "admin_required", "only an admin account can manage the server")
-		return identity.Session{}, false
+	case errors.Is(err, identity.ErrOverseerRequired):
+		writeError(w, 403, "overseer_required", "only an overseer account can oversee private rooms")
+	default:
+		s.accountError(ctx, err)
 	}
-	s.accountError(ctx, err)
 	return identity.Session{}, false
 }
 
@@ -88,11 +102,15 @@ func (s *server) AdminGetAccessLink(ctx context.Context, _ api.AdminGetAccessLin
 // whether the caller may make it. It checks the caller before waiting, so
 // refused callers never queue, and again once it holds the gate, because an
 // operator change ahead in the queue may have disabled the caller, revoked
-// its flag, or let its proof lapse. When it reports false it has answered the
+// its grant, or let its proof lapse. When it reports false it has answered the
 // request and released the gate; it releases the gate also when the recheck
 // panics, since a held gate would stall all admission until a restart.
-func (s *server) lockAsAdmin(ctx context.Context) (by identity.Session, ok bool) {
-	if _, ok := s.admin(ctx); !ok {
+func (s *server) lockAsAdmin(ctx context.Context) (identity.Session, bool) {
+	return s.lockAs(ctx, s.admin)
+}
+
+func (s *server) lockAs(ctx context.Context, guard func(context.Context) (identity.Session, bool)) (by identity.Session, ok bool) {
+	if _, ok := guard(ctx); !ok {
 		return identity.Session{}, false
 	}
 	s.lifecycle.Lock()
@@ -101,7 +119,7 @@ func (s *server) lockAsAdmin(ctx context.Context) (by identity.Session, ok bool)
 			s.lifecycle.Unlock()
 		}
 	}()
-	return s.admin(ctx)
+	return guard(ctx)
 }
 
 // AdminRotateAccessLink replaces the link under the lifecycle gate, as the
@@ -186,20 +204,25 @@ func (s *server) AdminListAccounts(ctx context.Context, _ api.AdminListAccountsR
 	}
 	body := api.AdminListAccounts200JSONResponse{Accounts: make([]api.AdminAccount, 0, len(accounts))}
 	for _, a := range accounts {
-		body.Accounts = append(body.Accounts, api.AdminAccount{Id: a.ID, Name: a.Name, Disabled: a.Disabled, Admin: a.Admin, PrivateRooms: a.PrivateRooms})
+		body.Accounts = append(body.Accounts, api.AdminAccount{Id: a.ID, Name: a.Name, Disabled: a.Disabled, Admin: a.Admin, Overseer: a.Overseer, PrivateRooms: a.PrivateRooms})
 	}
 	return body, nil
 }
 
 // AdminDisableAccount disables an account under the lifecycle gate, as the
-// operator command does, but never an admin's: the operator alone can do
-// that, after revoking the flag or with `falky account disable`.
+// operator command does, but never an admin's or an overseer's: the operator
+// alone can do that, after revoking the grant or with `falky account disable`.
 func (s *server) AdminDisableAccount(ctx context.Context, req api.AdminDisableAccountRequestObject) (api.AdminDisableAccountResponseObject, error) {
 	by, ok := s.lockAsAdmin(ctx)
 	if !ok {
 		return nil, nil
 	}
 	defer s.lifecycle.Unlock()
+	// Every disabling holds the gate, so what is read here still holds.
+	before, err := s.identity.AccountInfo(ctx, req.AccountId)
+	if err != nil && !errors.Is(err, identity.ErrNoVisitor) {
+		return nil, err
+	}
 	effects, err := s.identity.DisableAccountUnlessAdmin(ctx, req.AccountId)
 	switch {
 	case errors.Is(err, identity.ErrNoVisitor):
@@ -209,7 +232,9 @@ func (s *server) AdminDisableAccount(ctx context.Context, req api.AdminDisableAc
 	case err != nil:
 		return nil, err
 	}
-	s.logger.InfoContext(ctx, "admin disabled account", "account", req.AccountId, "by", by.Visitor.ID)
+	if !before.Disabled {
+		s.logger.InfoContext(ctx, "admin disabled account", "account", req.AccountId, "by", by.Visitor.ID)
+	}
 	if err := s.lifecycle.Apply(ctx, effects); err != nil {
 		return nil, err
 	}
@@ -225,14 +250,16 @@ func (s *server) AdminAllowPrivateRooms(ctx context.Context, req api.AdminAllowP
 	if !ok {
 		return nil, nil
 	}
-	err := s.identity.SetPrivateRooms(ctx, req.AccountId, true)
+	changed, err := s.identity.SetPrivateRooms(ctx, req.AccountId, true)
 	switch {
 	case errors.Is(err, identity.ErrNoVisitor):
 		return api.AdminAllowPrivateRooms404JSONResponse(accountNotFound), nil
 	case err != nil:
 		return nil, err
 	}
-	s.logger.InfoContext(ctx, "admin allowed private rooms", "account", req.AccountId, "by", by.Visitor.ID)
+	if changed {
+		s.logger.InfoContext(ctx, "admin allowed private rooms", "account", req.AccountId, "by", by.Visitor.ID)
+	}
 	return api.AdminAllowPrivateRooms204Response{}, nil
 }
 
@@ -241,13 +268,15 @@ func (s *server) AdminDisallowPrivateRooms(ctx context.Context, req api.AdminDis
 	if !ok {
 		return nil, nil
 	}
-	err := s.identity.SetPrivateRooms(ctx, req.AccountId, false)
+	changed, err := s.identity.SetPrivateRooms(ctx, req.AccountId, false)
 	switch {
 	case errors.Is(err, identity.ErrNoVisitor):
 		return api.AdminDisallowPrivateRooms404JSONResponse(accountNotFound), nil
 	case err != nil:
 		return nil, err
 	}
-	s.logger.InfoContext(ctx, "admin disallowed private rooms", "account", req.AccountId, "by", by.Visitor.ID)
+	if changed {
+		s.logger.InfoContext(ctx, "admin disallowed private rooms", "account", req.AccountId, "by", by.Visitor.ID)
+	}
 	return api.AdminDisallowPrivateRooms204Response{}, nil
 }

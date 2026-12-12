@@ -98,6 +98,9 @@ func adminRoutes(roomID, invitationID, accountID string) []adminRoute {
 		{"PUT", "/api/admin/accounts/" + accountID + "/private-rooms", nil, 204},
 		{"DELETE", "/api/admin/accounts/" + accountID + "/private-rooms", nil, 204},
 		{"POST", "/api/admin/accounts/" + accountID + "/disable", nil, 204},
+		{"DELETE", "/api/admin/rooms/" + roomID, nil, 204},
+		{"GET", "/api/admin/removed-rooms", nil, 200},
+		{"POST", "/api/admin/removed-rooms/" + roomID + "/restore", map[string]any{"name": "Lounge 2"}, 200},
 	}
 }
 
@@ -117,6 +120,18 @@ func newAdmin(t *testing.T, p publicServer, name string) adminFixture {
 	id := enrollAccount(t, p, c, name, key).Session.Visitor.ID
 	if err := p.adminClient(t).GrantAdmin(t.Context(), id); err != nil {
 		t.Fatalf("GrantAdmin: %v", err)
+	}
+	return adminFixture{p: p, admin: c, adminID: id, key: key}
+}
+
+// newOverseer is newAdmin for an account holding only the overseer grant.
+func newOverseer(t *testing.T, p publicServer, name string) adminFixture {
+	t.Helper()
+	_, c := p.browserWithHTTP(t)
+	key := passkeytest.New(t)
+	id := enrollAccount(t, p, c, name, key).Session.Visitor.ID
+	if err := p.adminClient(t).GrantOverseer(t.Context(), id); err != nil {
+		t.Fatalf("GrantOverseer: %v", err)
 	}
 	return adminFixture{p: p, admin: c, adminID: id, key: key}
 }
@@ -497,6 +512,7 @@ func TestAdminAPIListsAndDisablesAccountsButNeverAnAdmin(t *testing.T) {
 	p := startPublic(t, 100)
 	a := newAdmin(t, p, "Admin")
 	other := newAdmin(t, p, "Other admin")
+	watcher := newOverseer(t, p, "Overseer")
 	room := p.createRoom(t, "Voice")
 	memberAPI, member := p.browserWithHTTP(t)
 	memberID := enrollAccount(t, p, member, "Member", passkeytest.New(t)).Session.Visitor.ID
@@ -511,15 +527,18 @@ func TestAdminAPIListsAndDisablesAccountsButNeverAnAdmin(t *testing.T) {
 	want := []api.AdminAccount{
 		{Id: a.adminID, Name: "Admin", Admin: true},
 		{Id: other.adminID, Name: "Other admin", Admin: true},
+		{Id: watcher.adminID, Name: "Overseer", Admin: true, Overseer: true},
 		{Id: memberID, Name: "Member"},
 	}
 	if !slices.Equal(list.Accounts, want) {
 		t.Fatalf("accounts = %+v, want %+v", list.Accounts, want)
 	}
 
-	for _, id := range []string{a.adminID, other.adminID} {
-		adminCall(t, p, a.admin, "POST", "/api/admin/accounts/"+id+"/disable", nil).want(t, "disable an admin", 409, "account_is_admin")
+	for _, id := range []string{a.adminID, other.adminID, watcher.adminID} {
+		adminCall(t, p, a.admin, "POST", "/api/admin/accounts/"+id+"/disable", nil).want(t, "disable an admin or overseer", 409, "account_is_admin")
 	}
+	adminCall(t, p, watcher.admin, "POST", "/api/admin/accounts/"+a.adminID+"/disable", nil).want(t, "an overseer disabling an admin", 409, "account_is_admin")
+	adminCall(t, p, watcher.admin, "GET", "/api/admin/accounts", nil).want(t, "the overseer after refusing to disable it", 200, "")
 	adminCall(t, p, a.admin, "GET", "/api/admin/accounts", nil).want(t, "the caller after refusing to disable it", 200, "")
 	adminCall(t, p, other.admin, "GET", "/api/admin/accounts", nil).want(t, "the other admin after refusing to disable it", 200, "")
 	adminCall(t, p, a.admin, "POST", "/api/admin/accounts/01JBX6Z8Q3M5W2K7R9T4V1C0DE/disable", nil).want(t, "disable an unknown account", 404, "account_not_found")
@@ -531,7 +550,7 @@ func TestAdminAPIListsAndDisablesAccountsButNeverAnAdmin(t *testing.T) {
 	}
 	accountRequest(t, p, member, "GET", "/api/me", nil, "", 401)
 	adminCall(t, p, a.admin, "GET", "/api/admin/accounts", nil).decode(t, &list)
-	if !list.Accounts[2].Disabled || list.Accounts[0].Disabled || list.Accounts[1].Disabled {
+	if !list.Accounts[3].Disabled || list.Accounts[0].Disabled || list.Accounts[1].Disabled || list.Accounts[2].Disabled {
 		t.Fatalf("accounts after disabling = %+v, want only the member disabled", list.Accounts)
 	}
 
@@ -539,8 +558,9 @@ func TestAdminAPIListsAndDisablesAccountsButNeverAnAdmin(t *testing.T) {
 	if !strings.Contains(logs, `"msg":"admin disabled account"`) || !strings.Contains(logs, `"account":"`+memberID+`"`) || !strings.Contains(logs, `"by":"`+a.adminID+`"`) {
 		t.Errorf("logs lack the disabling by the admin:\n%s", logs)
 	}
-	if strings.Count(logs, `"msg":"admin disabled account"`) != 1 {
-		t.Errorf("logs record a refused disabling as a change:\n%s", logs)
+	adminCall(t, p, a.admin, "POST", "/api/admin/accounts/"+memberID+"/disable", nil).want(t, "disable the member again", 204, "")
+	if strings.Count(p.logs.String(), `"msg":"admin disabled account"`) != 1 {
+		t.Errorf("logs record a refused or repeated disabling as a change:\n%s", p.logs.String())
 	}
 }
 
@@ -608,7 +628,8 @@ func TestAdminAPIAllowsAndDisallowsPrivateRoomsLikeTheOperatorCommands(t *testin
 	}
 
 	logs := p.logs.String()
-	for msg, count := range map[string]int{`"msg":"admin allowed private rooms"`: 3, `"msg":"admin disallowed private rooms"`: 2} {
+	// Allowing or disallowing again changes nothing and is not logged.
+	for msg, count := range map[string]int{`"msg":"admin allowed private rooms"`: 2, `"msg":"admin disallowed private rooms"`: 1} {
 		if got := strings.Count(logs, msg); got != count {
 			t.Errorf("logs have %d of %s, want %d:\n%s", got, msg, count, logs)
 		}
@@ -620,10 +641,10 @@ func TestAdminAPIAllowsAndDisallowsPrivateRoomsLikeTheOperatorCommands(t *testin
 	}
 }
 
-// The admin API is exactly the operations adminRoutes calls, so the guard
-// tests reach every one. Issuing recovery, granting or revoking admin,
-// re-enabling accounts, deleting rooms, snapshots, and listing or wiping
-// private rooms stay with the operator.
+// The admin API is exactly the operations adminRoutes and overseerRoutes
+// call, so the guard tests reach every one. Issuing
+// recovery, granting or revoking admin or overseer, re-enabling accounts,
+// snapshots and cutting a restore period short stay with the operator.
 func TestTheAdminAPIIsExactlyTheOperationsTheGuardTestsCall(t *testing.T) {
 	_, ops := contractOperations(t)
 	var contract, called []string
@@ -631,8 +652,12 @@ func TestTheAdminAPIIsExactlyTheOperationsTheGuardTestsCall(t *testing.T) {
 		if strings.HasPrefix(o.path, "/api/admin/") {
 			contract = append(contract, o.method+" "+o.path)
 		}
+		if strings.Contains(o.path, "/accounts/") && (strings.HasSuffix(o.path, "/admin") || strings.HasSuffix(o.path, "/overseer")) {
+			t.Errorf("%s %s grants or revokes a tier over HTTP; only the operator may", o.method, o.path)
+		}
 	}
-	for _, route := range adminRoutes("{id}", "{invitationId}", "{accountId}") {
+	routes := append(adminRoutes("{id}", "{invitationId}", "{accountId}"), overseerRoutes("{id}", "{visitorId}")...)
+	for _, route := range routes {
 		called = append(called, route.method+" "+route.path)
 	}
 	slices.Sort(contract)
@@ -690,6 +715,107 @@ func TestAdminFlagIsReadOnEveryRequestAndOnlyShownToItsOwnSession(t *testing.T) 
 		t.Fatal("an admin that recovered its passkeys lost the flag")
 	}
 	adminCall(t, p, recovered, "GET", "/api/admin/accounts", nil).want(t, "admin request after recovery", 200, "")
+}
+
+// An account holding only the overseer grant passes every admin check, as
+// an admin does, under the same proof rule.
+func TestAnOverseerPassesEveryAdminCheck(t *testing.T) {
+	p := startPublic(t, 100)
+	o := newOverseer(t, p, "Overseer")
+	room := p.createRoom(t, "Lounge")
+	invite, err := p.identity.CreateInvitation(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, member := p.browserWithHTTP(t)
+	memberID := enrollAccount(t, p, member, "Member", passkeytest.New(t)).Session.Visitor.ID
+
+	p.clock.Advance(identity.RecentProofTTL + time.Minute)
+	for _, route := range adminRoutes(room.ID, invite.ID, memberID) {
+		adminCall(t, p, o.admin, route.method, route.path, route.body).want(t, route.method+" "+route.path+" from an overseer without a recent proof", 403, "recent_proof_required")
+	}
+	reauthenticate(t, p, o.admin, o.key)
+	for _, route := range adminRoutes(room.ID, invite.ID, memberID) {
+		adminCall(t, p, o.admin, route.method, route.path, route.body).want(t, route.method+" "+route.path+" from an overseer", route.success, "")
+	}
+	if logs := p.logs.String(); !strings.Contains(logs, `"msg":"admin created room"`) || !strings.Contains(logs, `"by":"`+o.adminID+`"`) {
+		t.Errorf("logs lack the overseer's changes:\n%s", logs)
+	}
+}
+
+// sessionTiers reads c's own session and reports whether it is an admin and
+// whether it is an overseer.
+func sessionTiers(t *testing.T, p publicServer, c *http.Client) (admin, overseer bool) {
+	t.Helper()
+	res := adminCall(t, p, c, "GET", "/api/accounts/session", nil)
+	res.want(t, "GET /api/accounts/session", 200, "")
+	var session api.AccountSession
+	res.decode(t, &session)
+	return session.Admin, session.Overseer
+}
+
+func TestOverseerGrantIsReadOnEveryRequestAndOnlyShownToItsOwnSession(t *testing.T) {
+	p := startPublic(t, 100)
+	_, c := p.browserWithHTTP(t)
+	id := enrollAccount(t, p, c, "Alice", passkeytest.New(t)).Session.Visitor.ID
+	a := newAdmin(t, p, "Admin")
+	g, guest := p.browserWithHTTP(t)
+	p.enter(t, g, "Guest")
+	listedAsOverseer := func() bool {
+		t.Helper()
+		var list api.AdminAccountList
+		adminCall(t, p, a.admin, "GET", "/api/admin/accounts", nil).decode(t, &list)
+		for _, account := range list.Accounts {
+			if account.Id == id {
+				return account.Overseer
+			}
+		}
+		t.Fatalf("account %s is not listed", id)
+		return false
+	}
+	const overseerPath = "/api/admin/private-rooms"
+	if admin, overseer := sessionTiers(t, p, guest); admin || overseer {
+		t.Fatal("a guest reports a tier")
+	}
+	if admin, overseer := sessionTiers(t, p, c); admin || overseer || listedAsOverseer() {
+		t.Fatal("a new account reports or is listed with a tier")
+	}
+
+	operator := p.adminClient(t)
+	if err := operator.GrantOverseer(t.Context(), id); err != nil {
+		t.Fatal(err)
+	}
+	if admin, overseer := sessionTiers(t, p, c); !admin || !overseer {
+		t.Fatalf("session after the overseer grant reports admin %v, overseer %v; want both", admin, overseer)
+	}
+	if !listedAsOverseer() {
+		t.Fatal("the account list does not mark the overseer")
+	}
+	adminCall(t, p, c, "GET", overseerPath, nil).want(t, "overseer request after the grant", 200, "")
+	adminCall(t, p, c, "GET", "/api/admin/accounts", nil).want(t, "admin request from an overseer", 200, "")
+	for _, path := range []string{"/api/me", "/api/rooms"} {
+		raw, _ := accountRequest(t, p, guest, "GET", path, nil, "", 200)
+		if strings.Contains(string(raw), "overseer") {
+			t.Errorf("%s reveals overseer status to a guest: %s", path, raw)
+		}
+	}
+
+	if err := operator.RevokeOverseer(t.Context(), id); err != nil {
+		t.Fatal(err)
+	}
+	adminCall(t, p, c, "GET", overseerPath, nil).want(t, "overseer request after the revoke", 403, "admin_required")
+	if admin, overseer := sessionTiers(t, p, c); admin || overseer || listedAsOverseer() {
+		t.Fatal("session reports or the list marks a tier after the revoke")
+	}
+	accountRequest(t, p, c, "GET", "/api/me", nil, "", 200)
+
+	if err := operator.GrantAdmin(t.Context(), id); err != nil {
+		t.Fatal(err)
+	}
+	if admin, overseer := sessionTiers(t, p, c); !admin || overseer {
+		t.Fatalf("session of an admin reports admin %v, overseer %v; want only admin", admin, overseer)
+	}
+	adminCall(t, p, c, "GET", overseerPath, nil).want(t, "overseer request from an admin", 403, "overseer_required")
 }
 
 func TestAdminAPIRequiresThisOriginForChangesAndIsNeverCached(t *testing.T) {

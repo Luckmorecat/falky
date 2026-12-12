@@ -50,6 +50,36 @@ func ServerAccess(ctx context.Context, q Querier, identityID string, now time.Ti
 	return ok, nil
 }
 
+// RowsQuerier is a Querier that also runs queries returning rows: the read
+// pool or a write transaction.
+type RowsQuerier interface {
+	Querier
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}
+
+// WithServerAccess returns, read through q, every identity with server access
+// at now, as ServerAccess describes, in ID order.
+func WithServerAccess(ctx context.Context, q RowsQuerier, now time.Time) ([]string, error) {
+	rows, err := q.QueryContext(ctx, `SELECT identity_id FROM accounts WHERE disabled=0
+		UNION SELECT t.identity_id `+serverGuestSessions+` ORDER BY 1`, now.Unix())
+	if err != nil {
+		return nil, fmt.Errorf("list identities with server access: %w", err)
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			_ = rows.Close()
+			return nil, fmt.Errorf("list identities with server access: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return nil, fmt.Errorf("list identities with server access: %w", err)
+	}
+	return ids, nil
+}
+
 // serverGuestSessions selects the guest sessions that give server access: not
 // expired at the first argument, in Unix seconds, bound to the current access
 // link, and of identities that are not accounts.
@@ -71,16 +101,10 @@ func RoomGuest(ctx context.Context, q Querier, identityID string, now time.Time)
 	return !server, err
 }
 
-// MayCreatePrivateRooms reports whether the operator has marked the identity
-// identityID as an account that may create private rooms, and it is not
-// disabled.
+// MayCreatePrivateRooms reports whether the identity identityID is an
+// enabled account with CreatePrivateRooms.
 func MayCreatePrivateRooms(ctx context.Context, q Querier, identityID string) (bool, error) {
-	var ok bool
-	err := q.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM accounts WHERE identity_id=? AND disabled=0 AND private_rooms=1)", identityID).Scan(&ok)
-	if err != nil {
-		return false, fmt.Errorf("check private room creation: %w", err)
-	}
-	return ok, nil
+	return Permitted(ctx, q, identityID, CreatePrivateRooms)
 }
 
 // Markers are what an identity may do beyond its own rooms, as clients show it.
@@ -103,20 +127,6 @@ func (s *Service) Markers(ctx context.Context, identityID string) (Markers, erro
 		return Markers{}, err
 	}
 	return Markers{RoomGuest: roomGuest, MayCreatePrivateRooms: create}, nil
-}
-
-// SetPrivateRooms marks the account accountID as allowed to create private
-// rooms, or clears the mark. It takes effect on the account's next request.
-// It fails with ErrNoVisitor for an unknown account.
-func (s *Service) SetPrivateRooms(ctx context.Context, accountID string, allowed bool) error {
-	err := s.db.Write(ctx, func(tx *sql.Tx) error {
-		r, err := tx.ExecContext(ctx, "UPDATE accounts SET private_rooms=? WHERE identity_id=?", allowed, accountID)
-		return affected(r, err, ErrNoVisitor)
-	})
-	if err != nil && !errors.Is(err, ErrNoVisitor) {
-		return fmt.Errorf("mark account for private rooms: %w", err)
-	}
-	return err
 }
 
 // EnterRoomGuest admits a new room guest named name: an identity with a guest

@@ -32,7 +32,7 @@ const lounge: Room = { id: 'lounge', name: 'Lounge', occupancy: [] };
 const bookClub: Room = { id: 'book', name: 'Book club', occupancy: [], private: true, wipesAt: '2027-01-08T00:00:00Z', isCreator: false };
 const film: Room = { id: 'film', name: 'Film night', occupancy: [], private: true, isCreator: false };
 const identity = (patch: Partial<Visitor> = {}): Visitor => ({ id: 'self', name: 'Alex', nameTaken: false, colour: { visitorId: 'self', palette: 'sky', revision: 1 }, ...patch });
-const ended = (reason: 'wiped' | 'link_replaced') => ({ type: 'room.access.ended' as const, payload: { roomId: 'book', reason }, eventId: `ended-${reason}`, timestamp: '2026-12-09T00:00:00Z' });
+const ended = (reason: 'wiped' | 'link_replaced' | 'access_removed' | 'room_removed') => ({ type: 'room.access.ended' as const, payload: { roomId: 'book', reason }, eventId: `ended-${reason}`, timestamp: '2026-12-09T00:00:00Z' });
 
 async function start(me: Visitor, rooms: Room[], hash = '') {
   history.replaceState(null, '', '/' + hash);
@@ -290,4 +290,46 @@ it('creating and wiping a private room show and remove it, and refusals answer i
   expect(await access.wipeRoom('film')).toBeNull();
   expect(getState().rooms.map((r) => r.id)).toEqual(['lounge']);
   expect(getState().viewedRoomId).toBe('lounge');
+});
+
+it('a person whose room access was removed sees the room leave and reads why', async () => {
+  const { getState, t, toastTitles } = await start(identity(), [lounge, bookClub]);
+  const { getToasts } = await import('./toasts');
+  seam.live.onEvent!(ended('access_removed'));
+  expect(getState().rooms.map((r) => r.id)).toEqual(['lounge']);
+  expect(toastTitles()).toEqual([t.privateRooms.endedTitle('Book club')]);
+  expect(getToasts()[0]!.body).toBe(t.privateRooms.accessRemovedBody);
+});
+
+it('a room guest whose room access was removed reads why on the stage', async () => {
+  const { getState, access, t } = await start(identity({ roomGuest: true }), [bookClub]);
+  seam.live.onEvent!(ended('access_removed'));
+  expect(getState().roomGone).toEqual({ name: 'Book club', reason: 'access_removed' });
+  expect(access.roomGoneText(getState().roomGone!)).toEqual({ title: t.privateRooms.endedTitle('Book club'), body: t.privateRooms.accessRemovedBody });
+});
+
+it('a removed private room, or a removed ordinary room, leaves with a notice that it was removed', async () => {
+  const { getState, t, toastTitles } = await start(identity(), [lounge, bookClub]);
+  const { getToasts } = await import('./toasts');
+  seam.live.onEvent!({ ...ended('room_removed'), eventId: 'removed-book' });
+  expect(toastTitles()).toEqual([t.privateRooms.removedTitle('Book club')]);
+  expect(getToasts()[0]!.body).toBe(t.privateRooms.removedBody);
+  seam.live.onEvent!({ ...ended('room_removed'), payload: { roomId: 'lounge', reason: 'room_removed' }, eventId: 'removed-lounge' });
+  expect(toastTitles()).toEqual([t.privateRooms.removedTitle('Lounge')]);
+  expect(getState().rooms).toEqual([]);
+  expect(getState().viewedRoomId).toBeNull();
+  expect(getState().roomGone).toBeNull();
+});
+
+it('a room link whose room access was removed says the person no longer has access and lets the link go', async () => {
+  const { ApiError } = await import('../api/client');
+  seam.api.openRoomLink.mockRejectedValue(new ApiError(403, 'room_access_blocked', 'no'));
+  const { access, getState, t, toastTitles } = await start(identity(), [lounge], '#room=club');
+  const { getToasts } = await import('./toasts');
+  await vi.waitFor(() => expect(toastTitles()).toEqual([t.privateRooms.linkFailed]));
+  expect(getToasts()[0]!.body).toBe(t.privateRooms.blockedLink);
+  expect(getState().roomLinkProblem).toBeNull();
+  expect(getState().rooms.map((r) => r.id)).toEqual(['lounge']);
+  access.retryRoomLink();
+  expect(seam.api.openRoomLink).toHaveBeenCalledTimes(1);
 });

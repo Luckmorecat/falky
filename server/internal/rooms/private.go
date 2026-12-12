@@ -26,12 +26,16 @@ var ErrNotAllowed = errors.New("may not create private rooms")
 var ErrPrivateRoomLimit = errors.New("private room limit reached")
 
 // ErrInvalidLink reports a room link secret that is no private room's: wrong,
-// or replaced, or its room wiped.
+// or replaced, or its room wiped or removed.
 var ErrInvalidLink = errors.New("invalid room link")
 
 // ErrNotCreator reports a caller who may see a room but is not its room
 // creator.
 var ErrNotCreator = errors.New("not the room creator")
+
+// ErrBlocked reports an identity whose room access to a private room was
+// removed: its room link admits it no more until it is allowed again.
+var ErrBlocked = errors.New("blocked from the room")
 
 // WithClock makes the Service read the time from now instead of the system
 // clock.
@@ -43,7 +47,8 @@ func WithClock(now func() time.Time) Option {
 // is the account creatorID, and returns it with its room link's secret. The
 // room creator has room access from the start. It fails with an
 // ErrInvalidName, ErrNotAllowed unless the operator allows the account to
-// create private rooms, or ErrPrivateRoomLimit.
+// create private rooms, or ErrPrivateRoomLimit. A removed private room does
+// not count toward the limit.
 func (s *Service) CreatePrivate(ctx context.Context, creatorID, name string) (Room, string, error) {
 	name, err := identity.CleanName(name)
 	if err != nil {
@@ -59,7 +64,7 @@ func (s *Service) CreatePrivate(ctx context.Context, creatorID, name string) (Ro
 			return ErrNotAllowed
 		}
 		var n int
-		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM private_rooms WHERE creator_id=? AND wiped_at IS NULL", creatorID).Scan(&n); err != nil {
+		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM private_rooms WHERE creator_id=? AND wiped_at IS NULL AND room_id NOT IN (SELECT room_id FROM removed_rooms)", creatorID).Scan(&n); err != nil {
 			return err
 		}
 		if n >= MaxPrivateRooms {
@@ -89,7 +94,7 @@ func (s *Service) CreatePrivate(ctx context.Context, creatorID, name string) (Ro
 // and nothing else about it. It fails with ErrInvalidLink.
 func (s *Service) Preview(ctx context.Context, secret string) (string, error) {
 	var name string
-	err := s.db.Read().QueryRowContext(ctx, "SELECT name FROM private_rooms WHERE link_hash=? AND wiped_at IS NULL", linkHash(secret)).Scan(&name)
+	err := s.db.Read().QueryRowContext(ctx, "SELECT name FROM private_rooms WHERE link_hash=? AND wiped_at IS NULL AND room_id NOT IN (SELECT room_id FROM removed_rooms)", linkHash(secret)).Scan(&name)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", ErrInvalidLink
 	}
@@ -102,7 +107,8 @@ func (s *Service) Preview(ctx context.Context, secret string) (string, error) {
 // Open gives the identity identityID room access to the private room whose
 // room link has secret, and returns the room as that identity sees it and
 // whether the room access is new. Opening a link again changes nothing. It
-// fails with ErrInvalidLink.
+// fails with ErrInvalidLink, or ErrBlocked for an identity whose room access
+// to the room was removed.
 func (s *Service) Open(ctx context.Context, secret, identityID string) (Room, bool, error) {
 	var roomID string
 	var gained bool
@@ -111,7 +117,7 @@ func (s *Service) Open(ctx context.Context, secret, identityID string) (Room, bo
 		roomID, gained, err = s.admit(ctx, tx, secret, identityID)
 		return err
 	})
-	if errors.Is(err, ErrInvalidLink) {
+	if errors.Is(err, ErrInvalidLink) || errors.Is(err, ErrBlocked) {
 		return Room{}, false, err
 	}
 	if err != nil {
@@ -122,7 +128,7 @@ func (s *Service) Open(ctx context.Context, secret, identityID string) (Room, bo
 }
 
 // Admit is Open within the write transaction tx, for an identity being
-// created in it. It returns the room's ID.
+// created in it, which no block names. It returns the room's ID.
 func (s *Service) Admit(ctx context.Context, tx *sql.Tx, secret, identityID string) (string, error) {
 	roomID, _, err := s.admit(ctx, tx, secret, identityID)
 	return roomID, err
@@ -130,12 +136,19 @@ func (s *Service) Admit(ctx context.Context, tx *sql.Tx, secret, identityID stri
 
 func (s *Service) admit(ctx context.Context, tx *sql.Tx, secret, identityID string) (string, bool, error) {
 	var roomID string
-	err := tx.QueryRowContext(ctx, "SELECT room_id FROM private_rooms WHERE link_hash=? AND wiped_at IS NULL", linkHash(secret)).Scan(&roomID)
+	err := tx.QueryRowContext(ctx, "SELECT room_id FROM private_rooms WHERE link_hash=? AND wiped_at IS NULL AND room_id NOT IN (SELECT room_id FROM removed_rooms)", linkHash(secret)).Scan(&roomID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", false, ErrInvalidLink
 	}
 	if err != nil {
 		return "", false, err
+	}
+	var blocked bool
+	if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM room_blocks WHERE room_id=? AND identity_id=?)", roomID, identityID).Scan(&blocked); err != nil {
+		return "", false, err
+	}
+	if blocked {
+		return "", false, ErrBlocked
 	}
 	res, err := tx.ExecContext(ctx, `INSERT INTO room_access (identity_id, room_id, granted_at) VALUES (?, ?, ?)
 		ON CONFLICT (identity_id, room_id) DO NOTHING`, identityID, roomID, s.now().Unix())
@@ -146,13 +159,18 @@ func (s *Service) admit(ctx context.Context, tx *sql.Tx, secret, identityID stri
 	return roomID, n == 1, err
 }
 
-// Link returns the secret of the room link of the private room roomID to its
-// room creator callerID. It fails with ErrNotFound when the room is not open
-// to the caller, as Authorize does, and ErrNotCreator when the caller is not
-// its room creator, which is everyone for an ordinary room.
-func (s *Service) Link(ctx context.Context, roomID, callerID string) (string, error) {
+// Link returns the secret of the room link of the private room roomID to by.
+// It fails with ErrNotFound when by may not manage the room: for an overseer
+// or the operator, one that is not a private room, is removed, or whose wipe
+// has begun; for a room creator, one not open to them, as Authorize does; and
+// every room for a Manager built by neither ByCreator nor ByOverseer, or for
+// ByCreator without an identity. It fails with ErrNotCreator when the identity
+// given to ByCreator is not the room's room creator, which is everyone for an
+// ordinary room.
+func (s *Service) Link(ctx context.Context, roomID string, by Manager) (string, error) {
 	var secret string
-	err := s.creatorOnly(ctx, s.db.Read(), roomID, callerID, func(q identity.Querier) error {
+	q := s.db.Read()
+	err := s.manage(ctx, q, roomID, by, func() error {
 		return q.QueryRowContext(ctx, "SELECT link_secret FROM private_rooms WHERE room_id=?", roomID).Scan(&secret)
 	})
 	if errors.Is(err, ErrNotFound) || errors.Is(err, ErrNotCreator) {
@@ -167,13 +185,13 @@ func (s *Service) Link(ctx context.Context, roomID, callerID string) (string, er
 // ReplaceLink gives the private room roomID a new room link, so the old one
 // admits no one, and returns its secret. Room guests lose their room access
 // to the room, and their identities are returned; accounts and guests with
-// server access keep theirs. Only the room creator callerID may; it fails as
-// Link does.
-func (s *Service) ReplaceLink(ctx context.Context, roomID, callerID string) (string, []string, error) {
+// server access keep theirs, and blocked identities stay blocked. by may as
+// Link describes, and it fails as Link does.
+func (s *Service) ReplaceLink(ctx context.Context, roomID string, by Manager) (string, []string, error) {
 	secret, now := rand.Text(), s.now()
 	var ended []string
 	err := s.db.Write(ctx, func(tx *sql.Tx) error {
-		return s.creatorOnly(ctx, tx, roomID, callerID, func(identity.Querier) error {
+		return s.manage(ctx, tx, roomID, by, func() error {
 			if _, err := tx.ExecContext(ctx, "UPDATE private_rooms SET link_secret=?, link_hash=? WHERE room_id=?", secret, linkHash(secret), roomID); err != nil {
 				return err
 			}
@@ -225,7 +243,7 @@ func (s *Service) creatorOnly(ctx context.Context, q identity.Querier, roomID, c
 
 // ListFor returns the rooms open to the identity identityID, in the order they
 // were created: every ordinary room when it has server access, and the
-// private rooms it has room access to.
+// private rooms it has room access to; never a removed room.
 func (s *Service) ListFor(ctx context.Context, identityID string) ([]Room, error) {
 	server, err := identity.ServerAccess(ctx, s.db.Read(), identityID, s.now())
 	if err != nil {
@@ -233,8 +251,9 @@ func (s *Service) ListFor(ctx context.Context, identityID string) ([]Room, error
 	}
 	rows, err := s.db.Read().QueryContext(ctx, `SELECT r.id, coalesce(p.name, r.name), p.room_id IS NOT NULL, coalesce(p.creator_id, ''), coalesce(p.last_used_at, 0)
 		FROM rooms r LEFT JOIN private_rooms p ON p.room_id = r.id
-		WHERE (p.room_id IS NULL AND ?)
-			OR EXISTS(SELECT 1 FROM room_access a WHERE a.room_id = p.room_id AND a.identity_id = ?)
+		WHERE r.id NOT IN (SELECT room_id FROM removed_rooms)
+			AND ((p.room_id IS NULL AND ?)
+				OR EXISTS(SELECT 1 FROM room_access a WHERE a.room_id = p.room_id AND a.identity_id = ?))
 		ORDER BY r.id`, server, identityID)
 	if err != nil {
 		return nil, fmt.Errorf("list rooms: %w", err)
@@ -287,7 +306,7 @@ func (s *Service) Get(ctx context.Context, roomID, identityID string) (Room, err
 
 // MaySee reports whether the identity viewerID may see the identity otherID:
 // itself, both with server access, or both with room access to the same
-// private room.
+// private room that is not removed.
 func (s *Service) MaySee(ctx context.Context, viewerID, otherID string) (bool, error) {
 	if viewerID == otherID {
 		return true, nil
@@ -295,7 +314,7 @@ func (s *Service) MaySee(ctx context.Context, viewerID, otherID string) (bool, e
 	q := s.db.Read()
 	var shared bool
 	err := q.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM room_access a JOIN room_access b ON b.room_id = a.room_id
-		WHERE a.identity_id = ? AND b.identity_id = ?)`, viewerID, otherID).Scan(&shared)
+		WHERE a.identity_id = ? AND b.identity_id = ? AND a.room_id NOT IN (SELECT room_id FROM removed_rooms))`, viewerID, otherID).Scan(&shared)
 	if err != nil {
 		return false, fmt.Errorf("check who may see whom: %w", err)
 	}
@@ -315,7 +334,8 @@ func (s *Service) MaySee(ctx context.Context, viewerID, otherID string) (bool, e
 }
 
 // HasRoomAccess reports whether the identity identityID has room access to
-// any private room, read through q.
+// any private room, read through q. Room access to a removed room counts: it
+// comes back with the room when the room is restored.
 func HasRoomAccess(ctx context.Context, q identity.Querier, identityID string) (bool, error) {
 	var has bool
 	err := q.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM room_access WHERE identity_id=?)", identityID).Scan(&has)
@@ -338,7 +358,15 @@ type rowsQuerier interface {
 }
 
 func accessHolders(ctx context.Context, q rowsQuerier, roomID string) ([]string, error) {
-	rows, err := q.QueryContext(ctx, "SELECT identity_id FROM room_access WHERE room_id=? ORDER BY identity_id", roomID)
+	return identityIDs(ctx, q, "SELECT identity_id FROM room_access WHERE room_id=? ORDER BY identity_id", roomID)
+}
+
+func blockedFrom(ctx context.Context, q rowsQuerier, roomID string) ([]string, error) {
+	return identityIDs(ctx, q, "SELECT identity_id FROM room_blocks WHERE room_id=? ORDER BY identity_id", roomID)
+}
+
+func identityIDs(ctx context.Context, q rowsQuerier, query, roomID string) ([]string, error) {
+	rows, err := q.QueryContext(ctx, query, roomID)
 	if err != nil {
 		return nil, err
 	}
@@ -362,6 +390,12 @@ func (s *Service) private(id, name, creatorID string, lastUsed int64) Room {
 		r.WipesAt = r.LastUsed.Add(s.idle)
 	}
 	return r
+}
+
+// LinkURL is the room link that carries secret, on the server reached at
+// origin.
+func LinkURL(origin, secret string) string {
+	return origin + "/#room=" + secret
 }
 
 // linkHash is what a room link is looked up by.

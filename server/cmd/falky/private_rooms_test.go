@@ -156,8 +156,8 @@ func TestUpgradingCarriesRoomsTheirContentAndSessionsThroughPrivateRooms(t *test
 	if err != nil {
 		t.Fatalf("migrating through private rooms: %v", err)
 	}
-	if applied != 5 {
-		t.Errorf("applied %d migrations, want the five of private rooms, room guests, private room wipes, account admins and invitation redeemers", applied)
+	if applied != 8 {
+		t.Errorf("applied %d migrations, want the eight of private rooms, room guests, private room wipes, account admins, invitation redeemers, account grants, room blocks and room removals", applied)
 	}
 	wantForeignKeysHold(t, db)
 	if after := counts(); !maps.Equal(before, after) {
@@ -170,9 +170,11 @@ func TestUpgradingCarriesRoomsTheirContentAndSessionsThroughPrivateRooms(t *test
 		{"SELECT count(*) FROM sessions WHERE id='guest-session' AND access_generation=3", 1},
 		{"SELECT count(*) FROM sessions WHERE id='stale-session' AND access_generation=2", 1},
 		{"SELECT count(*) FROM sessions WHERE id='account-session' AND access_generation IS NULL", 1},
-		{"SELECT count(*) FROM accounts WHERE private_rooms=0", 1},
+		{"SELECT count(*) FROM account_grants", 0},
 		{"SELECT count(*) FROM private_rooms", 0},
 		{"SELECT count(*) FROM room_access", 0},
+		{"SELECT count(*) FROM room_blocks", 0},
+		{"SELECT count(*) FROM removed_rooms", 0},
 		{"SELECT count(*) FROM voice_grants WHERE revoked=0", 2},
 	} {
 		var got int
@@ -345,8 +347,8 @@ func TestUpgradingKeepsPrivateRoomsAndTheirContentThroughWipes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if applied, err := db.Migrate(ctx, all); err != nil || applied != 3 {
-		t.Fatalf("migrating through private room wipes applied %d, %v; want it, account admins and invitation redeemers", applied, err)
+	if applied, err := db.Migrate(ctx, all); err != nil || applied != 6 {
+		t.Fatalf("migrating through private room wipes applied %d, %v; want it, account admins, invitation redeemers, account grants, room blocks and room removals", applied, err)
 	}
 	wantForeignKeysHold(t, db)
 	if after := counts(); !maps.Equal(before, after) {
@@ -359,8 +361,11 @@ func TestUpgradingKeepsPrivateRoomsAndTheirContentThroughWipes(t *testing.T) {
 	if err != nil || len(list) != 1 || list[0].ID != "club" || list[0].Wiping || list[0].LastUsed.Unix() != used {
 		t.Fatalf("private rooms after the upgrade = %+v, %v", list, err)
 	}
-	if idle, unfinished, err := rs.Due(ctx); err != nil || len(idle) != 0 || len(unfinished) != 0 {
-		t.Errorf("due after the upgrade = %v, %v, %v; want nothing", idle, unfinished, err)
+	if idle, expired, unfinished, err := rs.Due(ctx); err != nil || len(idle) != 0 || len(expired) != 0 || len(unfinished) != 0 {
+		t.Errorf("due after the upgrade = %v, %v, %v, %v; want nothing", idle, expired, unfinished, err)
+	}
+	if removed, err := rs.ListRemoved(ctx, rooms.OperatorRemover()); err != nil || len(removed) != 0 {
+		t.Errorf("removed rooms after the upgrade = %+v, %v; want none", removed, err)
 	}
 	// Its room guest still reads it.
 	ident := identity.New(db, "https://falky.example", identity.WithRoomAccess(rooms.HasRoomAccess))
@@ -399,7 +404,8 @@ func TestRoomCommandsListAndWipePrivateRooms(t *testing.T) {
 			args  []any
 		}{
 			{"INSERT INTO identities(id,name,created_at) VALUES(?,'Alice',?)", []any{alice, now.UTC().Format(time.RFC3339Nano)}},
-			{"INSERT INTO accounts(identity_id,name_key,created_at,private_rooms) VALUES(?,'alice',?,1)", []any{alice, now.Unix()}},
+			{"INSERT INTO accounts(identity_id,name_key,created_at) VALUES(?,'alice',?)", []any{alice, now.Unix()}},
+			{"INSERT INTO account_grants(identity_id,name,granted_at) VALUES(?,'private_rooms',?)", []any{alice, now.Unix()}},
 			{"INSERT INTO rooms(id,name,created_at) VALUES(?,'private '||?,?)", []any{club, club, now.UTC().Format(time.RFC3339Nano)}},
 			{"INSERT INTO private_rooms(room_id,name,creator_id,link_secret,link_hash,created_at,last_used_at) VALUES(?,'Book club',?,'room-secret',?,?,?)", []any{club, alice, linkHash[:], now.Unix(), now.Unix()}},
 			{"INSERT INTO room_access(identity_id,room_id,granted_at) VALUES(?,?,?)", []any{alice, club, now.Unix()}},
@@ -440,7 +446,7 @@ func TestRoomCommandsListAndWipePrivateRooms(t *testing.T) {
 			t.Errorf("%s = %d, %v; want none", query, n, err)
 		}
 	}
-	if code, _, stderr := runCommand(t, env(vars), "room", "wipe", club); code != 1 || !strings.Contains(stderr, "no private room has the ID") {
+	if code, _, stderr := runCommand(t, env(vars), "room", "wipe", club); code != 1 || !strings.Contains(stderr, "no private room or removed room has the ID") {
 		t.Errorf("wiping the wiped room = %d %q, want it unknown", code, stderr)
 	}
 	if code, _, stderr := runCommand(t, env(vars), "room", "wipe"); code != 2 || stderr == "" {

@@ -75,6 +75,7 @@ type Service struct {
 	publish   func(Room)
 	nameTaken func(identity.Visitor) bool
 	idle      time.Duration
+	restore   time.Duration
 	now       func() time.Time
 	// publishing holds each change from its write until it has published, so
 	// changes are published in the order they are committed.
@@ -115,9 +116,10 @@ func New(db *platform.DB, opts ...Option) *Service {
 	return s
 }
 
-// List returns every ordinary room, in the order they were created.
+// List returns every ordinary room that is not removed, in the order they
+// were created.
 func (s *Service) List(ctx context.Context) ([]Room, error) {
-	rows, err := s.db.Read().QueryContext(ctx, "SELECT id, name FROM rooms WHERE id NOT IN (SELECT room_id FROM private_rooms) ORDER BY id")
+	rows, err := s.db.Read().QueryContext(ctx, "SELECT id, name FROM rooms WHERE id NOT IN (SELECT room_id FROM private_rooms) AND id NOT IN (SELECT room_id FROM removed_rooms) ORDER BY id")
 	if err != nil {
 		return nil, fmt.Errorf("list rooms: %w", err)
 	}
@@ -158,9 +160,9 @@ func (s *Service) Create(ctx context.Context, name string) (Room, error) {
 }
 
 // Rename changes the name of the ordinary room id to name, trimmed. It fails
-// with an ErrInvalidName, ErrNotFound for an unknown room or a private one, or
-// ErrNameTaken when another ordinary room has the name. A room may change the
-// case of its own name.
+// with an ErrInvalidName, ErrNotFound for an unknown room, a removed one or a
+// private one, or ErrNameTaken when another ordinary room has the name. A room
+// may change the case of its own name.
 func (s *Service) Rename(ctx context.Context, id, name string) (Room, error) {
 	name, err := identity.CleanName(name)
 	if err != nil {
@@ -193,10 +195,11 @@ func (s *Service) Rename(ctx context.Context, id, name string) (Room, error) {
 
 // checkNameFree fails with ErrNameTaken when an ordinary room other than
 // exceptID has a name with the same key as name; private room names need not
-// be unique. The rooms are few, so it compares them all; the write
-// transaction keeps another writer from adding one meanwhile.
+// be unique, and a removed room has given its name up. The rooms are few, so
+// it compares them all; the write transaction keeps another writer from
+// adding one meanwhile.
 func checkNameFree(ctx context.Context, tx *sql.Tx, name, exceptID string) error {
-	rows, err := tx.QueryContext(ctx, "SELECT id, name FROM rooms WHERE id <> ? AND id NOT IN (SELECT room_id FROM private_rooms)", exceptID)
+	rows, err := tx.QueryContext(ctx, "SELECT id, name FROM rooms WHERE id <> ? AND id NOT IN (SELECT room_id FROM private_rooms) AND id NOT IN (SELECT room_id FROM removed_rooms)", exceptID)
 	if err != nil {
 		return err
 	}
@@ -228,11 +231,11 @@ func scanRooms(rows *sql.Rows) (rooms []Room, err error) {
 // Authorize is the one check of whether visitor may do action in the room
 // roomID; every handler of a room-scoped request calls it first. A private
 // room is open to the identities with room access to it, and an ordinary room
-// to those with server access. It fails with ErrNotFound for a room that does
-// not exist or is not open to the visitor, which a caller cannot tell apart,
-// and with identity.ErrNameTaken when the visitor would join voice under a
-// name another connected visitor holds. Otherwise the visitor may do
-// everything in the room.
+// to those with server access; a removed room is open to no one. It fails with
+// ErrNotFound for a room that does not exist or is not open to the visitor,
+// which a caller cannot tell apart, and with identity.ErrNameTaken when the
+// visitor would join voice under a name another connected visitor holds.
+// Otherwise the visitor may do everything in the room.
 func (s *Service) Authorize(ctx context.Context, visitor identity.Visitor, roomID string, action Action) error {
 	err := s.checkOpen(ctx, s.db.Read(), visitor.ID, roomID)
 	if err != nil && !errors.Is(err, ErrNotFound) {
@@ -248,10 +251,10 @@ func (s *Service) Authorize(ctx context.Context, visitor identity.Visitor, roomI
 // to the identity identityID, as Authorize describes.
 func (s *Service) checkOpen(ctx context.Context, q identity.Querier, identityID, roomID string) error {
 	var exists, private, access bool
-	err := q.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM rooms WHERE id=?),
-		EXISTS(SELECT 1 FROM private_rooms WHERE room_id=?),
-		EXISTS(SELECT 1 FROM room_access WHERE identity_id=? AND room_id=?)`,
-		roomID, roomID, identityID, roomID).Scan(&exists, &private, &access)
+	err := q.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM rooms WHERE id=?1) AND NOT EXISTS(SELECT 1 FROM removed_rooms WHERE room_id=?1),
+		EXISTS(SELECT 1 FROM private_rooms WHERE room_id=?1),
+		EXISTS(SELECT 1 FROM room_access WHERE identity_id=?2 AND room_id=?1)`,
+		roomID, identityID).Scan(&exists, &private, &access)
 	switch {
 	case err != nil:
 		return err
@@ -273,11 +276,12 @@ func (s *Service) checkOpen(ctx context.Context, q identity.Querier, identityID,
 	return nil
 }
 
-// checkKind fails with ErrNotFound when no room has the ID id, and otherwise
-// reports whether it is private.
+// checkKind fails with ErrNotFound when no room has the ID id or the room is
+// removed, and otherwise reports whether it is private.
 func checkKind(ctx context.Context, q identity.Querier, id string) (private bool, err error) {
 	var exists bool
-	err = q.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM rooms WHERE id=?), EXISTS(SELECT 1 FROM private_rooms WHERE room_id=?)", id, id).Scan(&exists, &private)
+	err = q.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM rooms WHERE id=?1) AND NOT EXISTS(SELECT 1 FROM removed_rooms WHERE room_id=?1),
+		EXISTS(SELECT 1 FROM private_rooms WHERE room_id=?1)`, id).Scan(&exists, &private)
 	if err != nil {
 		return false, err
 	}

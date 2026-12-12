@@ -12,7 +12,7 @@ func (s *server) WipeRoom(ctx context.Context, req api.WipeRoomRequestObject) (a
 	if s.wipes == nil {
 		return nil, errors.New("wiping rooms is not configured")
 	}
-	err := s.wipes.Wipe(ctx, req.Id, rooms.Wiper{CreatorID: currentVisitor(ctx).ID})
+	err := s.wipes.Wipe(ctx, req.Id, rooms.WipeByCreator(currentVisitor(ctx).ID))
 	switch {
 	case errors.Is(err, rooms.ErrNotFound):
 		return api.WipeRoom404JSONResponse{RoomNotFoundJSONResponse: roomNotFound}, nil

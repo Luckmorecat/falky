@@ -214,6 +214,23 @@ func (e Events) RoomAccessEnded(roomID string, reason api.RoomAccessEndedReason,
 	}
 }
 
+// RoomRestored sends room.access.gained for the restored room r to those it
+// is open to again: for a private room, the connections of each of the
+// identities holders, with the room as each sees it; for an ordinary room,
+// every connection the room is open to. No one is in a restored room's voice.
+func (e Events) RoomRestored(r rooms.Room, holders []string) {
+	if !r.Private {
+		body := viewRoom(r, "", participants(nil))
+		e.publishTo(realtime.Event{RoomID: r.ID}, api.EventTypeRoomAccessGained, "", func(p *api.Event_Payload) error {
+			return p.FromRoom(body)
+		})
+		return
+	}
+	for _, id := range holders {
+		e.RoomAccessGained(id, viewRoom(r, id, participants(nil)))
+	}
+}
+
 // RoomWiped tells the live connections of the identities that wiping the
 // private room roomID affected. holders are those whose room access to it the
 // wipe ended, and are sent room.access.ended. removed are the room guests the

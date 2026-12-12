@@ -136,19 +136,21 @@ func sameOriginUncached(w http.ResponseWriter, r *http.Request, origin, kind str
 
 // sessionBody is session as its own browser sees it. Sign-ins answer with it
 // after committing credentials, so a failure to read the identity's markers
-// only leaves them out, and a failure to read the admin flag reports no admin;
-// the admin API checks the flag again on every request.
+// only leaves them out, and a failure to read a permission reports it
+// missing; the admin and overseer APIs check again on every request.
 func (s *server) sessionBody(ctx context.Context, session identity.Session) api.AccountSession {
 	visitor, err := s.visitorBody(ctx, session.Visitor)
 	if err != nil {
 		s.logger.ErrorContext(ctx, "identity markers not read", "identity", session.Visitor.ID, "error", err)
 		visitor = s.visitorFields(session.Visitor, identity.Markers{})
 	}
-	admin, err := s.identity.Admin(ctx, session)
-	if err != nil {
-		s.logger.ErrorContext(ctx, "read admin flag", "error", err)
+	body := api.AccountSession{Visitor: visitor, Kind: api.AccountSessionKind(session.Kind)}
+	if body.Admin, err = s.identity.Can(ctx, session, identity.ManageServer); err != nil {
+		s.logger.ErrorContext(ctx, "read admin permission", "error", err)
 	}
-	body := api.AccountSession{Visitor: visitor, Kind: api.AccountSessionKind(session.Kind), Admin: admin}
+	if body.Overseer, err = s.identity.Can(ctx, session, identity.OverseePrivateRooms); err != nil {
+		s.logger.ErrorContext(ctx, "read overseer permission", "error", err)
+	}
 	if !session.ExpiresAt.IsZero() {
 		expiry := session.ExpiresAt
 		body.ExpiresAt = &expiry

@@ -19,3 +19,5 @@
 @media (max-width: 480px) {
   .admin-confirm > div { flex: none; }
 }
+
+.admin-panel .admin-subhead { margin: 0; padding: 10px var(--gap) 0 18px; font-size: 13px; font-weight: 500; color: var(--text-2); }

@@ -2,6 +2,7 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../api/client';
+import { setState } from '../app/store';
 import { setLanguage, t } from '../strings';
 import { AdminPanel } from './AdminPanel';
 
@@ -9,18 +10,24 @@ const seam = vi.hoisted(() => ({
   api: {
     rooms: vi.fn(), adminAccessLink: vi.fn(), adminInvitations: vi.fn(), adminAccounts: vi.fn(), adminCreateRoom: vi.fn(), adminRenameRoom: vi.fn(),
     adminRotateAccessLink: vi.fn(), adminCreateInvitation: vi.fn(), adminRevokeInvitation: vi.fn(), adminDisableAccount: vi.fn(), adminSetPrivateRooms: vi.fn(),
+    adminRemoveRoom: vi.fn(), adminRemovedRooms: vi.fn(), adminRestoreRoom: vi.fn(),
+    overseerPrivateRooms: vi.fn(), overseerRemovedPrivateRooms: vi.fn(), overseerRemovePrivateRoom: vi.fn(), overseerRestorePrivateRoom: vi.fn(),
+    overseerRoomLink: vi.fn(), overseerReplaceRoomLink: vi.fn(), overseerTakeRoomAccess: vi.fn(), overseerRemoveRoomAccess: vi.fn(), overseerAllowRoomAccess: vi.fn(),
   },
+  gainRoom: vi.fn(),
   reauthenticate: vi.fn(),
   ui: { locked: false, entryOpen: false, run: <T,>(action: () => Promise<T>) => action() },
 }));
 vi.mock('../api/client', async (original) => ({ ...await original<typeof import('../api/client')>(), api: seam.api }));
 vi.mock('../app/controller', () => ({ accessEnded: () => false, currentSessionEpoch: () => 1, refreshMe: vi.fn() }));
 vi.mock('../app/accounts', async (original) => ({ ...await original<typeof import('../app/accounts')>(), reauthenticate: seam.reauthenticate }));
+vi.mock('../app/roomAccess', async (original) => ({ ...await original<typeof import('../app/roomAccess')>(), gainRoom: seam.gainRoom }));
 vi.mock('./AccountFlow', async (original) => ({ ...await original<typeof import('./AccountFlow')>(), useAccountUI: () => seam.ui }));
 
 const proof = () => new ApiError(403, 'recent_proof_required', 'verify');
 const accounts = [
   { id: 'self', name: 'Alex', admin: true, disabled: false, privateRooms: true },
+  { id: 'watch', name: 'Olena', admin: true, overseer: true, disabled: false, privateRooms: false },
   { id: 'sam', name: 'Sam', admin: false, disabled: false, privateRooms: false },
   { id: 'gone', name: 'Kim', admin: false, disabled: true, privateRooms: true },
 ];
@@ -53,6 +60,10 @@ beforeEach(() => {
   seam.api.adminAccessLink.mockResolvedValue('https://falky.test/#k=first');
   seam.api.adminInvitations.mockResolvedValue(invitations);
   seam.api.adminAccounts.mockResolvedValue(accounts);
+  seam.api.adminRemovedRooms.mockResolvedValue({ restoreDays: 7, rooms: [] });
+  seam.api.overseerRemovedPrivateRooms.mockResolvedValue({ restoreDays: 7, rooms: [] });
+  seam.api.overseerPrivateRooms.mockResolvedValue([]);
+  setState({ accountSession: null, visitor: null });
   seam.reauthenticate.mockResolvedValue({});
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });
@@ -172,10 +183,17 @@ it('disables an account only after naming it and saying it is permanent, never a
 it('allows private rooms per account without confirmation and only marks a disabled account', async () => {
   await render();
   const switches = [...host.querySelectorAll<HTMLInputElement>('input[role="switch"]')];
-  expect(switches.map(s => s.getAttribute('aria-label'))).toEqual(['Alex may create private rooms', 'Sam may create private rooms']);
+  expect(switches.map(s => s.getAttribute('aria-label'))).toEqual(['Alex may create private rooms', 'Olena may create private rooms', 'Sam may create private rooms']);
   expect(shown('Disabled · May create private rooms')).toBe(true);
-  await act(async () => switches[1]!.click());
+  await act(async () => switches[2]!.click());
   expect(seam.api.adminSetPrivateRooms).toHaveBeenCalledWith('sam', true);
+});
+
+it('marks an overseer apart from an admin and offers to disable neither', async () => {
+  await render();
+  const marks = [...host.querySelectorAll('.admin-account')].map(row => [row.querySelector('strong')?.textContent, row.querySelector('.set-note')?.textContent ?? '']);
+  expect(marks).toEqual([['Alex', 'Admin'], ['Olena', 'Overseer'], ['Sam', ''], ['Kim', 'Disabled · May create private rooms']]);
+  expect(buttons().filter(b => b.textContent === 'Disable')).toHaveLength(1);
 });
 
 it('after verifying, shows a failed reload with a way to try again instead of asking to verify', async () => {
@@ -297,5 +315,146 @@ describe('a new invitation link stays until the server says it is used or revoke
     expect(links()).toContain(created.link);
     expect(shown('Your last change was not made')).toBe(false);
     expect(seam.api.adminCreateInvitation).toHaveBeenCalledTimes(1);
+  });
+});
+
+const dayOf = (at: string) => new Date(at).toLocaleDateString(t.locale, { day: 'numeric', month: 'long', year: 'numeric' });
+const alerts = () => [...host.querySelectorAll('[role="alert"]')].filter(visible).map(e => e.textContent);
+const self = { id: 'self', name: 'Alex', nameTaken: false, colour: { visitorId: 'self', palette: 'sky' as const, revision: 1 } };
+function signedIn(overseer: boolean) {
+  setState({ visitor: self, accountSession: { visitor: self, kind: 'account', expiresAt: '2099-01-01T00:00:00Z', admin: true, ...(overseer ? { overseer: true } : {}) } });
+}
+
+describe('removing and restoring ordinary rooms', () => {
+  it('removes a room only after a confirmation naming how long it stays restorable and that it is then wiped for good', async () => {
+    seam.api.adminRemovedRooms.mockResolvedValue({ restoreDays: 3, rooms: [] });
+    await render();
+    await click('Remove: Lounge');
+    expect(shown('Remove “Lounge”?')).toBe(true);
+    expect(shown('For 3 days any admin can restore it with its messages and images; then it’s wiped for good.')).toBe(true);
+    expect(seam.api.adminRemoveRoom).not.toHaveBeenCalled();
+    await click('Cancel');
+    expect(shown('Remove “Lounge”?')).toBe(false);
+    await click('Remove: Lounge');
+    seam.api.rooms.mockResolvedValue([]);
+    await click('Remove room');
+    expect(seam.api.adminRemoveRoom).toHaveBeenCalledWith('lounge');
+    expect(shown(t.admin.noRooms)).toBe(true);
+  });
+
+  it('lists removed rooms with the day each is wiped for good, and restores one', async () => {
+    const wipesAt = '2026-12-18T12:00:00Z';
+    seam.api.adminRemovedRooms.mockResolvedValue({ restoreDays: 7, rooms: [{ id: 'games', name: 'Games', removedAt: '2026-12-11T12:00:00Z', wipesAt }] });
+    seam.api.adminRestoreRoom.mockResolvedValue({ id: 'games', name: 'Games' });
+    await render();
+    expect(shown(`Wiped for good on ${dayOf(wipesAt)}`)).toBe(true);
+    await click('Restore: Games');
+    expect(seam.api.adminRestoreRoom).toHaveBeenCalledWith('games', undefined);
+  });
+
+  it('asks for a new name when the removed room’s name is taken, then restores it under that name', async () => {
+    seam.api.adminRemovedRooms.mockResolvedValue({ restoreDays: 7, rooms: [{ id: 'old', name: 'Lounge', removedAt: '2026-12-11T12:00:00Z', wipesAt: '2026-12-18T12:00:00Z' }] });
+    seam.api.adminRestoreRoom.mockRejectedValueOnce(new ApiError(409, 'name_taken', 'taken')).mockResolvedValueOnce({ id: 'old', name: 'Old lounge' });
+    await render();
+    await click('Restore: Lounge');
+    expect(alerts()).toEqual([t.admin.nameTaken]);
+    const input = host.querySelector<HTMLInputElement>('input[aria-invalid="true"]')!;
+    expect(host.querySelector(`label[for="${input.id}"]`)?.textContent).toBe('“Lounge” is taken. Restore the room under a new name');
+    await type(input, 'Old lounge');
+    await click('Restore');
+    expect(seam.api.adminRestoreRoom).toHaveBeenLastCalledWith('old', 'Old lounge');
+  });
+
+  it('shows no private rooms group to an admin who is not an overseer', async () => {
+    signedIn(false);
+    await render();
+    expect(seam.api.overseerPrivateRooms).not.toHaveBeenCalled();
+    expect(shown('Every private room on this server')).toBe(false);
+  });
+});
+
+describe('overseeing private rooms', () => {
+  const club = {
+    id: 'club', name: 'Book club', creator: { visitorId: 'sam', name: 'Sam' }, lastUsedAt: '2026-12-10T12:00:00Z', wipesAt: '2027-01-09T12:00:00Z',
+    access: [
+      { visitorId: 'sam', name: 'Sam', kind: 'account' as const, grantedAt: '2026-11-01T12:00:00Z', roomCreator: true },
+      { visitorId: 'jo', name: 'Jo', kind: 'room_guest' as const, grantedAt: '2026-11-20T12:00:00Z', roomCreator: false },
+    ],
+    blocked: [{ visitorId: 'lee', name: 'Lee', kind: 'guest' as const, blockedAt: '2026-12-01T12:00:00Z' }],
+  };
+  beforeEach(() => {
+    signedIn(true);
+    seam.api.overseerPrivateRooms.mockResolvedValue([club]);
+    seam.api.overseerRoomLink.mockResolvedValue({ url: 'https://falky.test/#room=first' });
+    seam.api.overseerReplaceRoomLink.mockResolvedValue({ url: 'https://falky.test/#room=second' });
+  });
+
+  it('lists every private room with its room creator and last use', async () => {
+    await render();
+    expect(shown('Room creator: Sam · last used ' + dayOf(club.lastUsedAt))).toBe(true);
+    expect(shown('Jo')).toBe(false);
+  });
+
+  it('shows the room link and replaces it only after the confirmation', async () => {
+    await render();
+    await click('Manage: Book club');
+    expect(button('Manage: Book club')?.getAttribute('aria-expanded')).toBe('true');
+    expect(links()).toContain('https://falky.test/#room=first');
+    await click('Replace link');
+    expect(shown('Replace the room link?')).toBe(true);
+    expect(seam.api.overseerReplaceRoomLink).not.toHaveBeenCalled();
+    expect(button('Remove Jo’s room access')).toBeDefined();
+    seam.api.overseerPrivateRooms.mockResolvedValue([{ ...club, access: [club.access[0]] }]);
+    await click('Replace link');
+    expect(seam.api.overseerReplaceRoomLink).toHaveBeenCalledWith('club');
+    expect(links()).toContain('https://falky.test/#room=second');
+    expect(button('Remove Jo’s room access')).toBeUndefined();
+  });
+
+  it('shows the access list with Remove for all but the room creator, and the blocked list with Allow again', async () => {
+    await render();
+    await click('Manage: Book club');
+    expect(shown('Room creator · since ' + dayOf('2026-11-01T12:00:00Z'))).toBe(true);
+    expect(shown('Room guest · since ' + dayOf('2026-11-20T12:00:00Z'))).toBe(true);
+    expect(button('Remove Sam’s room access')).toBeUndefined();
+    await click('Remove Jo’s room access');
+    expect(seam.api.overseerRemoveRoomAccess).toHaveBeenCalledWith('club', 'jo');
+    expect(shown('Guest · blocked ' + dayOf('2026-12-01T12:00:00Z'))).toBe(true);
+    await click('Allow Lee again');
+    expect(seam.api.overseerAllowRoomAccess).toHaveBeenCalledWith('club', 'lee');
+  });
+
+  it('takes room access and puts the room in the overseer’s rooms, offering it only while they lack it', async () => {
+    const room = { id: 'club', name: 'Book club', occupancy: [], private: true };
+    seam.api.overseerTakeRoomAccess.mockResolvedValue(room);
+    await render();
+    await click('Manage: Book club');
+    seam.api.overseerPrivateRooms.mockResolvedValue([{ ...club, access: [...club.access, { visitorId: 'self', name: 'Alex', kind: 'account', grantedAt: '2026-12-11T12:00:00Z', roomCreator: false }] }]);
+    await click('Take room access');
+    expect(seam.api.overseerTakeRoomAccess).toHaveBeenCalledWith('club');
+    expect(seam.gainRoom).toHaveBeenCalledWith(room);
+    expect(shown('You have room access to “Book club” now.')).toBe(true);
+    expect(button('Take room access')).toBeUndefined();
+  });
+
+  it('removes a private room only after a confirmation naming the restore period, and restores a removed one', async () => {
+    seam.api.overseerRemovedPrivateRooms.mockResolvedValue({ restoreDays: 5, rooms: [{ id: 'studio', name: 'Studio', creator: { visitorId: 'robin', name: 'Robin' }, removedAt: '2026-12-10T12:00:00Z', wipesAt: '2026-12-15T12:00:00Z' }] });
+    await render();
+    expect(shown('Room creator: Robin · wiped for good on ' + dayOf('2026-12-15T12:00:00Z'))).toBe(true);
+    await click('Manage: Book club');
+    await click('Remove: Book club');
+    expect(shown('For 5 days an overseer can restore it with everything in it; then it’s wiped for good.')).toBe(true);
+    await click('Remove room');
+    expect(seam.api.overseerRemovePrivateRoom).toHaveBeenCalledWith('club');
+    await click('Restore: Studio');
+    expect(seam.api.overseerRestorePrivateRoom).toHaveBeenCalledWith('studio');
+  });
+
+  it('says why a change was refused next to the room', async () => {
+    seam.api.overseerRemoveRoomAccess.mockRejectedValueOnce(new ApiError(404, 'room_access_not_found', 'gone'));
+    await render();
+    await click('Manage: Book club');
+    await click('Remove Jo’s room access');
+    expect(alerts()).toEqual(['They no longer have room access to this room.']);
   });
 });

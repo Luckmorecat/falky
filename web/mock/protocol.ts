@@ -1,7 +1,7 @@
 /** Dev-only simulator protocol. Public API responses retain the generated contract. */
 import type { components } from '../src/api/schema.gen';
 export type Schema = components['schemas'];
-export const scenarios = ['populated', 'account', 'entry', 'quiet', 'remote-share', 'same-person', 'signed-out', 'private-room', 'room-guest', 'room-link', 'admin'] as const;
+export const scenarios = ['populated', 'account', 'entry', 'quiet', 'remote-share', 'same-person', 'signed-out', 'private-room', 'room-guest', 'room-link', 'admin', 'overseer'] as const;
 export type Scenario = (typeof scenarios)[number];
 export interface MockPeer {
   connectionId: string;
@@ -33,8 +33,13 @@ export interface MockPrivateRoom {
   creatorId: string;
   secret: string;
   link: string;
-  /** Identities with room access, the room creator included. */
+  /** Identities with room access, the room creator included, in the order they gained it. */
   access: string[];
+  createdAt: string;
+  /** When each identity gained room access; one missing gained it when the room was created. */
+  grantedAt: Record<string, string>;
+  /** Identities whose room access was removed; the room link no longer lets them in. */
+  blocked: { visitorId: string; at: string }[];
 }
 export interface MockState {
   instanceId: string;
@@ -71,4 +76,8 @@ export type MockAction =
   | { type: 'private-room'; name: string }
   /** The room creator replaces the room link, or wipes the room, from elsewhere. */
   | { type: 'replace-room-link'; roomId: string }
-  | { type: 'wipe-room'; roomId: string };
+  | { type: 'wipe-room'; roomId: string }
+  /** An admin, or for a private room an overseer, removes the room from elsewhere. */
+  | { type: 'remove-room'; roomId: string }
+  /** The room creator removes this session's identity's room access from elsewhere. */
+  | { type: 'remove-access'; roomId: string };
