@@ -71,10 +71,10 @@ func attachmentServed(t *testing.T, p publicServer, b browser, id string) bool {
 	var served []bool
 	for _, path := range []string{"/api/attachments/" + id, "/api/attachments/" + id + "/content"} {
 		status, _, body := attachmentRequest(t, p, b.http, http.MethodGet, path, "", nil)
-		switch {
-		case status == http.StatusOK:
+		switch status {
+		case http.StatusOK:
 			served = append(served, true)
-		case status == http.StatusNotFound:
+		case http.StatusNotFound:
 			served = append(served, false)
 		default:
 			t.Fatalf("GET %s = %d %s, want 200 or 404", path, status, body)
