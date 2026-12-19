@@ -23,6 +23,8 @@ interface View {
 const MAX_SCALE = 4;
 const STEP = 2.5;
 const at1: View = { scale: 1, x: 0, y: 0 };
+/** How far back a flick's speed is measured, so a slow drag that ends in a flick still counts. */
+const FLICK_WINDOW = 80;
 
 const timeOf = (iso: string) => new Date(iso).toLocaleString(t.locale, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
 
@@ -80,7 +82,7 @@ export function Lightbox({ items, startId, onClose }: { items: ViewerItem[]; sta
   const tracking = useRef(false);
   if (!tracking.current) viewRef.current = view;
   const pointers = useRef(new Map<number, { x: number; y: number }>());
-  const gesture = useRef<{ kind: 'none' | 'pan' | 'swipe' | 'dismiss' | 'pinch' | 'undecided'; startX: number; startY: number; view: View; dist: number; moved: number; time: number }>({ kind: 'none', startX: 0, startY: 0, view: at1, dist: 0, moved: 0, time: 0 });
+  const gesture = useRef<{ kind: 'none' | 'pan' | 'swipe' | 'dismiss' | 'pinch' | 'undecided'; startX: number; startY: number; view: View; dist: number; moved: number; time: number; samples: { x: number; y: number; t: number }[] }>({ kind: 'none', startX: 0, startY: 0, view: at1, dist: 0, moved: 0, time: 0, samples: [] });
   const opened = useRef(false);
 
   const index = Math.max(0, items.findIndex((i) => i.attachment.id === currentId));
@@ -243,7 +245,8 @@ export function Lightbox({ items, startId, onClose }: { items: ViewerItem[]; sta
   });
 
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0 || closing) return;
+    // Two fingers make a pinch; a third would swap the pair it is measured from.
+    if (e.button !== 0 || closing || pointers.current.size >= 2) return;
     (e.target as Element).setPointerCapture?.(e.pointerId);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     const g = gesture.current;
@@ -261,6 +264,7 @@ export function Lightbox({ items, startId, onClose }: { items: ViewerItem[]; sta
     g.view = viewRef.current;
     g.moved = 0;
     g.time = performance.now();
+    g.samples = [{ x: e.clientX, y: e.clientY, t: g.time }];
   };
 
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -277,6 +281,9 @@ export function Lightbox({ items, startId, onClose }: { items: ViewerItem[]; sta
     const dx = e.clientX - g.startX;
     const dy = e.clientY - g.startY;
     g.moved = Math.max(g.moved, Math.hypot(dx, dy));
+    const now = performance.now();
+    g.samples.push({ x: e.clientX, y: e.clientY, t: now });
+    while (g.samples.length > 2 && now - g.samples[0]!.t > FLICK_WINDOW) g.samples.shift();
     if (g.kind === 'undecided' && g.moved > 8) {
       g.kind = Math.abs(dx) > Math.abs(dy) ? (count > 1 ? 'swipe' : 'none') : dy > 0 ? 'dismiss' : 'none';
       if (g.kind !== 'none') setDragging(true);
@@ -307,7 +314,12 @@ export function Lightbox({ items, startId, onClose }: { items: ViewerItem[]; sta
     }
     const dx = e.clientX - g.startX;
     const dy = e.clientY - g.startY;
-    const fast = Math.abs(dx) / Math.max(1, performance.now() - g.time) > 0.5;
+    // Speed at release, over the last few events, not averaged over the whole drag.
+    const first = g.samples[0] ?? { x: g.startX, y: g.startY, t: g.time };
+    const span = Math.max(1, performance.now() - first.t);
+    const vx = (e.clientX - first.x) / span;
+    const vy = (e.clientY - first.y) / span;
+    const fast = Math.abs(vx) > 0.5;
     setDragging(false);
     if (g.kind === 'pan') commit(viewRef.current);
     if (g.kind === 'swipe') {
@@ -315,7 +327,7 @@ export function Lightbox({ items, startId, onClose }: { items: ViewerItem[]; sta
       if (dx < -70 || (fast && dx < -20)) go(1);
       else if (dx > 70 || (fast && dx > 20)) go(-1);
     } else if (g.kind === 'dismiss') {
-      if (dy > 110 || (dy > 40 && dy / Math.max(1, performance.now() - g.time) > 0.5)) close();
+      if (dy > 110 || (dy > 40 && vy > 0.5)) close();
       else {
         commit(at1);
         if (bg.current) bg.current.style.opacity = '';
