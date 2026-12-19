@@ -1,5 +1,8 @@
 .seg.fit button { font-size: 13px; }
-.seg { display: flex; gap: 2px; padding: 3px; border-radius: calc(24px * var(--corner)); background: var(--raised); }
-.seg button { flex: 1; min-width: 0; height: 40px; border-radius: calc(20px * var(--corner)); font-size: 14px; color: var(--text-2); white-space: nowrap; transition: background-color 160ms ease, color 160ms ease; }
+.seg { --seg-pad: 3px; --seg-gap: 2px; --seg-r: calc(20px * var(--corner)); position: relative; display: flex; gap: var(--seg-gap); padding: var(--seg-pad); border-radius: calc(var(--seg-r) + var(--seg-pad)); background: var(--raised); }
+.seg button { flex: 1; min-width: 0; height: 40px; border-radius: var(--seg-r); font-size: 14px; color: var(--text-2); white-space: nowrap; transition: background-color 160ms ease, color 160ms ease; }
 @media (hover:hover) and (pointer:fine) { .seg button:hover { color: var(--text); } }
-.seg button[aria-pressed="true"] { background: var(--invert); color: var(--on-invert); }
+.seg-pill { position: absolute; inset: 0; display: flex; gap: inherit; padding: inherit; border-radius: inherit; background: var(--invert); pointer-events: none;
+  transition: clip-path 250ms var(--ease-in-out), opacity 160ms ease; }
+.seg .seg-pill button { color: var(--on-invert); }
+.seg-pill[data-empty] { opacity: 0; }
