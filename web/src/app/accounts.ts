@@ -5,7 +5,7 @@ import { clearEntryLinks } from './entryLinks';
 import { getState } from './store';
 
 export class AccountFlowError extends Error {
-  constructor(readonly code: 'busy' | 'stale' | 'invalid_response' | 'outcome_unknown', readonly cause?: unknown) {
+  constructor(readonly code: 'busy' | 'stale' | 'invalid_response' | 'outcome_unknown' | 'passkey_not_accepted', readonly cause?: unknown) {
     super(code);
     this.name = 'AccountFlowError';
   }
@@ -82,7 +82,14 @@ async function enroll(context: AccountFlowContext, begin: () => Promise<AccountC
 }
 
 export function authenticate(signal?: AbortSignal): Promise<AccountEnrollment> {
-  return flow(signal, (context) => enroll(context, () => api.beginAuthentication(context.signal), (body) => api.finishAuthentication(body), false));
+  return flow(signal, async (context) => {
+    try { return await enroll(context, () => api.beginAuthentication(context.signal), (body) => api.finishAuthentication(body), false); }
+    catch (error) {
+      // At sign-in the server's invalid_proof means a removed passkey or an expired prompt, not an invitation or recovery kit.
+      if (error && typeof error === 'object' && 'code' in error && error.code === 'invalid_proof') throw new AccountFlowError('passkey_not_accepted', error);
+      throw error;
+    }
+  });
 }
 export function register(invitation: string, name: string, label?: string, signal?: AbortSignal): Promise<PendingEnrollment> {
   return flow(signal, async (context) => {
