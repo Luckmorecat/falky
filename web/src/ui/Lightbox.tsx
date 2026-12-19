@@ -176,7 +176,7 @@ export function Lightbox({ items, startId, onClose }: { items: ViewerItem[]; sta
   };
 
   /** The view zoomed to `scale`, keeping the point under the cursor where it is. */
-  const zoomed = (from: View, scale: number, clientX?: number, clientY?: number): View => {
+  const zoomedView = (from: View, scale: number, clientX?: number, clientY?: number): View => {
     const box = stage.current?.getBoundingClientRect();
     const next = Math.min(MAX_SCALE, Math.max(1, scale));
     if (!box || clientX === undefined || clientY === undefined) return clamp({ ...from, scale: next, ...(next === 1 ? { x: 0, y: 0 } : {}) });
@@ -185,7 +185,7 @@ export function Lightbox({ items, startId, onClose }: { items: ViewerItem[]; sta
     const k = next / from.scale;
     return clamp({ scale: next, x: px - (px - from.x) * k, y: py - (py - from.y) * k });
   };
-  const zoomAt = (scale: number, clientX?: number, clientY?: number) => setView(zoomed(viewRef.current, scale, clientX, clientY));
+  const zoomAt = (scale: number, clientX?: number, clientY?: number) => setView(zoomedView(viewRef.current, scale, clientX, clientY));
 
   /** Moves the picture under a finger straight on the element, with no render per pointer event. */
   const track = (v: View) => {
@@ -271,7 +271,7 @@ export function Lightbox({ items, startId, onClose }: { items: ViewerItem[]; sta
       const [a, b] = [...pointers.current.values()];
       const dist = Math.hypot(a!.x - b!.x, a!.y - b!.y);
       const mid = { x: (a!.x + b!.x) / 2, y: (a!.y + b!.y) / 2 };
-      track(zoomed(g.view, g.view.scale * (dist / g.dist), mid.x, mid.y));
+      track(zoomedView(g.view, g.view.scale * (dist / g.dist), mid.x, mid.y));
       return;
     }
     const dx = e.clientX - g.startX;
