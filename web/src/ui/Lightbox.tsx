@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import type { Attachment } from '../api/client';
 import { formatBytes } from '../chat/gallery';
 import { useAttachmentImage } from '../chat/images';
+import { effectsReduced } from '../fx/ticker';
 import { t } from '../strings';
 import { Icon } from './Icon';
 import { IconButton } from './IconButton';
@@ -25,10 +26,6 @@ const STEP = 2.5;
 const at1: View = { scale: 1, x: 0, y: 0 };
 
 const timeOf = (iso: string) => new Date(iso).toLocaleString(t.locale, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
-
-function calm(): boolean {
-  return matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.classList.contains('reduced');
-}
 
 /** The picture's place in the chat, if it is still on screen. */
 function originOf(id: string): HTMLElement | null {
@@ -102,9 +99,9 @@ export function Lightbox({ items, startId, onClose }: { items: ViewerItem[]; sta
       opened.current = true;
       const from = originOf(startId);
       const to = target.getBoundingClientRect();
-      bg.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: calm() ? 1 : 220, easing: 'ease' });
-      if (calm() || !from || !to.width) {
-        target.animate([{ opacity: 0, transform: 'scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: calm() ? 1 : 200, easing: 'cubic-bezier(.23,1,.32,1)' });
+      bg.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: effectsReduced() ? 1 : 220, easing: 'ease' });
+      if (effectsReduced() || !from || !to.width) {
+        target.animate([{ opacity: 0, transform: 'scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: effectsReduced() ? 1 : 200, easing: 'cubic-bezier(.23,1,.32,1)' });
         return;
       }
       const start = flip(from, to);
@@ -124,7 +121,7 @@ export function Lightbox({ items, startId, onClose }: { items: ViewerItem[]; sta
     const target = frame.current;
     const finish = () => onClose();
     const back = item ? originOf(item.attachment.id) : null;
-    const quick = calm();
+    const quick = effectsReduced();
     bg.current?.animate([{ opacity: Number(getComputedStyle(bg.current).opacity) }, { opacity: 0 }], { duration: quick ? 1 : 220, easing: 'ease', fill: 'forwards' });
     const pic = img.current;
     // The picture itself goes back, from wherever a drag or a zoom has left it.
@@ -157,7 +154,7 @@ export function Lightbox({ items, startId, onClose }: { items: ViewerItem[]; sta
     setCurrentId(next.attachment.id);
     setView(at1);
     const target = frame.current;
-    if (target && !calm()) {
+    if (target && !effectsReduced()) {
       target.getAnimations().forEach((a) => a.cancel());
       target.animate([{ transform: `translateX(${delta * 48}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 240, easing: 'cubic-bezier(.23,1,.32,1)' });
     }
