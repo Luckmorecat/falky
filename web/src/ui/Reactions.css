@@ -12,7 +12,10 @@
   100% { opacity: 0; scale: .9; rotate: var(--tilt, 0deg); translate: calc(-50% + var(--drift, 0px)) -62cqh; }
 }
 
+/* With less motion a reaction fades in place instead of flying. It must still play: the global
+   `animation: none !important` in styles.css would leave it invisible and never fire animationend. */
 @media (prefers-reduced-motion: reduce) {
-  .t-react span { animation: react-fade 1400ms ease forwards; }
-  @keyframes react-fade { 0%, 100% { opacity: 0; } 15%, 75% { opacity: 1; } }
+  .t-react span { animation: react-fade 1400ms ease forwards !important; }
 }
+.reduced .t-react span { animation: react-fade 1400ms ease forwards !important; }
+@keyframes react-fade { 0%, 100% { opacity: 0; } 15%, 75% { opacity: 1; } }
