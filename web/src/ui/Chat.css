@@ -44,6 +44,8 @@
 /* Shown on hover with a mouse, always on touch: a small door-knock beside the name. */
 .msg-knock { width: 24px; height: 24px; margin-left: 2px; border-radius: var(--round); display: grid; place-items: center; color: var(--text-2); opacity: .7; transition: opacity 120ms ease, background-color 120ms ease; }
 .msg-knock svg.i { width: 15px; height: 15px; }
+/* A finger needs about 44px: the hit area grows past the 24px button without changing how it looks. */
+@media (pointer: coarse) { .msg-knock { position: relative; } .msg-knock::before { content: ""; position: absolute; inset: -10px; border-radius: inherit; } }
 @media (hover:hover) and (pointer:fine) {
   .msg-knock { opacity: 0; }
   .msg:hover .msg-knock, .msg-knock:focus-visible { opacity: 1; }
