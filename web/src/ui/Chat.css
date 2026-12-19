@@ -133,6 +133,8 @@
 .field:focus-within { background: color-mix(in oklch, var(--text) 12%, transparent); }
 .field textarea { flex: 1; min-width: 0; background: none; border: 0; outline: 0; resize: none; padding: 9px 6px 9px 12px; max-height: 140px; line-height: 22px; field-sizing: content; }
 .field textarea::placeholder { color: var(--text-3); }
+/* iOS zooms the page into a field whose text is under 16px, so touch screens get 16px fields. */
+@media (pointer: coarse) { .field textarea { font-size: 16px; } }
 .field .ib { background: transparent; }
 .send { background: var(--invert) !important; color: var(--on-invert); transition: opacity 140ms ease, transform 180ms var(--ease-out); }
 .send[disabled] { opacity: 0; transform: scale(.8); pointer-events: none; }
