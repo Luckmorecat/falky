@@ -117,3 +117,14 @@ it('does not return a recovery phrase for pairing with a captured ID if the cook
   });
   await expect(regenerateRecovery()).rejects.toMatchObject({ code: 'stale' });
 });
+
+it('reports a passkey the server no longer accepts at sign-in as a sign-in problem, not an invitation problem', async () => {
+  const { authenticate } = await import('./accounts');
+  vi.stubGlobal('fetch', async (path: string) => {
+    if (path.endsWith('/session')) return Response.json({ visitor: { id: 'owner' }, kind: 'account' });
+    if (path.endsWith('/finish')) return new Response(JSON.stringify({ code: 'invalid_proof', message: 'expired' }), { status: 403 });
+    return Response.json({ id: 'ceremony', expiresAt: '2026-11-11T00:05:00Z', options: { publicKey: { challenge: 'AQ' } } });
+  });
+  vi.stubGlobal('navigator', { credentials: { get: async () => ({ id: 'key', rawId: new Uint8Array([1]).buffer, type: 'public-key', response: { clientDataJSON: new Uint8Array([2]).buffer, authenticatorData: new Uint8Array([3]).buffer, signature: new Uint8Array([4]).buffer, userHandle: null }, getClientExtensionResults: () => ({}) }) } });
+  await expect(authenticate()).rejects.toMatchObject({ code: 'passkey_not_accepted' });
+});

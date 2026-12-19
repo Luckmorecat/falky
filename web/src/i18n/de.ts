@@ -171,6 +171,7 @@ export const de: Strings = {
       stale: 'Der Zugang hat sich während des Vorgangs geändert. Versuche es erneut.',
       invalid_response: 'Der Server hat unerwartet geantwortet. Stelle deine Sitzung wieder her, bevor du es erneut versuchst.',
       invalid_request: 'Prüfe die angegebenen Werte und versuche es erneut.',
+      passkey_not_accepted: 'Mit diesem Passkey konnte keine Anmeldung erfolgen. Vielleicht wurde er aus deinem Konto entfernt, oder die Abfrage hat zu lange gewartet. Versuch es erneut oder wähle einen anderen Passkey.',
     },
   },
   locale: 'de-DE',
