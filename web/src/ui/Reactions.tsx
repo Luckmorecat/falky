@@ -1,4 +1,5 @@
 import { type CSSProperties, useEffect, useState } from 'react';
+import { effectsReduced } from '../fx/ticker';
 import { emojiOf, onReaction } from '../voice/reactions';
 import './Reactions.css';
 
@@ -19,7 +20,7 @@ const spread = (range: number) => (Math.random() * 2 - 1) * range;
 
 /** The first of a burst rises straight and large; the rest scatter around it, smaller and later. */
 function burst(emoji: string): Flying[] {
-  const count = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : PER_PRESS;
+  const count = effectsReduced() ? 1 : PER_PRESS;
   return Array.from({ length: count }, (_, i) => ({
     key: nextKey++,
     emoji,
