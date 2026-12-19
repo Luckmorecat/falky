@@ -34,6 +34,9 @@
 }
 /* Safari has no corner-shape: a plain arc of the same radius looks far rounder than the superellipse, so every radius shrinks to the nearest plain one. */
 @supports not (corner-shape: superellipse(2)) { :root { --round: 32%; --corner: .64; } }
+/* Unfolding the rooms is one gesture: the list, the stage stepping back and the chevron share this move, on the drawer curve out and quicker back. */
+:root { --rooms-move: 220ms var(--ease-out); }
+.rooms-open { --rooms-move: 280ms var(--ease-drawer); }
 [data-theme="light"] {
   color-scheme: light;
   --neutral: 0 0;
