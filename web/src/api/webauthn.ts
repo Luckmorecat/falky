@@ -1,7 +1,7 @@
 export type CredentialJSON = Record<string, unknown>;
 
 export class CredentialError extends Error {
-  constructor(readonly code: 'cancelled' | 'unsupported' | 'rejected' | 'invalid_options') {
+  constructor(readonly code: 'cancelled' | 'unsupported' | 'rejected' | 'invalid_options' | 'credential_exists') {
     super(code);
     this.name = 'CredentialError';
   }
@@ -49,6 +49,8 @@ function browserError(error: unknown, signal?: AbortSignal): never {
   if (error instanceof CredentialError) throw error;
   if (signal?.aborted || (error && typeof error === 'object' && 'name' in error && (error.name === 'NotAllowedError' || error.name === 'AbortError'))) throw new CredentialError('cancelled');
   if (error && typeof error === 'object' && 'name' in error && error.name === 'NotSupportedError') throw new CredentialError('unsupported');
+  // The authenticator already holds a passkey from excludeCredentials, i.e. one for this account.
+  if (error && typeof error === 'object' && 'name' in error && error.name === 'InvalidStateError') throw new CredentialError('credential_exists');
   throw new CredentialError('rejected');
 }
 
