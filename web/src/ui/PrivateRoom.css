@@ -28,6 +28,8 @@
 .room-dialog-go { background: var(--invert); color: var(--on-invert); font-weight: 600; }
 .room-dialog-field, .room-link { display: grid; gap: 8px; margin-top: 18px; font-size: 13px; color: var(--text-2); }
 .room-dialog-field input { width: 100%; height: 46px; border: 0; border-radius: var(--room-dialog-inner); background: var(--fill); color: var(--text); padding: 0 16px; font-size: 15px; outline-offset: 0; }
+/* iOS zooms the page into a field whose text is under 16px, so touch screens get 16px fields. */
+@media (pointer: coarse) { .room-dialog-field input { font-size: 16px; } }
 
 /* The copy button sits inside the link's plate, so the plate's radius is the button's plus the inset. */
 .room-link-plate { --room-link-inset: 5px; display: flex; align-items: center; gap: 6px; padding: var(--room-link-inset) var(--room-link-inset) var(--room-link-inset) 16px;
