@@ -33,3 +33,8 @@ it('reports cancellation and unsupported browsers as distinct retryable errors',
   vi.stubGlobal('navigator', {});
   await expect(getCredential({ publicKey: { challenge: 'AQ' } })).rejects.toMatchObject({ code: 'unsupported' });
 });
+
+it('reports a passkey this authenticator already holds for the account as credential_exists', async () => {
+  vi.stubGlobal('navigator', { credentials: { create: async () => { throw new DOMException('exists', 'InvalidStateError'); } } });
+  await expect(createCredential({ publicKey: { challenge: 'AQ', user: { id: 'AQI', name: 'Alex', displayName: 'Alex' }, rp: { name: 'Falky' }, pubKeyCredParams: [], excludeCredentials: [{ type: 'public-key', id: '_w' }] } })).rejects.toMatchObject({ code: 'credential_exists' });
+});

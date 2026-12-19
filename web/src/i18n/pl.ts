@@ -162,7 +162,7 @@ export const pl: Strings = {
       rejected: 'Nie udało się użyć klucza dostępu. Spróbuj ponownie albo użyj innego.',
       invalid_options: 'Nie udało się uruchomić klucza dostępu. Spróbuj ponownie.',
       invalid_proof: 'To zaproszenie albo dowód odzyskiwania jest nieważny lub wygasł. Sprawdź zestaw albo poproś o nowy link.',
-      credential_exists: 'Ten klucz dostępu jest już zarejestrowany. Wybierz inny.',
+      credential_exists: 'To urządzenie lub menedżer haseł ma już klucz dostępu do twojego konta. Aby dodać kolejny, wybierz inne urządzenie, inny menedżer haseł albo klucz bezpieczeństwa.',
       recent_proof_required: 'Potwierdzenie wygasło. Spróbuj zmiany ponownie i potwierdź kluczem dostępu.',
       last_passkey: 'Ostatniego klucza dostępu nie można usunąć. Najpierw dodaj inny, potem odśwież.',
       origin_forbidden: 'Ten adres strony jest niedozwolony. Otwórz oryginalny adres Falky.',
