@@ -4,8 +4,9 @@ import { effectsReduced, FRAME_INTERVAL, onTick } from './ticker';
 /**
  * Draws every orb on one hidden WebGL context, then copies each result to the
  * orb's own canvas: browsers allow few contexts, and Falky runs next to games.
- * Someone silent is redrawn a few times a second, someone hidden not at all;
- * only a voice gets every frame.
+ * Someone silent is redrawn a few times a second, and a voice as often as the
+ * eye can follow. Someone hidden is redrawn only when their picture is wrong,
+ * as after a change of theme.
  *
  * An orb takes two passes. The flowing colours are most of the work and are
  * soft, so they are worked out small; the outline, the light and the grain are
@@ -21,12 +22,8 @@ export type OrbLook = 'flat' | 'volume';
 
 /** The most pixels an orb is drawn at; its shapes are soft, so more shows nothing. */
 const MAX_SIZE: Record<OrbLook, number> = { flat: 512, volume: 768 };
-/**
- * The shared canvas grows and shrinks in steps to hold every orb on the page side
- * by side, up to a limit that still takes the largest one.
- */
+/** The shared canvas is a square, as many of these steps wide as the largest orb on the page needs. */
 const SHEET_STEP = 128;
-const SHEET_LIMIT = 1024;
 const IDLE_INTERVAL = 1 / 15;
 
 /** How much bigger than the shape a `volume` canvas is; ui/Orb.css makes it so. */
@@ -386,7 +383,7 @@ interface LiveOrb extends OrbOptions {
   rgb: [number, number, number][];
   rgbLight: [number, number, number][];
   size: number;
-  /** Where on the shared canvas it was last drawn, from the bottom left. */
+  /** Its place on the shared canvas while it is drawn, from the bottom left. */
   x: number;
   y: number;
   lvl: number;
@@ -402,9 +399,9 @@ const orbs = new Set<LiveOrb>();
 let stopTicking: (() => void) | null = null;
 
 /** Places orbs in rows on a square from its bottom left; answers how many of them fit. */
-export function packOrbs(orbs: Pick<LiveOrb, 'size' | 'x' | 'y'>[], side: number): number {
+export function packOrbs(wanted: Pick<LiveOrb, 'size' | 'x' | 'y'>[], side: number): number {
   let x = 0, y = 0, row = 0;
-  for (const [i, orb] of orbs.entries()) {
+  for (const [i, orb] of wanted.entries()) {
     if (x + orb.size > side) { x = 0; y += row; row = 0; }
     if (x + orb.size > side || y + orb.size > side) return i;
     orb.x = x;
@@ -412,7 +409,7 @@ export function packOrbs(orbs: Pick<LiveOrb, 'size' | 'x' | 'y'>[], side: number
     x += orb.size;
     row = Math.max(row, orb.size);
   }
-  return orbs.length;
+  return wanted.length;
 }
 
 /** Whether orbs came, went or changed size since the shared canvas was last fitted to them. */
@@ -420,61 +417,63 @@ let sheetStale = true;
 
 function fitSheet(canvas: HTMLCanvasElement): void {
   sheetStale = false;
-  const all = [...orbs].filter((orb) => orb.size);
-  let side = SHEET_STEP;
-  while (side < SHEET_LIMIT && packOrbs(all, side) < all.length) side += SHEET_STEP;
+  let largest = SHEET_STEP;
+  for (const orb of orbs) largest = Math.max(largest, orb.size);
+  const side = Math.ceil(largest / SHEET_STEP) * SHEET_STEP;
   if (canvas.width !== side) canvas.width = canvas.height = side;
 }
 
 /**
  * Draws as many of the orbs as the shared canvas holds, side by side, and answers
  * how many that was. Copying from a WebGL canvas saves all of it first, however
- * little is wanted, so it is kept small and drawn on once for many orbs.
+ * little is wanted. So small orbs share it, and it is no larger than one large orb:
+ * usually one person talks, and room for the rest would be saved on every frame.
  */
-function paintSheet(p: Painter, look: OrbLook, due: LiveOrb[], time: number): number {
-  const passes = passesFor(p, look);
+function paintSheet(p: Painter, shown: OrbLook, due: LiveOrb[], time: number): number {
+  const passes = passesFor(p, shown);
   if (!passes) return due.length;
   const { gl } = p;
   const side = p.canvas.width;
   const count = Math.min(packOrbs(due, side), FIELD_COLUMNS ** 2);
   const sheet = due.slice(0, count);
-  const pad = look === 'volume' ? VOLUME_PAD : 1;
-  // A small orb needs no finer a field than itself. One pixel around it is kept for smooth reading.
-  const fieldSize = (orb: LiveOrb) => Math.min(FIELD_SIZE, Math.max(8, orb.size));
-  const fieldEdge = (orb: LiveOrb) => 1 - 2 / fieldSize(orb);
+  const pad = shown === 'volume' ? VOLUME_PAD : 1;
+  const tiles = sheet.map((orb, i) => {
+    // A small orb needs no finer a field than itself. One pixel around it is kept for smooth reading.
+    const size = Math.min(FIELD_SIZE, Math.max(8, orb.size));
+    return { orb, size, edge: 1 - 2 / size, seed: (orb.seed % 997) / 13, x: (i % FIELD_COLUMNS) * FIELD_SIZE, y: Math.floor(i / FIELD_COLUMNS) * FIELD_SIZE };
+  });
 
   let u = passes.field.uniforms;
   gl.useProgram(passes.field.program);
   gl.bindFramebuffer(gl.FRAMEBUFFER, p.fields);
-  sheet.forEach((orb, i) => {
-    gl.viewport((i % FIELD_COLUMNS) * FIELD_SIZE, Math.floor(i / FIELD_COLUMNS) * FIELD_SIZE, fieldSize(orb), fieldSize(orb));
-    gl.uniform1f(u.uSeed!, (orb.seed % 997) / 13);
+  for (const { orb, size, edge, seed, x, y } of tiles) {
+    gl.viewport(x, y, size, size);
+    gl.uniform1f(u.uSeed!, seed);
     gl.uniform1f(u.uAngle!, orb.angle);
     gl.uniform1f(u.uFlow!, orb.flow);
     gl.uniform1f(u.uLevel!, orb.lvl);
-    gl.uniform1f(u.uEdge!, fieldEdge(orb));
+    gl.uniform1f(u.uEdge!, edge);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-  });
+  }
 
   u = passes.light.uniforms;
   gl.useProgram(passes.light.program);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  sheet.forEach((orb, i) => {
+  for (const { orb, size, edge, seed, x, y } of tiles) {
     gl.viewport(orb.x, orb.y, orb.size, orb.size);
     const rgb = pageLight ? orb.rgbLight : orb.rgb;
     gl.uniform3fv(u.uBase!, rgb[0]!);
     gl.uniform3fv(u.uBright!, rgb[1]!);
     gl.uniform3fv(u.uDeep!, rgb[2]!);
     gl.uniform3fv(u.uCore!, rgb[3]!);
-    gl.uniform1f(u.uSeed!, (orb.seed % 997) / 13);
+    gl.uniform1f(u.uSeed!, seed);
     gl.uniform1f(u.uLevel!, orb.lvl);
     gl.uniform1f(u.uPixel!, (2 * pad) / orb.size);
     gl.uniform2f(u.uOrigin!, orb.x, orb.y);
-    const half = fieldSize(orb) / 2;
-    gl.uniform3f(u.uFieldAt!, ((i % FIELD_COLUMNS) * FIELD_SIZE + half) / FIELD_SHEET,
-      (Math.floor(i / FIELD_COLUMNS) * FIELD_SIZE + half) / FIELD_SHEET, (half * fieldEdge(orb)) / FIELD_SHEET);
+    const half = size / 2;
+    gl.uniform3f(u.uFieldAt!, (x + half) / FIELD_SHEET, (y + half) / FIELD_SHEET, (half * edge) / FIELD_SHEET);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-  });
+  }
 
   // The context can be lost before the browser dispatches its loss event.
   if (gl.isContextLost()) return due.length;
@@ -494,8 +493,8 @@ function paint(wanted: LiveOrb[], time: number): void {
   let due = wanted.filter((orb) => orb.ctx && orb.size);
   if (!p || !due.length) return;
   if (sheetStale) fitSheet(p.canvas);
-  const look = shownLook(p);
-  while (due.length) due = due.slice(paintSheet(p, look, due, time));
+  const shown = shownLook(p);
+  while (due.length) due = due.slice(paintSheet(p, shown, due, time));
 }
 
 /** Whether an orb can be seen: a closed chat keeps its marks laid out. Older browsers cannot tell. */
