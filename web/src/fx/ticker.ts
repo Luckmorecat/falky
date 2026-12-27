@@ -1,6 +1,13 @@
 /** One animation frame loop for every living block; it stops when no one listens. */
 export type TickFn = (timeSec: number, dtSec: number) => void;
 
+/**
+ * The least time between two pictures of something that only drifts. A 60 or 100 Hz
+ * screen gets one every frame; a faster one every other or third, which looks the
+ * same and leaves the graphics card to the game beside it.
+ */
+export const FRAME_INTERVAL = 1 / 105;
+
 const listeners = new Set<TickFn>();
 let raf = 0;
 let last = 0;
