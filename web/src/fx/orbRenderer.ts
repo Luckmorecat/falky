@@ -504,7 +504,11 @@ const isShown = (orb: LiveOrb): boolean => orb.root.checkVisibility?.({ visibili
 /** Whether the page is light right now; a change repaints every orb in its colours for it. */
 let pageLight = false;
 
+/** When the current frame began: a clock read later in it would make the next frame seem to come too soon. */
+let frameTime = 0;
+
 function tick(time: number, dt: number): void {
+  frameTime = time;
   const light = document.documentElement.dataset.theme === 'light';
   if (light !== pageLight) {
     pageLight = light;
@@ -557,7 +561,7 @@ function onResized(entries: ResizeObserverEntry[]): void {
   if (!changed.length) return;
   sheetStale = true;
   // Resizing clears the canvas after this frame was drawn; paint it again now, or it shows empty for a frame.
-  paint(changed, performance.now() / 1000);
+  paint(changed, frameTime);
 }
 
 /** Starts drawing an orb; answers how to stop. */
