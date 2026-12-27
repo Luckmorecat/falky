@@ -438,8 +438,9 @@ function paintSheet(p: Painter, shown: OrbLook, due: LiveOrb[], time: number): n
   const sheet = due.slice(0, count);
   const pad = shown === 'volume' ? VOLUME_PAD : 1;
   const tiles = sheet.map((orb, i) => {
-    // A small orb needs no finer a field than itself. One pixel around it is kept for smooth reading.
-    const size = Math.min(FIELD_SIZE, Math.max(8, orb.size));
+    // Laid flat, the middle of a ball shrinks by a third, so a small orb is given a tile twice its size
+    // to keep it sharp. One pixel around it is kept for smooth reading.
+    const size = Math.min(FIELD_SIZE, Math.max(8, orb.size * 2));
     return { orb, size, edge: 1 - 2 / size, seed: (orb.seed % 997) / 13, x: (i % FIELD_COLUMNS) * FIELD_SIZE, y: Math.floor(i / FIELD_COLUMNS) * FIELD_SIZE };
   });
 
