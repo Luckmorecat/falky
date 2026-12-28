@@ -81,10 +81,13 @@
 /* It lives in the strip, which lets clicks through to the stage. */
 .msg-menu { pointer-events: auto; position: fixed; inset: auto; margin: 0; padding: 0; border: 0; background: none; color: var(--text); overflow: visible; max-width: min(300px, calc(100vw - 24px));
   display: flex; flex-direction: column; align-items: flex-start; gap: 8px; opacity: 1; transform: none; transition: opacity 140ms ease, transform 220ms var(--ease-out); }
-.msg-menu.own { align-items: flex-end; }
+/* It grows out of the message it repeats: from the left for others, from the right for your own. */
+.msg-menu { transform-origin: 0 50%; }
+.msg-menu.own { align-items: flex-end; transform-origin: 100% 50%; }
 .msg-menu:not([open]) { display: none; }
 @starting-style { .msg-menu[open] { opacity: 0; transform: scale(.96); } }
-.msg-menu::backdrop { background: oklch(0 0 0 / 0.45); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
+.msg-menu::backdrop { background: oklch(0 0 0 / 0.45); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); transition: opacity 140ms ease; }
+@starting-style { .msg-menu[open]::backdrop { opacity: 0; } }
 [data-theme="light"] .msg-menu::backdrop { background: oklch(0 0 0 / 0.22); }
 .msg-menu-react { display: flex; gap: 2px; padding: 4px; border-radius: calc(20px * var(--corner) + 4px); background: var(--raised-2); }
 .msg-menu-react button { width: 40px; height: 40px; border-radius: var(--round); font-size: 22px; line-height: 1; padding-top: 3px; display: grid; place-items: center; transition: background-color 100ms ease, scale 140ms var(--ease-out); }
