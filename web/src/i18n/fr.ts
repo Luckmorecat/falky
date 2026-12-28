@@ -171,6 +171,7 @@ export const fr: Strings = {
       stale: 'L’accès a changé pendant l’opération. Réessaie.',
       invalid_response: 'Le serveur a renvoyé une réponse inattendue. Restaure ta session avant de réessayer.',
       invalid_request: 'Vérifie les valeurs saisies et réessaie.',
+      passkey_not_accepted: 'Impossible de te connecter avec cette clé d’accès. Elle a peut-être été retirée de ton compte, ou la demande a attendu trop longtemps. Réessaie ou choisis une autre clé.',
     },
   },
   locale: 'fr-FR',

@@ -190,7 +190,8 @@ const uk = {
         "busy": "Інша операція ще триває. Зачекай.",
         "stale": "Доступ змінився під час операції. Спробуй знову.",
         "invalid_response": "Сервер повернув неочікувану відповідь. Віднови сеанс перед повтором.",
-        "invalid_request": "Перевір введені дані й спробуй знову."
+        "invalid_request": "Перевір введені дані й спробуй знову.",
+        "passkey_not_accepted": "Не вдалося увійти цим ключем доступу. Можливо, його прибрали з облікового запису або підказка чекала надто довго. Спробуй знову чи обери інший ключ."
     }
 },
   locale: 'uk-UA',
@@ -775,7 +776,8 @@ const en: Strings = {
         "busy": "Another account operation is still running. Please wait.",
         "stale": "Access changed during this operation. Try again.",
         "invalid_response": "The server returned an unexpected response. Restore your session before retrying.",
-        "invalid_request": "Check the supplied values and try again."
+        "invalid_request": "Check the supplied values and try again.",
+        "passkey_not_accepted": "This passkey couldn’t sign you in. It may have been removed from your account, or the prompt waited too long. Try again or choose another passkey."
     }
 },
   locale: 'en-GB',

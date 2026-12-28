@@ -171,6 +171,7 @@ export const pl: Strings = {
       stale: 'Podczas tej operacji zmienił się dostęp. Spróbuj ponownie.',
       invalid_response: 'Serwer zwrócił nieoczekiwaną odpowiedź. Przywróć sesję przed ponowną próbą.',
       invalid_request: 'Sprawdź podane wartości i spróbuj ponownie.',
+      passkey_not_accepted: 'Nie udało się zalogować tym kluczem dostępu. Mógł zostać usunięty z konta albo prośba czekała zbyt długo. Spróbuj ponownie lub wybierz inny klucz.',
     },
   },
   locale: 'pl-PL',

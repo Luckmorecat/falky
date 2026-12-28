@@ -171,6 +171,7 @@ export const es: Strings = {
       stale: 'El acceso cambió durante la operación. Vuelve a intentarlo.',
       invalid_response: 'El servidor respondió algo inesperado. Restaura la sesión antes de reintentar.',
       invalid_request: 'Revisa los valores introducidos y vuelve a intentarlo.',
+      passkey_not_accepted: 'No se pudo entrar con esta llave de acceso. Puede que se haya quitado de tu cuenta o que la solicitud esperara demasiado. Vuelve a intentarlo o elige otra llave.',
     },
   },
   locale: 'es-ES',
