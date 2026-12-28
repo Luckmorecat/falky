@@ -16,6 +16,8 @@
 .auth-invite { font-size: 12px; line-height: 1.6; color: var(--text-3); margin-top: 20px; text-align: center; }
 .auth-fields label { display: flex; flex-direction: column; gap: 10px; font-size: 13px; color: var(--text-2); text-align: left; }
 .auth-fields input, .account-add input { width: 100%; min-width: 0; height: 54px; background: var(--fill); border: 0; border-radius: 27px; padding: 0 20px; font-size: 15px; color: var(--text); }
+/* iOS zooms the page into a field whose text is under 16px, so touch screens get 16px fields. */
+@media (pointer: coarse) { .auth-fields input, .account-add input { font-size: 16px; } }
 
 .auth-field-note { font-size: 12px; line-height: 1.65; color: var(--text-2); }
 .auth-content > .auth-field-note { margin-top: 14px; }
