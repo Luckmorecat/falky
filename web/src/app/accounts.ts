@@ -60,10 +60,17 @@ function validateEnrollment(value: AccountEnrollment, hasPhrase: boolean): Accou
   return value;
 }
 
-async function enroll(context: AccountFlowContext, begin: () => Promise<AccountCeremony>, finish: (body: { ceremonyId: string; credential: Record<string, unknown>; label?: string }) => Promise<AccountEnrollment>, create: boolean, label?: string): Promise<PendingEnrollment> {
+export type SignInOptions = {
+  /** Offer only passkeys on this device, where the browser can; fails as `not_here` with no dialog otherwise. */
+  immediate?: boolean;
+  /** Runs once the server accepted the passkey, before the new session is adopted: a moment to show it worked. */
+  beforeAdopt?: () => Promise<void>;
+};
+
+async function enroll(context: AccountFlowContext, begin: () => Promise<AccountCeremony>, finish: (body: { ceremonyId: string; credential: Record<string, unknown>; label?: string }) => Promise<AccountEnrollment>, create: boolean, label?: string, signIn: SignInOptions = {}): Promise<PendingEnrollment> {
   const ceremony = await begin();
   context.check();
-  const credential = await (create ? createCredential : getCredential)(ceremony.options, context.signal);
+  const credential = create ? await createCredential(ceremony.options, context.signal) : await getCredential(ceremony.options, context.signal, { immediate: signIn.immediate });
   context.check();
   context.epoch = beginSessionChange();
   let result: AccountEnrollment;
@@ -75,14 +82,15 @@ async function enroll(context: AccountFlowContext, begin: () => Promise<AccountC
     resumeSession(context.epoch);
     throw error;
   }
+  if (signIn.beforeAdopt) await signIn.beforeAdopt().catch(() => {});
   if (context.epoch !== currentSessionEpoch()) throw new AccountFlowError('stale');
   if (context.signal.aborted) throw new AccountFlowError('outcome_unknown');
   if (!create) await adoptSession(result.session, context.epoch);
   return { ...result, sessionEpoch: context.epoch };
 }
 
-export function authenticate(signal?: AbortSignal): Promise<AccountEnrollment> {
-  return flow(signal, (context) => enroll(context, () => api.beginAuthentication(context.signal), (body) => api.finishAuthentication(body), false));
+export function authenticate(signal?: AbortSignal, options: SignInOptions = {}): Promise<AccountEnrollment> {
+  return flow(signal, (context) => enroll(context, () => api.beginAuthentication(context.signal), (body) => api.finishAuthentication(body), false, undefined, options));
 }
 export function register(invitation: string, name: string, label?: string, signal?: AbortSignal): Promise<PendingEnrollment> {
   return flow(signal, async (context) => {
