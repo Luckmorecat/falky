@@ -66,6 +66,10 @@ body {
 }
 button, input, textarea, select { font: inherit; color: inherit; }
 button { background: none; border: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+/* Taps act at once and two quick taps don't zoom; a long press doesn't select a button's label.
+   Gesture surfaces keep their own touch-action, and touch-action never widens an ancestor's none. */
+button, a, label, summary, [role="button"] { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+button { -webkit-user-select: none; user-select: none; }
 /* Onest leaves more room above its letters than below, so a centred line looks high. Centre the capitals instead:
    a block button trims its own text, and a flex one trims the label it wraps in `.tx`. */
 button, .tx { text-box: trim-both cap alphabetic; }
