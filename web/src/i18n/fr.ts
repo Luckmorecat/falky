@@ -106,6 +106,8 @@ export const fr: Strings = {
     cancel: 'Annuler',
     continue: 'Continuer',
     busy: 'Suis les indications de la clé d’accès sur ton appareil…',
+    notHere: 'Aucune clé d’accès sur cet appareil. Essaie un autre appareil ou une clé de sécurité.',
+    otherKey: 'Autre clé d’accès',
     working: 'Finalisation sécurisée…',
     recoveryTitle: 'Ta voix, de nouveau.',
     recoveryHint: 'Saisis l’identifiant permanent du compte et les 12 mots de ton kit de récupération.',

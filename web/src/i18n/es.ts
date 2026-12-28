@@ -106,6 +106,8 @@ export const es: Strings = {
     cancel: 'Cancelar',
     continue: 'Continuar',
     busy: 'Sigue las indicaciones de la llave de acceso en tu dispositivo…',
+    notHere: 'No hay ninguna llave de acceso en este dispositivo. Prueba con otro dispositivo o una llave de seguridad.',
+    otherKey: 'Otra llave de acceso',
     working: 'Terminando de forma segura…',
     recoveryTitle: 'Tu voz, otra vez.',
     recoveryHint: 'Introduce el ID permanente de la cuenta y las 12 palabras de tu kit de recuperación.',
