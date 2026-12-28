@@ -36,6 +36,8 @@
 .toast { width: 100%; display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; background: var(--raised); padding: 14px 12px 14px 20px; border-radius: calc(39px * var(--corner)); box-shadow: 0 16px 48px var(--shadow);
   transition: opacity 180ms ease, transform 240ms var(--ease-out); @starting-style { opacity: 0; transform: translateY(-8px); } }
 .float-top .toast { pointer-events: none; }
+/* A long unbroken name wraps instead of pushing Join and Close past the edge. */
+.toast > :first-child { min-width: 0; overflow-wrap: anywhere; }
 .toast strong { font-weight: 550; }
 .toast p { color: var(--text-2); font-size: 14px; }
 .toast .ib { background: var(--raised-2); flex: none; }
