@@ -162,7 +162,7 @@ export const de: Strings = {
       rejected: 'Der Passkey konnte nicht verwendet werden. Versuche es erneut oder nutze einen anderen.',
       invalid_options: 'Die Passkey-Abfrage konnte nicht gestartet werden. Versuche es erneut.',
       invalid_proof: 'Diese Einladung oder dieser Wiederherstellungsnachweis ist ungültig oder abgelaufen. Prüfe dein Set oder bitte um einen neuen Link.',
-      credential_exists: 'Dieser Passkey ist bereits registriert. Wähle einen anderen.',
+      credential_exists: 'Auf diesem Gerät oder in diesem Passwortmanager gibt es schon einen Passkey für dein Konto. Für einen weiteren wähle ein anderes Gerät, einen anderen Passwortmanager oder einen Sicherheitsschlüssel.',
       recent_proof_required: 'Die Bestätigung ist abgelaufen. Versuche die Änderung erneut und bestätige mit deinem Passkey.',
       last_passkey: 'Dein letzter Passkey kann nicht entfernt werden. Füge zuerst einen weiteren hinzu und aktualisiere dann.',
       origin_forbidden: 'Diese Seitenadresse ist nicht erlaubt. Öffne die ursprüngliche Falky-Adresse.',

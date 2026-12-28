@@ -162,7 +162,7 @@ export const es: Strings = {
       rejected: 'No se pudo usar la llave de acceso. Vuelve a intentarlo o usa otra.',
       invalid_options: 'No se pudo abrir la solicitud de la llave de acceso. Vuelve a intentarlo.',
       invalid_proof: 'Esta invitación o prueba de recuperación no es válida o ha caducado. Revisa tu kit o pide un enlace nuevo.',
-      credential_exists: 'Esta llave de acceso ya está registrada. Elige otra.',
+      credential_exists: 'Este dispositivo o gestor de contraseñas ya tiene una llave de acceso para tu cuenta. Para añadir otra, elige otro dispositivo, otro gestor de contraseñas o una llave de seguridad.',
       recent_proof_required: 'La confirmación caducó. Vuelve a hacer el cambio y confirma con tu llave de acceso.',
       last_passkey: 'No puedes quitar tu última llave de acceso. Añade otra primero y luego actualiza.',
       origin_forbidden: 'Esta dirección no está permitida. Abre la dirección original de Falky.',

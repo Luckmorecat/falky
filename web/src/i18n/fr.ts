@@ -162,7 +162,7 @@ export const fr: Strings = {
       rejected: 'La clé d’accès n’a pas pu être utilisée. Réessaie ou utilise-en une autre.',
       invalid_options: 'Impossible de lancer la demande de clé d’accès. Réessaie.',
       invalid_proof: 'Cette invitation ou preuve de récupération n’est pas valide ou a expiré. Vérifie ton kit ou demande un nouveau lien.',
-      credential_exists: 'Cette clé d’accès est déjà enregistrée. Choisis-en une autre.',
+      credential_exists: 'Cet appareil ou ce gestionnaire de mots de passe a déjà une clé d’accès pour ton compte. Pour en ajouter une autre, choisis un autre appareil, un autre gestionnaire ou une clé de sécurité.',
       recent_proof_required: 'La confirmation a expiré. Refais le changement et confirme avec ta clé d’accès.',
       last_passkey: 'Ta dernière clé d’accès ne peut pas être retirée. Ajoutes-en une autre d’abord, puis actualise.',
       origin_forbidden: 'Cette adresse n’est pas autorisée. Ouvre l’adresse Falky d’origine.',
