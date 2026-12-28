@@ -106,6 +106,8 @@ export const de: Strings = {
     cancel: 'Abbrechen',
     continue: 'Weiter',
     busy: 'Folge der Passkey-Abfrage auf deinem Gerät…',
+    notHere: 'Auf diesem Gerät ist kein Passkey. Versuch es mit einem anderen Gerät oder einem Sicherheitsschlüssel.',
+    otherKey: 'Anderer Passkey',
     working: 'Wird sicher abgeschlossen…',
     recoveryTitle: 'Wieder deine Stimme.',
     recoveryHint: 'Gib die dauerhafte Konto-ID und alle 12 Wörter aus deinem Wiederherstellungsset ein.',

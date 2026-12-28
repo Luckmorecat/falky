@@ -38,3 +38,49 @@ it('reports a passkey this authenticator already holds for the account as creden
   vi.stubGlobal('navigator', { credentials: { create: async () => { throw new DOMException('exists', 'InvalidStateError'); } } });
   await expect(createCredential({ publicKey: { challenge: 'AQ', user: { id: 'AQI', name: 'Alex', displayName: 'Alex' }, rp: { name: 'Falky' }, pubKeyCredParams: [], excludeCredentials: [{ type: 'public-key', id: '_w' }] } })).rejects.toMatchObject({ code: 'credential_exists' });
 });
+
+const assertion = { id: 'key', rawId: new Uint8Array([255]).buffer, type: 'public-key', response: { clientDataJSON: new Uint8Array([1]).buffer, authenticatorData: new Uint8Array([2]).buffer, signature: new Uint8Array([3]).buffer, userHandle: null }, getClientExtensionResults: () => ({}) };
+async function withCapabilities(capabilities: Record<string, boolean> | Error | undefined) {
+  const { loadClientCapabilities } = await import('./webauthn');
+  vi.stubGlobal('PublicKeyCredential', capabilities === undefined ? {} : { getClientCapabilities: async () => { if (capabilities instanceof Error) throw capabilities; return capabilities; } });
+  return loadClientCapabilities();
+}
+
+it('caches whether the browser can sign in immediately, and reads it without awaiting', async () => {
+  const { canSignInImmediately } = await import('./webauthn');
+  expect(await withCapabilities({ immediateGet: true })).toBe(true);
+  expect(canSignInImmediately()).toBe(true);
+  expect(await withCapabilities({ immediateGet: false, conditionalGet: true })).toBe(false);
+  expect(await withCapabilities(undefined)).toBe(false);
+  expect(await withCapabilities(new Error('nope'))).toBe(false);
+  expect(canSignInImmediately()).toBe(false);
+});
+
+it('asks for immediate mode only where it was wanted and supported, and calls its quiet refusal not_here', async () => {
+  await withCapabilities({ immediateGet: true });
+  const get = vi.fn(async (_input: CredentialRequestOptions): Promise<unknown> => { throw new DOMException('none', 'NotAllowedError'); });
+  vi.stubGlobal('navigator', { credentials: { get } });
+  await expect(getCredential({ publicKey: { challenge: 'AQ' } }, undefined, { immediate: true })).rejects.toMatchObject({ code: 'not_here' });
+  expect(get.mock.calls[0]![0]).toMatchObject({ uiMode: 'immediate' });
+  await expect(getCredential({ publicKey: { challenge: 'AQ' } })).rejects.toMatchObject({ code: 'cancelled' });
+  expect(get.mock.calls[1]![0]).not.toHaveProperty('uiMode');
+  get.mockResolvedValueOnce(assertion);
+  await expect(getCredential({ publicKey: { challenge: 'AQ' } }, undefined, { immediate: true })).resolves.toMatchObject({ id: 'key' });
+});
+
+it('keeps the full prompt and the usual errors where immediate mode cannot apply', async () => {
+  const get = vi.fn(async (_input: CredentialRequestOptions): Promise<unknown> => { throw new DOMException('cancel', 'NotAllowedError'); });
+  vi.stubGlobal('navigator', { credentials: { get } });
+  await withCapabilities({ immediateGet: true });
+  // Named credentials are refused by immediate mode, so it would always look like "no key here".
+  await expect(getCredential({ publicKey: { challenge: 'AQ', allowCredentials: [{ type: 'public-key', id: '_w' }] } }, undefined, { immediate: true })).rejects.toMatchObject({ code: 'cancelled' });
+  expect(get.mock.calls[0]![0]).not.toHaveProperty('uiMode');
+  const control = new AbortController();
+  get.mockImplementationOnce(async () => { control.abort(); throw new DOMException('aborted', 'NotAllowedError'); });
+  await expect(getCredential({ publicKey: { challenge: 'AQ' } }, control.signal, { immediate: true })).rejects.toMatchObject({ code: 'cancelled' });
+  get.mockImplementationOnce(async () => { throw new DOMException('bad', 'SecurityError'); });
+  await expect(getCredential({ publicKey: { challenge: 'AQ' } }, undefined, { immediate: true })).rejects.toMatchObject({ code: 'rejected' });
+  await withCapabilities(undefined);
+  await expect(getCredential({ publicKey: { challenge: 'AQ' } }, undefined, { immediate: true })).rejects.toMatchObject({ code: 'cancelled' });
+  expect(get.mock.calls.at(-1)![0]).not.toHaveProperty('uiMode');
+});
