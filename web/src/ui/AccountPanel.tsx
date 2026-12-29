@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AccountDeviceSession, AccountPasskey } from '../api/client';
-import { accountOverview, addPasskey, endAccountSession, endOtherAccountSessions, regenerateRecovery, removePasskey } from '../app/accounts';
+import { accountOverview, addPasskey, endAccountSession, endOtherAccountSessions, regenerateRecovery, removePasskey, renamePasskey } from '../app/accounts';
 import { logout } from '../app/controller';
 import { useApp } from '../app/store';
 import { t } from '../strings';
@@ -9,11 +9,19 @@ import { DeviceIssuer } from './DeviceSignIn';
 import { Button } from './Button';
 import { deviceName } from './deviceName';
 import { Icon } from './Icon';
+import { IconButton } from './IconButton';
 import { Orb } from './Orb';
 import { SettingsGroup } from './SettingsParts';
+import { ProviderTile } from './ProviderTile';
+import { SwipeAction } from './SwipeAction';
+import { type RowAction, SwipeRow } from './SwipeRow';
+import { paletteStyle } from '../fx/palette';
 import './AccountFlow.css';
 import './AccountPanel.css';
 import './Forms.css';
+
+const NUDGE_KEY = 'falky.backup-nudge-dismissed';
+const nudgeDismissed = () => { try { return sessionStorage.getItem(NUDGE_KEY) === '1'; } catch { return false; } };
 
 const when = (at: string) => new Date(at).toLocaleString(t.locale, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
@@ -24,13 +32,22 @@ export function AccountPanel({ active, onScan, scanFocusRequested, onScanFocused
   const ui = useAccountUI();
   const [keys, setKeys] = useState<AccountPasskey[] | null>(null);
   const [sessions, setSessions] = useState<AccountDeviceSession[]>([]);
+  const [renaming, setRenaming] = useState<{ id: string; label: string } | null>(null);
   const [notice, setNotice] = useState('');
   const show = (overview: Overview) => { setKeys(overview.passkeys); setSessions(overview.sessions); };
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [label, setLabel] = useState('');
   const [confirm, setConfirm] = useState(false);
+  const [removing, setRemoving] = useState<string | null>(null);
+  const [openRow, setOpenRow] = useState<string | null>(null);
+  const [nudgeOff, setNudgeOff] = useState(nudgeDismissed);
   const alive = useRef(true);
+  const opener = useRef<HTMLButtonElement | null>(null);
+  const removeTitle = useRef<HTMLHeadingElement>(null);
+  /** Closes the removal tile and hands focus back to the button that opened it. */
+  const closeRemove = () => { setRemoving(null); opener.current?.focus(); };
+  useEffect(() => { if (removing) removeTitle.current?.focus(); }, [removing]);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const refresh = async () => {
     setLoading(true);
@@ -68,6 +85,14 @@ export function AccountPanel({ active, onScan, scanFocusRequested, onScanFocused
   const [idCopied, setIdCopied] = useState(false);
   const palette = useApp(s => (session ? s.colours[session.visitor.id]?.palette : undefined));
   const day = (at: string) => new Date(at).toLocaleDateString(t.locale, { day: 'numeric', month: 'long', year: 'numeric' });
+  const startRename = (key: AccountPasskey) => { setError(''); setRemoving(null); setOpenRow(null); setRenaming({ id: key.id, label: key.label }); };
+  const startAdd = () => { setError(''); setRemoving(null); setOpenRow(null); setAdding(true); };
+  const dismissNudge = () => { setNudgeOff(true); try { sessionStorage.setItem(NUDGE_KEY, '1'); } catch { /* the card still goes for now */ } };
+  const nudge = keys?.length === 1 && !nudgeOff && !adding;
+  const rowActions = (key: AccountPasskey, count: number): RowAction[] => [
+    { id: 'rename', label: t.account.renameKey, tone: 'neutral', icon: <Icon name="edit" />, onAction: () => startRename(key) },
+    ...(count > 1 ? [{ id: 'remove', label: t.account.removeKey, tone: 'danger' as const, icon: <Icon name="trash" />, onAction: () => { setError(''); opener.current = null; setRemoving(key.id); } }] : []),
+  ];
   const copyId = (id: string) => void navigator.clipboard?.writeText(id).then(() => { setIdCopied(true); setTimeout(() => { if (alive.current) setIdCopied(false); }, 2000); }, () => {});
   return <div className="set-stack account-panel">
     {session && <SettingsGroup title={t.account.you}>
@@ -85,11 +110,37 @@ export function AccountPanel({ active, onScan, scanFocusRequested, onScanFocused
       <div className="account-row"><p className="set-note">{t.account.upgradeHint}</p><Button disabled={disabled} onClick={() => ui.openEntry()}>{t.account.upgrade}</Button></div>
     </SettingsGroup>}
     {session?.kind === 'account' && <>
-      <SettingsGroup title={t.account.passkeys} note={keys?.length === 1 ? `${t.account.lastKey} ${t.account.verifyHint}` : t.account.verifyHint}>
-        {keys?.map(key => <div className="account-row" key={key.id}>
-          <div><strong>{key.label}</strong><p className="set-note">{t.account.created} <time dateTime={key.createdAt}>{day(key.createdAt)}</time></p></div>
-          <Button disabled={disabled || keys.length < 2} title={keys.length < 2 ? t.account.lastKey : undefined} aria-label={`${t.account.removeKey}: ${key.label}`} onClick={() => void change(() => removePasskey(key.id))}>{t.account.removeKey}</Button>
-        </div>)}
+      <SettingsGroup title={t.account.passkeys} note={keys?.length === 1 && !nudge ? `${t.account.lastKey} ${t.account.verifyHint}` : t.account.verifyHint}>
+        {keys?.map(key => renaming?.id === key.id
+          ? <form className="account-add" key={key.id} onSubmit={e => { e.preventDefault(); if (disabled) return; void change(async () => { await renamePasskey(key.id, renaming.label.trim()); if (alive.current) setRenaming(null); }); }}>
+              <label htmlFor="account-key-rename">{t.account.keyLabel}</label>
+              <input id="account-key-rename" autoComplete="off" autoFocus maxLength={128} value={renaming.label} onChange={e => setRenaming({ id: key.id, label: e.target.value })} />
+              <div className="account-actions"><Button variant="primary" type="submit" disabled={disabled}>{t.account.save}</Button><Button disabled={disabled} onClick={() => setRenaming(null)}>{t.account.cancel}</Button></div>
+            </form>
+          : <div className="account-key-item" key={key.id}>
+            <SwipeRow open={openRow === key.id} disabled={disabled} actions={rowActions(key, keys.length)}
+              onOpenChange={open => setOpenRow(current => (open ? key.id : current === key.id ? null : current))}>
+            <div className="passkey-row">
+              <ProviderTile provider={key.provider} />
+              <div className="key-text">
+                <strong className="key-name">{key.label}</strong>
+                <p className="set-note">{key.provider && <>{key.provider}{' · '}</>}{key.lastUsedAt ? <>{t.account.lastUsed} <time dateTime={key.lastUsedAt}>{when(key.lastUsedAt)}</time></> : t.account.neverUsed}<span className="key-created">{' · '}{t.account.created} <time dateTime={key.createdAt}>{day(key.createdAt)}</time></span></p>
+              </div>
+              <span className="key-actions">
+                <IconButton size="small" className="key-rename" disabled={disabled} aria-label={`${t.account.renameKey}: ${key.label}`} onClick={() => startRename(key)}><Icon name="edit" /></IconButton>
+                <IconButton size="small" className="key-remove-open" disabled={disabled || keys.length < 2} title={keys.length < 2 ? t.account.lastKey : undefined} aria-label={`${t.account.removeKey}: ${key.label}`} aria-expanded={removing === key.id} onClick={e => { setError(''); opener.current = e.currentTarget; setRemoving(removing === key.id ? null : key.id); }}><Icon name="trash" /></IconButton>
+              </span>
+              <span className="key-more" aria-hidden="true"><Icon name="dots" /></span>
+            </div>
+            </SwipeRow>
+            {removing === key.id && <div className="key-remove" role="group" aria-labelledby={`key-remove-${key.id}`} onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeRemove(); } }}>
+              <p className="key-remove-of">{key.provider ? `${key.label} · ${key.provider}` : key.label}</p>
+              <h4 id={`key-remove-${key.id}`} ref={removeTitle} tabIndex={-1}>{t.account.removeKeyNote}</h4>
+              <p className="key-remove-detail">{t.account.removeKeyDetail}</p>
+              <SwipeAction tone="danger" label={t.account.swipeRemove} buttonLabel={t.account.removeKey} disabled={disabled} onAction={() => void change(async () => { await removePasskey(key.id); if (alive.current) setRemoving(null); })} />
+              <Button className="key-remove-cancel" disabled={disabled} onClick={closeRemove}>{t.account.cancel}</Button>
+            </div>}
+            </div>)}
         {adding
           ? <form className="account-add" onSubmit={e => { e.preventDefault(); if (disabled) return; void mutate(async () => { await addPasskey(label || undefined); if (alive.current) { setLabel(''); setAdding(false); } }); }}>
               <label htmlFor="account-key-label">{t.account.keyLabel}</label>
@@ -97,7 +148,17 @@ export function AccountPanel({ active, onScan, scanFocusRequested, onScanFocused
               <p className="set-note">{t.account.keyLabelHint}</p>
               <div className="account-actions"><Button variant="primary" type="submit" disabled={disabled}>{t.account.createKey}</Button><Button disabled={disabled} onClick={() => { setAdding(false); setLabel(''); }}>{t.account.cancel}</Button></div>
             </form>
-          : <div className="account-row"><span /><Button disabled={disabled} onClick={() => { setError(''); setAdding(true); }}><Icon name="plus" /><span className="tx">{t.account.addKey}</span></Button></div>}
+          : nudge
+          ? <div className="key-backup" role="group" aria-labelledby="key-backup-title">
+              <span className="key-backup-art" aria-hidden="true"><span className="key-tile" style={paletteStyle('sky')}><Icon name="key" /></span><span className="key-backup-plus"><Icon name="plus" /></span></span>
+              <div className="key-backup-text">
+                <h4 id="key-backup-title">{t.account.backupTitle}</h4>
+                <p>{t.account.backupText}</p>
+              </div>
+              <IconButton size="small" className="key-backup-close" aria-label={t.account.backupLater} onClick={dismissNudge}><Icon name="x" /></IconButton>
+              <Button variant="primary" className="key-backup-add" disabled={disabled} onClick={startAdd}>{t.account.backupAdd}</Button>
+            </div>
+          : <button type="button" className="key-add" disabled={disabled} onClick={startAdd}><span className="key-tile" aria-hidden="true"><Icon name="plus" /></span><span className="tx">{t.account.addKey}</span></button>}
       </SettingsGroup>
       <SettingsGroup title={t.account.sessions} note={t.account.sessionsHint}>
         {sessions.map(device => <div className="account-row" key={device.id}>

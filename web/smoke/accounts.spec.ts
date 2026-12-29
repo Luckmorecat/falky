@@ -101,8 +101,13 @@ test('settings add restarts on proof expiry at finish; remove, last-key race, re
   const remove = page.getByRole('button', { name: 'Remove: Travel key with a long but useful label', exact: true });
   await expect(remove).toBeVisible(); expect(begins).toBe(2); expect(reauths).toBe(1);
   await page.request.post(app.url + '/__mock/action', { data: { type: 'account-fault', fault: 'last-passkey' } });
-  await remove.click(); await expect(page.getByRole('alert')).toContainText(/last passkey/i); await expect(remove).toBeVisible();
-  await remove.click(); await expect(remove).toHaveCount(0);
+  // Remove opens a confirmation; the slide acts at once from the keyboard, and stays open when the server refuses.
+  await remove.click();
+  const slide = page.getByRole('button', { name: 'Slide to remove', exact: true });
+  await expect(slide).toBeVisible();
+  await slide.focus(); await page.keyboard.press('Enter');
+  await expect(page.getByRole('alert')).toContainText(/last passkey/i); await expect(remove).toBeVisible();
+  await expect(slide).toBeEnabled(); await slide.focus(); await page.keyboard.press('Enter'); await expect(remove).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Remove: Passkey', exact: true })).toBeDisabled();
   await page.request.post(app.url + '/__mock/action', { data: { type: 'expire-proof' } });
   await page.getByRole('button', { name: 'Regenerate recovery phrase', exact: true }).click();

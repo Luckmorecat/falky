@@ -117,6 +117,7 @@ var roomGuestPolicies = map[string]roomGuestPolicy{
 	"regenerateRecoveryCodes":   refusedAsGuest,
 	"listPasskeys":              refusedAsGuest,
 	"removePasskey":             refusedAsGuest,
+	"renamePasskey":             refusedAsGuest,
 	"listAccountSessions":       refusedAsGuest,
 	"endAccountSession":         refusedAsGuest,
 	"endOtherAccountSessions":   refusedAsGuest,

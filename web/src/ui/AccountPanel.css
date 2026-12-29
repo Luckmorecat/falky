@@ -24,15 +24,126 @@
 /* iOS zooms the page into a field whose text is under 16px, so touch screens get 16px fields. */
 @media (pointer: coarse) { .account-add input { font-size: 16px; } }
 
+.account-row > .account-actions { flex: none; margin-top: 0; }
+
 .account-error { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .account-signout { display: grid; justify-items: start; gap: 8px; }
 
 @media (max-width: 480px) {
   .account-row { flex-direction: column; align-items: stretch; }
-  .account-row > .btn2 { align-self: flex-start; }
+  .account-row > .btn2, .account-row > .account-actions { align-self: flex-start; }
   .device-link-qr { flex-direction: column; align-items: flex-start; }
 }
 
 /* Pending sign-in requests in the link sheet. */
 .account-key { display: flex; align-items: center; gap: 14px; justify-content: space-between; padding: 16px; background: var(--fill); border-radius: calc(24px * var(--corner)); }
 .account-key > div { min-width: 0; overflow-wrap: anywhere; }
+
+/* Passkeys, in the settings card language: a soft provider tile, the name and one line about it, then quiet icon buttons.
+   Rows keep the card's own 1px rules; nothing here is glass. */
+.passkey-row { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; column-gap: 14px; min-height: 64px; padding: var(--gap) var(--gap) var(--gap) 16px; }
+.key-tile { display: grid; place-items: center; width: 40px; height: 40px; border-radius: calc(13px * var(--corner)); color: #fff;
+  background: linear-gradient(155deg, var(--pal-bright), var(--pal-base) 70%); }
+.key-tile svg.i { width: 19px; height: 19px; opacity: .92; }
+.key-text { min-width: 0; overflow-wrap: anywhere; }
+.key-name { display: block; font-size: 15px; font-weight: 500; }
+.key-text .set-note { margin-top: 2px; font-size: 13px; line-height: 1.35; }
+.key-actions { display: flex; gap: 6px; }
+.set-card .key-actions .ib { background: var(--raised-2); color: var(--text-2); box-shadow: none; }
+.key-actions .ib[disabled] { opacity: .4; cursor: default; }
+.key-actions .ib[disabled]:active { transform: none; }
+.set-card .key-actions .ib.key-remove-open { color: var(--danger); }
+.set-card .key-actions .ib.key-remove-open[aria-expanded="true"] { background: var(--danger-bg); }
+@media (hover:hover) and (pointer:fine) {
+  .set-card .key-actions .ib:not([disabled]):hover { color: var(--text); background: var(--raised-2); }
+  .set-card .key-actions .ib.key-remove-open:not([disabled]):hover { color: var(--danger); background: var(--danger-bg); }
+}
+
+/* Removing a key: an inline block in the danger colours that says what goes, a slide to remove and a quiet way out. */
+.key-remove { display: grid; gap: 6px; margin: 0 var(--gap) var(--gap); padding: 16px 16px var(--gap); border-radius: calc(24px * var(--corner)); background: var(--raised);
+  transform-origin: top center; animation: key-remove-in 220ms var(--ease-out); }
+@keyframes key-remove-in { from { opacity: 0; transform: translateY(-4px); } }
+.reduced .key-remove { animation: none; }
+@media (prefers-reduced-motion: reduce) { .key-remove { animation: none; } }
+.key-remove-of { font-size: 13px; color: var(--text-2); overflow-wrap: anywhere; }
+.key-remove h4 { font-size: 15px; font-weight: 600; line-height: 1.3; color: var(--danger); text-wrap: balance; }
+.key-remove h4:focus { outline: none; }
+.key-remove h4:focus-visible { outline: 2px solid var(--danger); outline-offset: 3px; border-radius: 6px; }
+.key-remove-detail { font-size: 13px; line-height: 1.4; color: var(--text-2); text-wrap: pretty; }
+.key-remove .swipe { margin-top: 10px; }
+.set-card .key-remove .btn2.key-remove-cancel { width: 100%; background: var(--raised-2); color: var(--text); box-shadow: none; }
+@media (hover:hover) and (pointer:fine) { .set-card .key-remove .btn2.key-remove-cancel:not([disabled]):hover { color: var(--text); } }
+
+/* Adding a key: a row in line with the keys, a plus tile in place of the provider colour. */
+.key-add { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 64px; padding: var(--gap) var(--gap) var(--gap) 16px; text-align: left; font-size: 15px; font-weight: 500;
+  border-radius: 0 0 calc(24px * var(--corner) + var(--gap)) calc(24px * var(--corner) + var(--gap)); transition: background-color 160ms ease; }
+.key-add:first-child { border-radius: calc(24px * var(--corner) + var(--gap)); }
+.key-add .key-tile { flex: none; background: var(--fill-2); box-shadow: none; color: var(--text); transition: transform 140ms var(--ease-out); }
+.key-add .key-tile svg.i { width: 20px; height: 20px; opacity: 1; }
+.key-add:active:not([disabled]) .key-tile { transform: scale(.94); }
+.key-add[disabled] { opacity: .45; cursor: default; }
+.key-add:focus-visible { outline-offset: -3px; }
+@media (hover:hover) and (pointer:fine) { .key-add:not([disabled]):hover { background-color: var(--fill); } }
+
+/* Naming a passkey: the field, then save and cancel side by side at one height. */
+.account-add .account-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.account-add .account-actions > * { width: 100%; padding-inline: 12px; }
+
+@media (max-width: 480px) {
+  .key-created { display: none; }
+}
+.key-remove .swipe-button { margin-top: 10px; }
+
+/* Who keeps the key: a monogram or a glyph on the provider's colour; a plain key when nobody is named. */
+.key-tile.plain { background: var(--raised-2); color: var(--text); }
+.key-tile .key-mark { font-size: 17px; font-weight: 650; line-height: 1; letter-spacing: -.02em; text-shadow: 0 1px 1.5px oklch(0 0 0 / 0.22); }
+.key-tile[data-mark="2"] .key-mark { font-size: 14px; letter-spacing: -.04em; }
+.key-tile:is(.hardware, .face, .laptop) svg.i { width: 21px; height: 21px; opacity: 1; filter: drop-shadow(0 1px 1px oklch(0 0 0 / 0.2)); }
+.key-tile:not(.plain) { box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.22), inset 0 -1px 0 oklch(0 0 0 / 0.12); }
+
+/* Touch screens: a key row slides left under the finger to show solid buttons at its end.
+   The buttons come in from the right edge with the row, so nothing ever shows through it. */
+.key-more { display: none; }
+.row-swipe { position: relative; overflow: hidden; touch-action: pan-y; }
+.row-swipe-front { position: relative; z-index: 1; touch-action: pan-y; will-change: transform; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.row-swipe-actions { position: absolute; inset: 0 0 0 auto; display: flex; gap: 6px; padding: 8px 12px 8px 0; will-change: transform; }
+.row-swipe-action { flex: 1 1 0; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; justify-items: center; gap: 3px; border-radius: calc(16px * var(--corner));
+  padding: 0 5px; font-size: 12px; font-weight: 600; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; -webkit-tap-highlight-color: transparent;
+  box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.12), inset 0 -1px 0 oklch(0 0 0 / 0.1); transition: transform 140ms var(--ease-out), filter 160ms ease; }
+.row-swipe-action svg.i { width: 19px; height: 19px; }
+.row-swipe-action > span { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.row-swipe-action.neutral { background: var(--raised-2); color: var(--text); }
+.row-swipe-action.danger { background: linear-gradient(155deg, oklch(0.63 0.19 32), oklch(0.53 0.2 20)); color: #fff; }
+.row-swipe-action:active:not([disabled]) { transform: scale(.95); filter: brightness(1.06); }
+.row-swipe-action[disabled] { opacity: .45; }
+.reduced .row-swipe-action { transition: none; }
+@media (prefers-reduced-motion: reduce) { .row-swipe-action { transition: none; } }
+@media (pointer: coarse) {
+  .set-card:has(> .account-key-item > .row-swipe) { overflow: clip; }
+  /* The row's own buttons stay for the keyboard and screen readers, and show again when focused. */
+  .row-swipe .key-actions:not(:focus-within) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .row-swipe .key-more { display: grid; place-items: center; width: 28px; height: 40px; margin-right: -4px; color: var(--text-3); transition: opacity 160ms ease; }
+  .row-swipe .key-more svg.i { width: 20px; height: 20px; }
+  .row-swipe[data-open] .key-more { opacity: 0; }
+}
+
+/* One key only: a calm card that suggests a second one, with the way to add it right there. */
+.key-backup { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; column-gap: 14px; row-gap: 14px; align-items: start;
+  margin: 0 var(--gap) var(--gap); padding: 14px 10px 10px 14px; border-radius: calc(24px * var(--corner)); background: var(--raised);
+  animation: key-remove-in 260ms var(--ease-out); }
+.reduced .key-backup { animation: none; }
+@media (prefers-reduced-motion: reduce) { .key-backup { animation: none; } }
+.key-backup-art { position: relative; width: 40px; height: 40px; }
+.key-backup-plus { position: absolute; right: -5px; bottom: -5px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%;
+  background: var(--invert); color: var(--on-invert); box-shadow: 0 0 0 2.5px var(--raised); }
+.key-backup-plus svg.i { width: 13px; height: 13px; stroke-width: 2.6; }
+.key-backup-text { min-width: 0; padding-top: 1px; }
+.key-backup h4 { font-size: 15px; font-weight: 600; line-height: 1.3; text-wrap: balance; }
+.key-backup p { margin-top: 3px; font-size: 13px; line-height: 1.4; color: var(--text-2); text-wrap: pretty; }
+.set-card .key-backup .ib.key-backup-close { width: 32px; height: 32px; margin: -4px 0 0; background: var(--raised-2); color: var(--text-2); box-shadow: none; }
+.key-backup .ib.key-backup-close svg.i { width: 16px; height: 16px; }
+@media (hover:hover) and (pointer:fine) { .set-card .key-backup .ib.key-backup-close:hover { color: var(--text); } }
+.key-backup .go.key-backup-add { grid-column: 2 / -1; justify-self: start; width: auto; height: 44px; padding: 0 22px; border-radius: calc(22px * var(--corner)); font-size: 15px; }
+@media (max-width: 480px) {
+  .key-backup .go.key-backup-add { grid-column: 1 / -1; justify-self: stretch; }
+}
