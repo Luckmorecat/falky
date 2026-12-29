@@ -1,7 +1,7 @@
 import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { api, ApiError, type AdminAccount, type AdminInvitation, type AdminInvitationRedemption, type AdminNewInvitation, type AdminPrivateRoom, type AdminRemovedRoomList, type Room } from '../api/client';
 import { reauthenticate } from '../app/accounts';
-import { adminRequest, invitationStatus, isOverseer, loadAdmin, proofRequired, type AdminData, type Oversight } from '../app/admin';
+import { adminRequest, invitationStatus, isOverseer, loadAdmin, proofRequired, setPrivateRooms, type AdminData, type Oversight } from '../app/admin';
 import { gainRoom } from '../app/roomAccess';
 import { useApp } from '../app/store';
 import { t } from '../strings';
@@ -277,7 +277,7 @@ function AccountRow({ account, disabled, act }: { account: AdminAccount; disable
       </span>
     </div>}
     {!account.disabled && <div className="admin-toggle">
-      <Toggle label={t.admin.privateRooms} aria-label={t.admin.privateRoomsFor(account.name)} checked={account.privateRooms} disabled={disabled} onChange={allowed => { setError(''); void act(() => api.adminSetPrivateRooms(account.id, allowed), setError); }} />
+      <Toggle label={t.admin.privateRooms} aria-label={t.admin.privateRoomsFor(account.name)} checked={account.privateRooms} disabled={disabled} onChange={allowed => { setError(''); void act(() => setPrivateRooms(account.id, allowed), setError); }} />
     </div>}
     {error && <p className="field-err admin-status" role="alert">{error}</p>}
   </div>;
