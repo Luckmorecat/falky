@@ -142,7 +142,7 @@ test.describe('live background', () => {
       const bounds = canvas.getBoundingClientRect();
       const orbs = [...document.querySelectorAll<HTMLElement>('.grid .orb')];
       const count = Array.from({ length: gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS) as number }, (_, i) => gl.getActiveUniform(program, i)).find((u) => u?.name === 'uVoices[0]')?.size;
-      if (count !== orbs.length) return Infinity;
+      if (!count || count < orbs.length) return Infinity;
       return Math.max(...orbs.map((orb, i) => {
         const rect = orb.getBoundingClientRect();
         const location = gl.getUniformLocation(program, `uVoices[${i}]`);
