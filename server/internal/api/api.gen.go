@@ -102,8 +102,12 @@ const (
 	EventTypeAccountSigninRequested    EventType = "account.signin.requested"
 	EventTypeAccountSigninStateChanged EventType = "account.signin.state_changed"
 	EventTypeAttachmentsExpired        EventType = "attachments.expired"
+	EventTypeKnock                     EventType = "knock"
 	EventTypeMessageCreated            EventType = "message.created"
+	EventTypeMessageUpdated            EventType = "message.updated"
 	EventTypeOccupancyChanged          EventType = "occupancy.changed"
+	EventTypeRoomAccessEnded           EventType = "room.access.ended"
+	EventTypeRoomAccessGained          EventType = "room.access.gained"
 	EventTypeRoomChanged               EventType = "room.changed"
 	EventTypeVisitorColourChanged      EventType = "visitor.colour.changed"
 )
@@ -119,9 +123,17 @@ func (e EventType) Valid() bool {
 		return true
 	case EventTypeAttachmentsExpired:
 		return true
+	case EventTypeKnock:
+		return true
 	case EventTypeMessageCreated:
 		return true
+	case EventTypeMessageUpdated:
+		return true
 	case EventTypeOccupancyChanged:
+		return true
+	case EventTypeRoomAccessEnded:
+		return true
+	case EventTypeRoomAccessGained:
 		return true
 	case EventTypeRoomChanged:
 		return true
@@ -147,6 +159,57 @@ func (e HealthStatus) Valid() bool {
 	case HealthStatusOk:
 		return true
 	case HealthStatusUnavailable:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IdentityKind.
+const (
+	IdentityKindAccount   IdentityKind = "account"
+	IdentityKindGuest     IdentityKind = "guest"
+	IdentityKindRoomGuest IdentityKind = "room_guest"
+)
+
+// Valid indicates whether the value is a known member of the IdentityKind enum.
+func (e IdentityKind) Valid() bool {
+	switch e {
+	case IdentityKindAccount:
+		return true
+	case IdentityKindGuest:
+		return true
+	case IdentityKindRoomGuest:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MessageReaction.
+const (
+	MessageReactionClap  MessageReaction = "clap"
+	MessageReactionFire  MessageReaction = "fire"
+	MessageReactionHeart MessageReaction = "heart"
+	MessageReactionLaugh MessageReaction = "laugh"
+	MessageReactionUp    MessageReaction = "up"
+	MessageReactionWow   MessageReaction = "wow"
+)
+
+// Valid indicates whether the value is a known member of the MessageReaction enum.
+func (e MessageReaction) Valid() bool {
+	switch e {
+	case MessageReactionClap:
+		return true
+	case MessageReactionFire:
+		return true
+	case MessageReactionHeart:
+		return true
+	case MessageReactionLaugh:
+		return true
+	case MessageReactionUp:
+		return true
+	case MessageReactionWow:
 		return true
 	default:
 		return false
@@ -207,6 +270,30 @@ func (e PaletteName) Valid() bool {
 	case PaletteNameSunset:
 		return true
 	case PaletteNameViolet:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RoomAccessEndedReason.
+const (
+	RoomAccessEndedReasonAccessRemoved RoomAccessEndedReason = "access_removed"
+	RoomAccessEndedReasonLinkReplaced  RoomAccessEndedReason = "link_replaced"
+	RoomAccessEndedReasonRoomRemoved   RoomAccessEndedReason = "room_removed"
+	RoomAccessEndedReasonWiped         RoomAccessEndedReason = "wiped"
+)
+
+// Valid indicates whether the value is a known member of the RoomAccessEndedReason enum.
+func (e RoomAccessEndedReason) Valid() bool {
+	switch e {
+	case RoomAccessEndedReasonAccessRemoved:
+		return true
+	case RoomAccessEndedReasonLinkReplaced:
+		return true
+	case RoomAccessEndedReasonRoomRemoved:
+		return true
+	case RoomAccessEndedReasonWiped:
 		return true
 	default:
 		return false
@@ -282,6 +369,14 @@ func (e SignInRequestType) Valid() bool {
 	}
 }
 
+// AccessLinkSecret The access link's secret.
+type AccessLinkSecret struct {
+	// Secret The `k` value from the access link's URL fragment.
+	//
+	// Example: 6GQ3VQKXHVY4HRSMBJ2TQ5W7DA
+	Secret string `json:"secret"`
+}
+
 // AccessRevoked Why guest-link access ended. The old guest cookie is refused; reentry through the current guest link creates a new guest identity. This event is not sent for account logout, recovery, disablement or session expiry; those close only the affected sessions with code 4001.
 type AccessRevoked struct {
 	// Reason `link_replaced`: the guest access link was replaced, ending old guest sessions while preserving account sessions.
@@ -322,7 +417,7 @@ type AccountEmpty = map[string]interface{}
 
 // AccountEnrollment A new session and any freshly generated recovery phrase. Once the identity change commits, these credentials are returned even if subsequent live or voice enforcement fails. Enforcement is attempted immediately, failures are logged, and maintenance retries pending enforcement and cleanup.
 //
-// Example: {"recoveryCodes":["acid acorn acre acts afar affix aged agent agile aging agony ahead"],"session":{"expiresAt":"2027-02-07T12:00:00Z","kind":"account","visitor":{"colour":{"palette":"sky","revision":1,"visitorId":"account-id"},"id":"account-id","name":"Alice","nameTaken":false}}}
+// Example: {"recoveryCodes":["acid acorn acre acts afar affix aged agent agile aging agony ahead"],"session":{"admin":false,"expiresAt":"2027-02-07T12:00:00Z","kind":"account","overseer":false,"visitor":{"colour":{"palette":"sky","revision":1,"visitorId":"account-id"},"id":"account-id","name":"Alice","nameTaken":false}}}
 type AccountEnrollment struct {
 	// RecoveryCodes Exactly one fresh twelve-word recovery phrase on registration or recovery; empty on sign-in.
 	//
@@ -331,7 +426,7 @@ type AccountEnrollment struct {
 
 	// Session Identity kind and absolute session lifetime.
 	//
-	// Example: {"expiresAt":"2027-02-07T12:00:00Z","kind":"account","visitor":{"colour":{"palette":"sky","revision":1,"visitorId":"account-id"},"id":"account-id","name":"Alice","nameTaken":false}}
+	// Example: {"admin":false,"expiresAt":"2027-02-07T12:00:00Z","kind":"account","overseer":false,"visitor":{"colour":{"palette":"sky","revision":1,"visitorId":"account-id"},"id":"account-id","name":"Alice","nameTaken":false}}
 	Session AccountSession `json:"session"`
 }
 
@@ -387,8 +482,13 @@ type AccountPasskeys struct {
 
 // AccountSession Identity kind and absolute session lifetime.
 //
-// Example: {"expiresAt":"2027-02-07T12:00:00Z","kind":"account","visitor":{"colour":{"palette":"sky","revision":1,"visitorId":"account-id"},"id":"account-id","name":"Alice","nameTaken":false}}
+// Example: {"admin":false,"expiresAt":"2027-02-07T12:00:00Z","kind":"account","overseer":false,"visitor":{"colour":{"palette":"sky","revision":1,"visitorId":"account-id"},"id":"account-id","name":"Alice","nameTaken":false}}
 type AccountSession struct {
+	// Admin Whether this session's own account may use the admin API, read on every request; always false for a guest. True for an overseer too, who can do everything an admin can. No response outside the admin API says whether another identity is an admin or an overseer.
+	//
+	// Example: false
+	Admin bool `json:"admin"`
+
 	// ExpiresAt Absolute server-side expiry for guest and account sessions; ordinary activity does not extend it.
 	//
 	// Example: 2027-02-07T12:00:00Z
@@ -399,6 +499,11 @@ type AccountSession struct {
 	// Example: account
 	Kind AccountSessionKind `json:"kind"`
 
+	// Overseer True when this session's own account is an overseer and may use the overseer operations, read on every request, and then `admin` is true too; false or absent otherwise, always for a guest.
+	//
+	// Example: false
+	Overseer bool `json:"overseer,omitempty"`
+
 	// Visitor A guest or passkey account with one permanent identity, retained through guest upgrade and recovery.
 	Visitor Visitor `json:"visitor"`
 }
@@ -407,6 +512,295 @@ type AccountSession struct {
 //
 // Example: account
 type AccountSessionKind string
+
+// AdminAccessLink The access link guests enter through.
+type AdminAccessLink struct {
+	// Link The whole link, its secret included.
+	//
+	// Example: https://falky.example/#k=secret
+	Link string `json:"link"`
+}
+
+// AdminAccount An account as admins see it.
+type AdminAccount struct {
+	// Admin Whether the account is an admin, so that it may use the admin API and cannot be disabled from the app. True for an overseer too, who can do everything an admin can.
+	//
+	// Example: false
+	Admin bool `json:"admin"`
+
+	// Disabled Whether the account is disabled, which is permanent.
+	//
+	// Example: false
+	Disabled bool `json:"disabled"`
+
+	// Id The account's ID, the same as its visitor ID.
+	//
+	// Example: 01JBX6Z8Q3M5W2K7R9T4V1C0DE
+	Id string `json:"id"`
+
+	// Name The account's name.
+	//
+	// Example: Alice
+	Name string `json:"name"`
+
+	// Overseer True when the account is an overseer, and then `admin` is true too; false or absent otherwise.
+	//
+	// Example: false
+	Overseer bool `json:"overseer,omitempty"`
+
+	// PrivateRooms Whether the account is marked as allowed to create private rooms. A disabled account may keep the mark but cannot use it.
+	//
+	// Example: false
+	PrivateRooms bool `json:"privateRooms"`
+}
+
+// AdminAccountList Every account.
+type AdminAccountList struct {
+	// Accounts The accounts, oldest first.
+	//
+	// Example: [{"admin":true,"disabled":false,"id":"01JBX6Z8Q3M5W2K7R9T4V1C0DE","name":"Alice","overseer":false,"privateRooms":false}]
+	Accounts []AdminAccount `json:"accounts"`
+}
+
+// AdminInvitation An account invitation by reference. It never carries the bearer link.
+type AdminInvitation struct {
+	// CreatedAt When it was created.
+	//
+	// Example: 2026-11-09T12:00:00Z
+	CreatedAt time.Time `json:"createdAt"`
+
+	// ExpiresAt When it stops registering accounts, seven days after creation.
+	//
+	// Example: 2026-11-16T12:00:00Z
+	ExpiresAt time.Time `json:"expiresAt"`
+
+	// Id The invitation's reference.
+	//
+	// Example: 01JBX9D5P3G7J9L1Q4S6U8W0ZA
+	Id string `json:"id"`
+
+	// Redeemed Whether an account was registered with it.
+	//
+	// Example: false
+	Redeemed bool `json:"redeemed"`
+
+	// Redemption Who registered with it; present once it is redeemed.
+	//
+	// Example: {"accountId":"01JBX6Z8Q3M5W2K7R9T4V1C0DE","accountName":"Alice","at":"2026-11-10T09:30:00Z","ip":"203.0.113.42","location":{"city":"Kyiv","countryCode":"UA"}}
+	Redemption *AdminInvitationRedemption `json:"redemption,omitempty"`
+
+	// Revoked Whether it was revoked.
+	//
+	// Example: false
+	Revoked bool `json:"revoked"`
+}
+
+// AdminInvitationList Every account invitation.
+type AdminInvitationList struct {
+	// Invitations The invitations, oldest first.
+	//
+	// Example: [{"createdAt":"2026-11-09T12:00:00Z","expiresAt":"2026-11-16T12:00:00Z","id":"01JBX9D5P3G7J9L1Q4S6U8W0ZA","redeemed":false,"revoked":false}]
+	Invitations []AdminInvitation `json:"invitations"`
+}
+
+// AdminInvitationRedemption The registration that redeemed an account invitation.
+type AdminInvitationRedemption struct {
+	// AccountId The registered account's ID. Absent for an invitation redeemed before the server recorded its account, when the two could not be matched afterwards.
+	//
+	// Example: 01JBX6Z8Q3M5W2K7R9T4V1C0DE
+	AccountId string `json:"accountId,omitempty"`
+
+	// AccountName The registered account's current name; present with `accountId`.
+	//
+	// Example: Alice
+	AccountName string `json:"accountName,omitempty"`
+
+	// At When the account was registered.
+	//
+	// Example: 2026-11-10T09:30:00Z
+	At time.Time `json:"at"`
+
+	// Ip Full client IP the trusted reverse proxy reported at registration. Absent for older redemptions or when unavailable.
+	//
+	// Example: 203.0.113.42
+	Ip string `json:"ip,omitempty"`
+
+	// Location Approximate location derived from `ip` and saved when the account was registered. Absent when no lookup answered then.
+	//
+	// Example: {"city":"Kyiv","countryCode":"UA"}
+	Location *SignInLocation `json:"location,omitempty"`
+}
+
+// AdminNewInvitation A new account invitation with its single-use link, shown only this once.
+type AdminNewInvitation struct {
+	// CreatedAt When it was created.
+	//
+	// Example: 2026-11-09T12:00:00Z
+	CreatedAt time.Time `json:"createdAt"`
+
+	// ExpiresAt When it stops registering accounts.
+	//
+	// Example: 2026-11-16T12:00:00Z
+	ExpiresAt time.Time `json:"expiresAt"`
+
+	// Id The invitation's reference.
+	//
+	// Example: 01JBX9D5P3G7J9L1Q4S6U8W0ZA
+	Id string `json:"id"`
+
+	// Link The single-use link that registers one account.
+	//
+	// Example: https://falky.example/#invite=token
+	Link string `json:"link"`
+}
+
+// AdminPrivateRoom A private room as overseers see it: who created it, when it was last used and is wiped, and who has or is refused room access. Nothing of what is inside it.
+type AdminPrivateRoom struct {
+	// Access The identities with room access, in the order they gained it.
+	//
+	// Example: [{"grantedAt":"2026-11-04T18:30:05Z","kind":"account","name":"Alice","roomCreator":true,"visitorId":"01JBX6Z8Q3M5W2K7R9T4V1C0DE"}]
+	Access []RoomAccessHolder `json:"access"`
+
+	// Blocked The blocked identities, in the order they were blocked.
+	//
+	// Example: []
+	Blocked []BlockedIdentity `json:"blocked"`
+
+	// Creator A private room's room creator, an account.
+	Creator RoomCreator `json:"creator"`
+
+	// Id The room's ID.
+	//
+	// Example: 01JBX7A2K9D4F6H8M0P3R5T7VW
+	Id string `json:"id"`
+
+	// LastUsedAt When the room was last used, by a message posted in it or someone in its voice.
+	//
+	// Example: 2026-12-04T18:30:05Z
+	LastUsedAt time.Time `json:"lastUsedAt"`
+
+	// Name The private room's name.
+	//
+	// Example: Book club
+	Name string `json:"name"`
+
+	// WipesAt When it will be wiped if it stays unused.
+	//
+	// Example: 2027-01-03T18:30:05Z
+	WipesAt time.Time `json:"wipesAt"`
+}
+
+// AdminPrivateRoomList Every private room that is neither removed nor being wiped.
+type AdminPrivateRoomList struct {
+	// Rooms The private rooms, in the order they were created.
+	//
+	// Example: [{"access":[{"grantedAt":"2026-11-04T18:30:05Z","kind":"account","name":"Alice","roomCreator":true,"visitorId":"01JBX6Z8Q3M5W2K7R9T4V1C0DE"}],"blocked":[],"creator":{"name":"Alice","visitorId":"01JBX6Z8Q3M5W2K7R9T4V1C0DE"},"id":"01JBX7A2K9D4F6H8M0P3R5T7VW","lastUsedAt":"2026-12-04T18:30:05Z","name":"Book club","wipesAt":"2027-01-03T18:30:05Z"}]
+	Rooms []AdminPrivateRoom `json:"rooms"`
+}
+
+// AdminRemovedPrivateRoom A removed private room that an overseer can still restore.
+type AdminRemovedPrivateRoom struct {
+	// Creator A private room's room creator, an account.
+	Creator RoomCreator `json:"creator"`
+
+	// Id The room's ID, which it keeps when restored.
+	//
+	// Example: 01JBX7A2K9D4F6H8M0P3R5T7VW
+	Id string `json:"id"`
+
+	// Name The private room's name.
+	//
+	// Example: Book club
+	Name string `json:"name"`
+
+	// RemovedAt When the room was removed.
+	//
+	// Example: 2026-12-10T18:30:05Z
+	RemovedAt time.Time `json:"removedAt"`
+
+	// WipesAt When the room will be wiped for good unless it is restored first.
+	//
+	// Example: 2026-12-17T18:30:05Z
+	WipesAt time.Time `json:"wipesAt"`
+}
+
+// AdminRemovedPrivateRoomList The removed private rooms, and how long a removed room can be restored for.
+type AdminRemovedPrivateRoomList struct {
+	// RestoreDays How many days a room can be restored for after it is removed, the operator's restore period. A room removed now is wiped this many days from now unless it is restored first.
+	//
+	// Example: 7
+	RestoreDays int `json:"restoreDays"`
+
+	// Rooms The rooms, most recently removed first.
+	//
+	// Example: [{"creator":{"name":"Alice","visitorId":"01JBX6Z8Q3M5W2K7R9T4V1C0DE"},"id":"01JBX7A2K9D4F6H8M0P3R5T7VW","name":"Book club","removedAt":"2026-12-10T18:30:05Z","wipesAt":"2026-12-17T18:30:05Z"}]
+	Rooms []AdminRemovedPrivateRoom `json:"rooms"`
+}
+
+// AdminRemovedRoom A removed ordinary room that can still be restored.
+type AdminRemovedRoom struct {
+	// Id The room's ID, which it keeps when restored.
+	//
+	// Example: 01JBX7A2K9D4F6H8M0P3R5T7VW
+	Id string `json:"id"`
+
+	// Name The name the room had when it was removed. Another ordinary room may have taken it since.
+	//
+	// Example: Games
+	Name string `json:"name"`
+
+	// RemovedAt When the room was removed.
+	//
+	// Example: 2026-12-10T18:30:05Z
+	RemovedAt time.Time `json:"removedAt"`
+
+	// WipesAt When the room will be wiped for good unless it is restored first.
+	//
+	// Example: 2026-12-17T18:30:05Z
+	WipesAt time.Time `json:"wipesAt"`
+}
+
+// AdminRemovedRoomList The removed ordinary rooms, and how long a removed room can be restored for.
+type AdminRemovedRoomList struct {
+	// RestoreDays How many days a room can be restored for after it is removed, the operator's restore period. A room removed now is wiped this many days from now unless it is restored first.
+	//
+	// Example: 7
+	RestoreDays int `json:"restoreDays"`
+
+	// Rooms The rooms, most recently removed first.
+	//
+	// Example: [{"id":"01JBX7A2K9D4F6H8M0P3R5T7VW","name":"Games","removedAt":"2026-12-10T18:30:05Z","wipesAt":"2026-12-17T18:30:05Z"}]
+	Rooms []AdminRemovedRoom `json:"rooms"`
+}
+
+// AdminRestoreRoom How to restore a removed ordinary room.
+type AdminRestoreRoom struct {
+	// Name The name to restore the room under instead of its own, by the rules of `Name`. Left out, the room keeps its own; given, even empty, it must be a valid name.
+	//
+	// Example: Old games
+	Name *Name `json:"name,omitempty"`
+}
+
+// AdminRoom A room as it is after a change.
+type AdminRoom struct {
+	// Id The room's ID, a ULID; it never changes.
+	//
+	// Example: 01JBX7A2K9D4F6H8M0P3R5T7VW
+	Id string `json:"id"`
+
+	// Name The room's name.
+	//
+	// Example: Lounge
+	Name string `json:"name"`
+}
+
+// AdminRoomName The name to give a room.
+type AdminRoomName struct {
+	// Name A visitor's name: 1 to 32 characters once leading and trailing white space is trimmed, with no control characters (the bidirectional controls included). Names are compared trimmed and case-insensitively, so `" Bob "` and `bob` are the same name. The server checks these rules and answers `invalid_name`.
+	//
+	// Example: Bob
+	Name Name `json:"name"`
+}
 
 // Attachment Private metadata. Availability is ready (owned draft), posted, expired, or cancelled. Metadata survives expiry; private drafts retain expiresAt through expiry or cancellation. Posted records omit it. Content URL always requires the current visitor cookie.
 type Attachment struct {
@@ -577,12 +971,60 @@ type AttachmentsExpired struct {
 	AttachmentIds []string `json:"attachmentIds"`
 }
 
+// BlockedIdentity An identity whose room access to a private room was removed, and which the room link no longer admits until it is allowed again.
+type BlockedIdentity struct {
+	// BlockedAt When its room access was removed.
+	//
+	// Example: 2026-12-10T18:30:05Z
+	BlockedAt time.Time `json:"blockedAt"`
+
+	// Kind What kind of identity it is: `account`, a passkey account; `guest`, a guest with server access; `room_guest`, a room guest, which sees only the private rooms it has room access to.
+	//
+	// Example: account
+	Kind IdentityKind `json:"kind"`
+
+	// Name The identity's name now.
+	//
+	// Example: Bob
+	Name string `json:"name"`
+
+	// VisitorId The identity's permanent ID.
+	//
+	// Example: 01JBX6Z8Q3M5W2K7R9T4V1C0DE
+	VisitorId string `json:"visitorId"`
+}
+
 // ColourRequest An explicit palette choice for the cookie owner.
 type ColourRequest struct {
 	// Palette One of the shared sixteen visitor palettes.
 	//
 	// Example: sky
 	Palette PaletteName `json:"palette"`
+}
+
+// CreatePrivateRoomRequest The name of the private room to create.
+type CreatePrivateRoomRequest struct {
+	// Name A visitor's name: 1 to 32 characters once leading and trailing white space is trimmed, with no control characters (the bidirectional controls included). Names are compared trimmed and case-insensitively, so `" Bob "` and `bob` are the same name. The server checks these rules and answers `invalid_name`.
+	//
+	// Example: Bob
+	Name Name `json:"name"`
+}
+
+// CreatedPrivateRoom A new private room and its room link.
+type CreatedPrivateRoom struct {
+	// Link A private room's room link, which admits whoever opens it.
+	Link RoomLink `json:"link"`
+
+	// Room A named place where visitors talk by voice and chat.
+	Room Room `json:"room"`
+}
+
+// EditMessageRequest The new text of a message.
+type EditMessageRequest struct {
+	// Body At most 4000 characters, kept untrimmed; may be empty only when the message has attachments.
+	//
+	// Example: Anyone up for a game tonight?
+	Body string `json:"body"`
 }
 
 // EnterRequest The access link's secret and the name to enter under.
@@ -600,7 +1042,7 @@ type EnterRequest struct {
 
 // Error The body of every error response.
 type Error struct {
-	// Code Device approval also uses `invalid_proof` (generic authorization failure), `account_switch_required`, `already_signed_in`, `pending_request_cap` and `signin_conflict` (409 conflicts). Stable, machine-readable error code: `not_found` (no such route), `invalid_request` (the request does not match the contract), `internal` (the server failed), `visitor_required` (no valid visitor cookie), `invalid_link` (wrong access link secret), `invalid_name` (a name breaks the name rules), `name_taken` (another visitor holds the name), `rate_limited` (too many requests), `room_not_found` (no such room), `invalid_message` (a message body breaks the message rules), `request_key_reused` (a request key was already used for another message), `origin_forbidden` (a request from a forbidden origin), `room_full` (a room's voice admits no more participants) or `voice_unavailable` (the server cannot reach LiveKit). Attachment operations also use `attachment_not_found`, `attachment_expired`, `invalid_attachments`, `attachment_too_large`, `invalid_image`, `image_dimensions`, `attachment_busy`, `attachment_capacity`, `attachment_processing`, `attachment_unavailable` and `upload_timeout`; each operation documents their status and meaning.
+	// Code Device approval also uses `invalid_proof` (generic authorization failure), `account_switch_required`, `already_signed_in`, `pending_request_cap` and `signin_conflict` (409 conflicts). Stable, machine-readable error code: `not_found` (no such route), `invalid_request` (the request does not match the contract), `internal` (the server failed), `visitor_required` (no valid visitor cookie), `invalid_link` (wrong access link or room link secret), `private_rooms_not_allowed` (the caller may not create private rooms), `private_room_limit` (the room creator has five private rooms), `not_room_creator` (only the room creator may), `invalid_name` (a name breaks the name rules), `name_taken` (another visitor holds the name), `rate_limited` (too many requests), `room_not_found` (no such room), `invalid_message` (a message body breaks the message rules), `request_key_reused` (a request key was already used for another message), `origin_forbidden` (a request from a forbidden origin), `room_full` (a room's voice admits no more participants) or `voice_unavailable` (the server cannot reach LiveKit). Attachment operations also use `attachment_not_found`, `attachment_expired`, `invalid_attachments`, `attachment_too_large`, `invalid_image`, `image_dimensions`, `attachment_busy`, `attachment_capacity`, `attachment_processing`, `attachment_unavailable` and `upload_timeout`; each operation documents their status and meaning. Admin operations also use `admin_required`, `recent_proof_required`, `invitation_not_found`, `account_not_found` and `account_is_admin`; overseer operations also use `overseer_required` (an admin that is not an overseer). Room access management uses `room_access_not_found` (the identity has no room access and is not blocked) and `identity_is_room_creator` (the room creator's room access cannot be removed), and opening a room link uses `room_access_blocked` (the caller's room access was removed).
 	//
 	// Example: not_found
 	Code string `json:"code"`
@@ -611,9 +1053,9 @@ type Error struct {
 	Message string `json:"message"`
 }
 
-// Event A live update, as sent over `GET /api/live`. `type` says what happened and which schema `payload` has: `message.created` carries a `Message`, `room.changed` a `RoomChange`, `occupancy.changed` an `OccupancyChange`, `visitor.colour.changed` a `VisitorColour`, `access.revoked` an `AccessRevoked`, `attachments.expired` an `AttachmentsExpired`. Private `account.signin.requested` reaches only the exact issuing session; `account.signin.state_changed` reaches only its bound candidate. Both carry a sanitized `SignInRequest` with durable version. Issuer reconnect snapshots repeat its links requests in stable creation/identifier order. Clients ignore event types they do not know.
+// Event A live update, as sent over `GET /api/live`. `type` says what happened and which schema `payload` has: `message.created` and `message.updated` carry a `Message`, `room.changed` a `RoomChange`, `occupancy.changed` an `OccupancyChange`, `visitor.colour.changed` a `VisitorColour`, `access.revoked` an `AccessRevoked`, `attachments.expired` an `AttachmentsExpired`, `room.access.gained` a `Room`, `room.access.ended` a `RoomAccessEnded`. Events about a private room reach only identities with room access to it, and a room guest receives no event about an ordinary room. `room.access.gained` and `room.access.ended` also tell the identities with server access that an ordinary room was restored or removed. Private `account.signin.requested` reaches only the exact issuing session; `account.signin.state_changed` reaches only its bound candidate. Both carry a sanitized `SignInRequest` with durable version. Issuer reconnect snapshots repeat its links requests in stable creation/identifier order. Private `knock` reaches only the connections of the knocked identity and carries a `Knock`. Clients ignore event types they do not know.
 //
-// Example: {"eventId":"01JBX8C4P0G7J9M1Q4S6V8X0ZA","payload":{"attachments":[],"authorId":"01JBX6Z8Q3M5W2K7R9T4V1C0DE","authorName":"Bob","body":"Anyone up for a game?","createdAt":"2026-11-04T18:30:05.123Z","id":"01JBX8C4N2F6H8K0P3R5T7W9YZ","roomId":"01JBX7A2K9D4F6H8M0P3R5T7VW"},"roomId":"01JBX7A2K9D4F6H8M0P3R5T7VW","timestamp":"2026-11-04T18:30:05.140Z","type":"message.created","v":1}
+// Example: {"eventId":"01JBX8C4P0G7J9M1Q4S6V8X0ZA","payload":{"attachments":[],"authorId":"01JBX6Z8Q3M5W2K7R9T4V1C0DE","authorName":"Bob","body":"Anyone up for a game?","createdAt":"2026-11-04T18:30:05.123Z","deleted":false,"id":"01JBX8C4N2F6H8K0P3R5T7W9YZ","reactions":[],"roomId":"01JBX7A2K9D4F6H8M0P3R5T7VW"},"roomId":"01JBX7A2K9D4F6H8M0P3R5T7VW","timestamp":"2026-11-04T18:30:05.140Z","type":"message.created","v":1}
 type Event struct {
 	// EventId The event's ID, a ULID, unique to this event.
 	//
@@ -633,7 +1075,7 @@ type Event struct {
 	// Example: 2026-11-04T18:30:05.140Z
 	Timestamp time.Time `json:"timestamp"`
 
-	// Type What an event reports: `message.created`, a message was posted (its payload is the `Message`); `room.changed`, a room was created or renamed (its payload is the `RoomChange`); `occupancy.changed`, someone joined or left a room's voice, or a participant's new name reached it (its payload is the `OccupancyChange`); `access.revoked`, the guest link was replaced (its payload is the `AccessRevoked`), and the server closes the connection next; `visitor.colour.changed`, an explicit saved colour change (its payload is the `VisitorColour`) to all visitors; `attachments.expired`, posted files expired in this room (its payload is `AttachmentsExpired`); private `account.signin.requested` and `account.signin.state_changed` carry `SignInRequest`. Private drafts are never broadcast.
+	// Type What an event reports: `message.created`, a message was posted (its payload is the `Message`); `message.updated`, a message was edited, deleted or its reactions changed (its payload is the whole `Message` as it now reads); `room.changed`, a room was created or renamed (its payload is the `RoomChange`); `occupancy.changed`, someone joined or left a room's voice, or a participant's new name reached it (its payload is the `OccupancyChange`); both reach only identities the room is open to. `access.revoked`, the guest link was replaced (its payload is the `AccessRevoked`), and the server closes the connection next; `visitor.colour.changed`, an explicit saved colour change (its payload is the `VisitorColour`) to the identities that can see that identity: those with server access see each other, and a room guest and another identity see each other while both have room access to the same private room; private `room.access.gained`, this identity gained room access to a private room, or a removed room it may see was restored (its payload is the `Room` as this identity sees it); private `room.access.ended`, this identity can no longer see a room: its room access ended, or the room was removed (its payload is the `RoomAccessEnded`); `attachments.expired`, posted files expired in this room (its payload is `AttachmentsExpired`); private `account.signin.requested` and `account.signin.state_changed` carry `SignInRequest`. Private `knock` reaches only the knocked identity's connections and carries a `Knock`. Private drafts are never broadcast.
 	//
 	// Example: message.created
 	Type EventType `json:"type"`
@@ -654,7 +1096,7 @@ type Event_Payload struct {
 // Example: 1
 type EventV int
 
-// EventType What an event reports: `message.created`, a message was posted (its payload is the `Message`); `room.changed`, a room was created or renamed (its payload is the `RoomChange`); `occupancy.changed`, someone joined or left a room's voice, or a participant's new name reached it (its payload is the `OccupancyChange`); `access.revoked`, the guest link was replaced (its payload is the `AccessRevoked`), and the server closes the connection next; `visitor.colour.changed`, an explicit saved colour change (its payload is the `VisitorColour`) to all visitors; `attachments.expired`, posted files expired in this room (its payload is `AttachmentsExpired`); private `account.signin.requested` and `account.signin.state_changed` carry `SignInRequest`. Private drafts are never broadcast.
+// EventType What an event reports: `message.created`, a message was posted (its payload is the `Message`); `message.updated`, a message was edited, deleted or its reactions changed (its payload is the whole `Message` as it now reads); `room.changed`, a room was created or renamed (its payload is the `RoomChange`); `occupancy.changed`, someone joined or left a room's voice, or a participant's new name reached it (its payload is the `OccupancyChange`); both reach only identities the room is open to. `access.revoked`, the guest link was replaced (its payload is the `AccessRevoked`), and the server closes the connection next; `visitor.colour.changed`, an explicit saved colour change (its payload is the `VisitorColour`) to the identities that can see that identity: those with server access see each other, and a room guest and another identity see each other while both have room access to the same private room; private `room.access.gained`, this identity gained room access to a private room, or a removed room it may see was restored (its payload is the `Room` as this identity sees it); private `room.access.ended`, this identity can no longer see a room: its room access ended, or the room was removed (its payload is the `RoomAccessEnded`); `attachments.expired`, posted files expired in this room (its payload is `AttachmentsExpired`); private `account.signin.requested` and `account.signin.state_changed` carry `SignInRequest`. Private `knock` reaches only the knocked identity's connections and carries a `Knock`. Private drafts are never broadcast.
 //
 // Example: message.created
 type EventType string
@@ -676,6 +1118,36 @@ type Health struct {
 //
 // Example: ok
 type HealthStatus string
+
+// IdentityKind What kind of identity it is: `account`, a passkey account; `guest`, a guest with server access; `room_guest`, a room guest, which sees only the private rooms it has room access to.
+//
+// Example: account
+type IdentityKind string
+
+// Knock Someone in a room's voice calls this identity to join it.
+type Knock struct {
+	// From Who knocked, under their current name.
+	From struct {
+		// Name Example: Alex
+		Name string `json:"name"`
+
+		// VisitorId Example: 01JBX6Z8Q3M5W2K7R9T4V1C0DE
+		VisitorId string `json:"visitorId"`
+	} `json:"from"`
+
+	// RoomId The room whose voice to join.
+	//
+	// Example: 01JBX7A2K9D4F6H8M0P3R5T7VW
+	RoomId string `json:"roomId"`
+}
+
+// KnockRequest Whom to call into the room's voice.
+type KnockRequest struct {
+	// VisitorId The permanent identity ID to call, as messages and occupancy show it.
+	//
+	// Example: 01JBX6Z8Q3M5W2K7R9T4V1C0DE
+	VisitorId string `json:"visitorId"`
+}
 
 // LiveKitEvent A LiveKit `WebhookEvent` in protobuf's JSON form. The server reads `event`, `room.name` and the `participant`'s `sid` and `identity`, and ignores everything else.
 type LiveKitEvent struct {
@@ -733,10 +1205,28 @@ type Message struct {
 	// Example: 2026-11-04T18:30:05.123Z
 	CreatedAt time.Time `json:"createdAt"`
 
+	// Deleted The author deleted the message. Its ID stays, but body is empty and attachments, reactions and replyTo are not shown.
+	//
+	// Example: false
+	Deleted bool `json:"deleted"`
+
+	// EditedAt When the author last changed the text, in UTC; absent when never.
+	//
+	// Example: 2026-11-04T18:31:10.004Z
+	EditedAt *time.Time `json:"editedAt,omitempty"`
+
 	// Id The message's ID, a ULID. IDs sort in the order messages were posted, and serve as history cursors.
 	//
 	// Example: 01JBX8C4N2F6H8K0P3R5T7W9YZ
 	Id string `json:"id"`
+
+	// Reactions Each reaction someone gave, in the order of `MessageReaction`, with who gave it; empty when none.
+	//
+	// Example: []
+	Reactions []ReactionGroup `json:"reactions"`
+
+	// ReplyTo Example: {"authorName":"Bob","deleted":false,"excerpt":"Anyone up for a game?","id":"01JBX8C4N2F6H8K0P3R5T7W9YZ"}
+	ReplyTo *MessageReply `json:"replyTo,omitempty"`
 
 	// RoomId The ID of the room the message was posted in.
 	//
@@ -748,8 +1238,30 @@ type Message struct {
 type MessageList struct {
 	// Messages The messages, in the order the request asked for.
 	//
-	// Example: [{"attachments":[],"authorId":"01JBX6Z8Q3M5W2K7R9T4V1C0DE","authorName":"Bob","body":"Anyone up for a game?","createdAt":"2026-11-04T18:30:05.123Z","id":"01JBX8C4N2F6H8K0P3R5T7W9YZ","roomId":"01JBX7A2K9D4F6H8M0P3R5T7VW"}]
+	// Example: [{"attachments":[],"authorId":"01JBX6Z8Q3M5W2K7R9T4V1C0DE","authorName":"Bob","body":"Anyone up for a game?","createdAt":"2026-11-04T18:30:05.123Z","deleted":false,"id":"01JBX8C4N2F6H8K0P3R5T7W9YZ","reactions":[],"roomId":"01JBX7A2K9D4F6H8M0P3R5T7VW"}]
 	Messages []Message `json:"messages"`
+}
+
+// MessageReaction A reaction from the fixed list, the same as in a room's voice.
+//
+// Example: fire
+type MessageReaction string
+
+// MessageReply The earlier message of the room a message answers, as it reads now.
+type MessageReply struct {
+	// AuthorName Example: Bob
+	AuthorName string `json:"authorName"`
+
+	// Deleted Example: false
+	Deleted bool `json:"deleted"`
+
+	// Excerpt The start of its text on one line, at most 120 characters; empty when deleted or attachments only.
+	//
+	// Example: Anyone up for a game?
+	Excerpt string `json:"excerpt"`
+
+	// Id Example: 01JBX8C4N2F6H8K0P3R5T7W9YZ
+	Id string `json:"id"`
 }
 
 // Name A visitor's name: 1 to 32 characters once leading and trailing white space is trimmed, with no control characters (the bidirectional controls included). Names are compared trimmed and case-insensitively, so `" Bob "` and `bob` are the same name. The server checks these rules and answers `invalid_name`.
@@ -805,10 +1317,26 @@ type PostMessageRequest struct {
 	// Example: Anyone up for a game?
 	Body string `json:"body,omitempty"`
 
+	// ReplyTo The ID of an earlier message of this room that this one answers. A retry must name the same one.
+	//
+	// Example: 01JBX8C4N2F6H8K0P3R5T7W9YZ
+	ReplyTo string `json:"replyTo,omitempty"`
+
 	// RequestKey Chosen by the client, new for each message and reused only to retry the same post, for example a random UUID: 1 to 64 letters, digits, `-` or `_`. Keys are per visitor.
 	//
 	// Example: 3f1c2a9e-7b4d-4e8a-9c61-2d5f0b8e7a13
 	RequestKey string `json:"requestKey"`
+}
+
+// ReactionGroup One reaction on a message and the identities who gave it, earliest first.
+type ReactionGroup struct {
+	// Reaction A reaction from the fixed list, the same as in a room's voice.
+	//
+	// Example: fire
+	Reaction MessageReaction `json:"reaction"`
+
+	// VisitorIds Example: ["01JBX6Z8Q3M5W2K7R9T4V1C0DE"]
+	VisitorIds []string `json:"visitorIds"`
 }
 
 // RecoveryBegin Proof authorizing replacement enrollment for one account.
@@ -840,7 +1368,7 @@ type RecoveryCodes struct {
 //
 // Example: {"invitation":"opaque-value","name":"opaque-value"}
 type RegistrationBegin struct {
-	// Invitation Single-use seven-day operator invitation bearer.
+	// Invitation Single-use seven-day invitation bearer, issued by the operator or an admin.
 	//
 	// Example: opaque-value
 	Invitation string `json:"invitation"`
@@ -866,7 +1394,12 @@ type Room struct {
 	// Example: 01JBX7A2K9D4F6H8M0P3R5T7VW
 	Id string `json:"id"`
 
-	// Name The room's name. No two rooms have names that are the same when compared as visitor names are.
+	// IsCreator On a private room, whether the caller is its room creator.
+	//
+	// Example: true
+	IsCreator bool `json:"isCreator,omitempty"`
+
+	// Name The room's name. No two ordinary rooms have names that are the same when compared as visitor names are; a private room's name need not be unique.
 	//
 	// Example: Lounge
 	Name string `json:"name"`
@@ -875,6 +1408,75 @@ type Room struct {
 	//
 	// Example: [{"connectionId":"01JBX6Z8Q3M5W2K7R9T4V1C0DE.01JBX8C4N2F6H8K0P3R5T7W9YZ","name":"Bob","visitorId":"01JBX6Z8Q3M5W2K7R9T4V1C0DE"}]
 	Occupancy []Participant `json:"occupancy"`
+
+	// Private Set to true on a private room; absent on an ordinary room.
+	//
+	// Example: true
+	Private bool `json:"private,omitempty"`
+
+	// WipesAt On a private room, when it will be wiped if it stays unused. A message posted in it or someone in its voice moves this later.
+	//
+	// Example: 2026-12-04T18:30:05Z
+	WipesAt *time.Time `json:"wipesAt,omitempty"`
+}
+
+// RoomAccessEnded This identity can no longer see a room: its room access to a private room ended, or the room, private or ordinary, was removed. The room leaves its room list, its voice in the room ends, and none of the room's events reach it any more. Sent to each identity that loses the room, one by one: for a removed ordinary room, to every identity with server access.
+type RoomAccessEnded struct {
+	// Reason `link_replaced`: the room creator or an overseer replaced the room link, which ends room guests' room access; `wiped`: the room was wiped and is gone; `access_removed`: the room creator or an overseer removed this identity's room access, and it is blocked from opening the room link again; `room_removed`: an admin removed the ordinary room, or an overseer removed the private room, which may be restored later.
+	//
+	// Example: link_replaced
+	Reason RoomAccessEndedReason `json:"reason"`
+
+	// RoomId The room's ID.
+	//
+	// Example: 01JBX7A2K9D4F6H8M0P3R5T7VW
+	RoomId string `json:"roomId"`
+}
+
+// RoomAccessEndedReason `link_replaced`: the room creator or an overseer replaced the room link, which ends room guests' room access; `wiped`: the room was wiped and is gone; `access_removed`: the room creator or an overseer removed this identity's room access, and it is blocked from opening the room link again; `room_removed`: an admin removed the ordinary room, or an overseer removed the private room, which may be restored later.
+//
+// Example: link_replaced
+type RoomAccessEndedReason string
+
+// RoomAccessHolder An identity with room access to a private room.
+type RoomAccessHolder struct {
+	// GrantedAt When it gained room access.
+	//
+	// Example: 2026-11-04T18:30:05Z
+	GrantedAt time.Time `json:"grantedAt"`
+
+	// Kind What kind of identity it is: `account`, a passkey account; `guest`, a guest with server access; `room_guest`, a room guest, which sees only the private rooms it has room access to.
+	//
+	// Example: account
+	Kind IdentityKind `json:"kind"`
+
+	// Name The identity's name now.
+	//
+	// Example: Bob
+	Name string `json:"name"`
+
+	// RoomCreator Whether it is the room's room creator, whose room access cannot be removed.
+	//
+	// Example: false
+	RoomCreator bool `json:"roomCreator"`
+
+	// VisitorId The identity's permanent ID.
+	//
+	// Example: 01JBX6Z8Q3M5W2K7R9T4V1C0DE
+	VisitorId string `json:"visitorId"`
+}
+
+// RoomAccessList Who has room access to a private room, and who is blocked.
+type RoomAccessList struct {
+	// Access The identities with room access, in the order they gained it.
+	//
+	// Example: [{"grantedAt":"2026-11-04T18:30:05Z","kind":"account","name":"Alice","roomCreator":true,"visitorId":"01JBX6Z8Q3M5W2K7R9T4V1C0DE"}]
+	Access []RoomAccessHolder `json:"access"`
+
+	// Blocked The blocked identities, in the order they were blocked.
+	//
+	// Example: [{"blockedAt":"2026-12-10T18:30:05Z","kind":"guest","name":"Bob","visitorId":"01JBX6Z9R4N6X3L8S0U5W2D1EF"}]
+	Blocked []BlockedIdentity `json:"blocked"`
 }
 
 // RoomChange A room as it is after being created or renamed.
@@ -888,6 +1490,75 @@ type RoomChange struct {
 	//
 	// Example: Lounge
 	Name string `json:"name"`
+
+	// Private Set to true for a private room; absent for an ordinary room.
+	//
+	// Example: true
+	Private bool `json:"private,omitempty"`
+
+	// WipesAt For a private room, when it will be wiped if it stays unused.
+	//
+	// Example: 2026-12-04T18:30:05Z
+	WipesAt *time.Time `json:"wipesAt,omitempty"`
+}
+
+// RoomCreator A private room's room creator, an account.
+type RoomCreator struct {
+	// Name The account's name now.
+	//
+	// Example: Alice
+	Name string `json:"name"`
+
+	// VisitorId The account's permanent ID.
+	//
+	// Example: 01JBX6Z8Q3M5W2K7R9T4V1C0DE
+	VisitorId string `json:"visitorId"`
+}
+
+// RoomEntry A new room guest and the private room it entered.
+type RoomEntry struct {
+	// Room A named place where visitors talk by voice and chat.
+	Room Room `json:"room"`
+
+	// Visitor A guest or passkey account with one permanent identity, retained through guest upgrade and recovery.
+	Visitor Visitor `json:"visitor"`
+}
+
+// RoomLink A private room's room link, which admits whoever opens it.
+type RoomLink struct {
+	// Url The room link: the server's public origin with the secret in the URL fragment as `room`, which browsers never send to a server.
+	//
+	// Example: https://falky.example/#room=6GQ3VQKXHVY4HRSMBJ2TQ5W7DA
+	Url string `json:"url"`
+}
+
+// RoomLinkEntry A room link's secret and the name to enter under.
+type RoomLinkEntry struct {
+	// Name A visitor's name: 1 to 32 characters once leading and trailing white space is trimmed, with no control characters (the bidirectional controls included). Names are compared trimmed and case-insensitively, so `" Bob "` and `bob` are the same name. The server checks these rules and answers `invalid_name`.
+	//
+	// Example: Bob
+	Name Name `json:"name"`
+
+	// Secret The `room` value from the room link's URL fragment.
+	//
+	// Example: 6GQ3VQKXHVY4HRSMBJ2TQ5W7DA
+	Secret string `json:"secret"`
+}
+
+// RoomLinkPreview What a room link shows before entering.
+type RoomLinkPreview struct {
+	// Name The private room's name.
+	//
+	// Example: Book club
+	Name string `json:"name"`
+}
+
+// RoomLinkSecret A room link's secret.
+type RoomLinkSecret struct {
+	// Secret The `room` value from the room link's URL fragment.
+	//
+	// Example: 6GQ3VQKXHVY4HRSMBJ2TQ5W7DA
+	Secret string `json:"secret"`
 }
 
 // RoomList The list of rooms.
@@ -994,6 +1665,21 @@ type SignInLinkResult struct {
 	Url string `json:"url"`
 }
 
+// SignInLocation Approximate IP location. Either field can be absent.
+//
+// Example: {"city":"Kyiv","countryCode":"UA"}
+type SignInLocation struct {
+	// City English city name from the GeoIP dataset.
+	//
+	// Example: Kyiv
+	City string `json:"city,omitempty"`
+
+	// CountryCode Two-letter country code.
+	//
+	// Example: UA
+	CountryCode string `json:"countryCode,omitempty"`
+}
+
 // SignInPreview Read-only confirmation information; scanning never selects an account.
 type SignInPreview struct {
 	// ApprovalGrantsRecentProof Always false; sensitive changes require passkey reauthentication in the receiving session.
@@ -1050,6 +1736,11 @@ type SignInRequest struct {
 	// Example: 203.0.113.42
 	RequesterIp string `json:"requesterIp,omitempty"`
 
+	// RequesterLocation Approximate location derived from the candidate's IP, when available to the approver reviewing a pending request.
+	//
+	// Example: {"city":"Kyiv","countryCode":"UA"}
+	RequesterLocation *SignInLocation `json:"requesterLocation,omitempty"`
+
 	// RequesterUserAgent Untrusted display text, at most 256 Unicode code points.
 	//
 	// Example: Browser
@@ -1099,15 +1790,25 @@ type Visitor struct {
 	// Example: 01JBX6Z8Q3M5W2K7R9T4V1C0DE
 	Id string `json:"id"`
 
+	// MayCreatePrivateRooms Whether this identity is an account the operator or an admin allows to create private rooms.
+	//
+	// Example: false
+	MayCreatePrivateRooms bool `json:"mayCreatePrivateRooms,omitempty"`
+
 	// Name The visitor's name, trimmed.
 	//
 	// Example: Bob
 	Name string `json:"name"`
 
-	// NameTaken Whether another connected guest holds this guest's name. Temporary guest entry reservations do not count. Live updates and voice stay closed to that guest until they rename; reading and posting remain available. Account names are reserved offline and report false. Account name claims give displaced guests replacement names and refresh their clients instead of setting an account's nameTaken.
+	// NameTaken Whether another connected guest holds this guest's name. Temporary guest entry reservations do not count. Live updates and voice stay closed to that guest until they rename; reading and posting remain available. Account names are reserved offline and report false. Account name claims give displaced guests replacement names and refresh their clients instead of setting an account's nameTaken. A room guest reports false: on a clash they receive another name when they connect instead.
 	//
 	// Example: false
 	NameTaken bool `json:"nameTaken"`
+
+	// RoomGuest Whether this identity is a room guest: it has no server access and sees only the private rooms it has room access to. Opening the access link (`POST /api/access-link/open`) gives it server access.
+	//
+	// Example: false
+	RoomGuest bool `json:"roomGuest,omitempty"`
 }
 
 // VisitorColour One persistent assignment. Revisions increase per visitor on every accepted save and survive restart. Equal revisions always identify the same palette. Clients merge by revision because events and responses may arrive out of order.
@@ -1165,14 +1866,49 @@ type VoiceCredentials struct {
 // AttachmentId Example: 0123456789abcdef0123456789abcdef
 type AttachmentId = string
 
+// MessageId Example: 01JBX8C4N2F6H8K0P3R5T7W9YZ
+type MessageId = string
+
+// Reaction A reaction from the fixed list, the same as in a room's voice.
+//
+// Example: fire
+type Reaction = MessageReaction
+
 // RoomId Example: 01JBX7A2K9D4F6H8M0P3R5T7VW
 type RoomId = string
+
+// VisitorId Example: 01JBX6Z8Q3M5W2K7R9T4V1C0DE
+type VisitorId = string
+
+// AdminRefused The body of every error response.
+type AdminRefused = Error
+
+// EntryRateLimited The body of every error response.
+type EntryRateLimited = Error
+
+// IdentityIsRoomCreator The body of every error response.
+type IdentityIsRoomCreator = Error
 
 // InvalidName The body of every error response.
 type InvalidName = Error
 
+// InvalidRoomLink The body of every error response.
+type InvalidRoomLink = Error
+
 // NameTaken The body of every error response.
 type NameTaken = Error
+
+// NotRoomCreator The body of every error response.
+type NotRoomCreator = Error
+
+// OverseerRefused The body of every error response.
+type OverseerRefused = Error
+
+// RemovedRoomNotFound The body of every error response.
+type RemovedRoomNotFound = Error
+
+// RoomAccessNotFound The body of every error response.
+type RoomAccessNotFound = Error
 
 // RoomNotFound The body of every error response.
 type RoomNotFound = Error
@@ -1198,6 +1934,9 @@ type JoinVoiceJSONBody struct {
 	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	ConfirmTransfer bool `json:"confirmTransfer,omitempty"`
 }
+
+// OpenAccessLinkJSONRequestBody defines body for OpenAccessLink for application/json ContentType.
+type OpenAccessLinkJSONRequestBody = AccessLinkSecret
 
 // BeginAuthenticationJSONRequestBody defines body for BeginAuthentication for application/json ContentType.
 type BeginAuthenticationJSONRequestBody = AccountEmpty
@@ -1265,6 +2004,15 @@ type FinishSignInRequestJSONRequestBody = SignInFinishInput
 // ResendSignInRequestJSONRequestBody defines body for ResendSignInRequest for application/json ContentType.
 type ResendSignInRequestJSONRequestBody = SignInToken
 
+// AdminRestoreRoomJSONRequestBody defines body for AdminRestoreRoom for application/json ContentType.
+type AdminRestoreRoomJSONRequestBody = AdminRestoreRoom
+
+// AdminCreateRoomJSONRequestBody defines body for AdminCreateRoom for application/json ContentType.
+type AdminCreateRoomJSONRequestBody = AdminRoomName
+
+// AdminRenameRoomJSONRequestBody defines body for AdminRenameRoom for application/json ContentType.
+type AdminRenameRoomJSONRequestBody = AdminRoomName
+
 // EnterJSONRequestBody defines body for Enter for application/json ContentType.
 type EnterJSONRequestBody = EnterRequest
 
@@ -1274,8 +2022,26 @@ type RenameMeJSONRequestBody = RenameRequest
 // SetMyColourJSONRequestBody defines body for SetMyColour for application/json ContentType.
 type SetMyColourJSONRequestBody = ColourRequest
 
+// EnterByRoomLinkJSONRequestBody defines body for EnterByRoomLink for application/json ContentType.
+type EnterByRoomLinkJSONRequestBody = RoomLinkEntry
+
+// OpenRoomLinkJSONRequestBody defines body for OpenRoomLink for application/json ContentType.
+type OpenRoomLinkJSONRequestBody = RoomLinkSecret
+
+// PreviewRoomLinkJSONRequestBody defines body for PreviewRoomLink for application/json ContentType.
+type PreviewRoomLinkJSONRequestBody = RoomLinkSecret
+
+// CreatePrivateRoomJSONRequestBody defines body for CreatePrivateRoom for application/json ContentType.
+type CreatePrivateRoomJSONRequestBody = CreatePrivateRoomRequest
+
+// KnockJSONRequestBody defines body for Knock for application/json ContentType.
+type KnockJSONRequestBody = KnockRequest
+
 // PostMessageJSONRequestBody defines body for PostMessage for application/json ContentType.
 type PostMessageJSONRequestBody = PostMessageRequest
+
+// EditMessageJSONRequestBody defines body for EditMessage for application/json ContentType.
+type EditMessageJSONRequestBody = EditMessageRequest
 
 // JoinVoiceJSONRequestBody defines body for JoinVoice for application/json ContentType.
 type JoinVoiceJSONRequestBody JoinVoiceJSONBody
@@ -1465,6 +2231,84 @@ func (t *Event_Payload) MergeSignInRequest(v SignInRequest) error {
 	return err
 }
 
+// AsKnock returns the union data inside the Event_Payload as a Knock
+func (t Event_Payload) AsKnock() (Knock, error) {
+	var body Knock
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromKnock overwrites any union data inside the Event_Payload as the provided Knock
+func (t *Event_Payload) FromKnock(v Knock) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeKnock performs a merge with any union data inside the Event_Payload, using the provided Knock
+func (t *Event_Payload) MergeKnock(v Knock) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsRoom returns the union data inside the Event_Payload as a Room
+func (t Event_Payload) AsRoom() (Room, error) {
+	var body Room
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromRoom overwrites any union data inside the Event_Payload as the provided Room
+func (t *Event_Payload) FromRoom(v Room) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeRoom performs a merge with any union data inside the Event_Payload, using the provided Room
+func (t *Event_Payload) MergeRoom(v Room) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsRoomAccessEnded returns the union data inside the Event_Payload as a RoomAccessEnded
+func (t Event_Payload) AsRoomAccessEnded() (RoomAccessEnded, error) {
+	var body RoomAccessEnded
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromRoomAccessEnded overwrites any union data inside the Event_Payload as the provided RoomAccessEnded
+func (t *Event_Payload) FromRoomAccessEnded(v RoomAccessEnded) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeRoomAccessEnded performs a merge with any union data inside the Event_Payload, using the provided RoomAccessEnded
+func (t *Event_Payload) MergeRoomAccessEnded(v RoomAccessEnded) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
 func (t Event_Payload) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
@@ -1548,6 +2392,24 @@ func WithRequestEditorFn(fn RequestEditorFn) ClientOption {
 
 // The interface specification for the client above.
 type ClientInterface interface {
+
+	// OpenAccessLinkWithBody Gain server access with the access link.
+	//
+	// A room guest who opens the access link becomes an ordinary guest with the same identity, name, messages and room access, and now sees the ordinary rooms. If their name clashes at that moment, they receive another name rather than being refused. Their live connections close with the retryable code 1001 so clients refresh `GET /api/me` and the room list. For an identity that has server access already, nothing changes. Attempts are limited per client IP together with the entry operations.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/access-link/open (the `OpenAccessLink` operationId).
+	OpenAccessLinkWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OpenAccessLink Gain server access with the access link.
+	//
+	// A room guest who opens the access link becomes an ordinary guest with the same identity, name, messages and room access, and now sees the ordinary rooms. If their name clashes at that moment, they receive another name rather than being refused. Their live connections close with the retryable code 1001 so clients refresh `GET /api/me` and the room list. For an identity that has server access already, nothing changes. Attempts are limited per client IP together with the entry operations.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/access-link/open (the `OpenAccessLink` operationId).
+	OpenAccessLink(ctx context.Context, body OpenAccessLinkJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// BeginAuthenticationWithBody Begin discoverable passkey sign-in.
 	//
@@ -1994,9 +2856,203 @@ type ClientInterface interface {
 	// Corresponds with POST /api/accounts/signin-requests/{requestId}/resend (the `ResendSignInRequest` operationId).
 	ResendSignInRequest(ctx context.Context, requestId string, body ResendSignInRequestJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// AdminListAccounts List accounts.
+	//
+	// Lists every account, oldest first, with whether it is disabled, whether it is an admin, whether it is an overseer and whether it may create private rooms. Requires an admin account with a recent passkey proof.
+	//
+	// Corresponds with GET /api/admin/accounts (the `AdminListAccounts` operationId).
+	AdminListAccounts(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminDisableAccount Disable an account, permanently.
+	//
+	// Disables an account as `falky account disable` does: its sessions, live-update connections, voice and pending recovery end, and it can never sign in again. An admin or overseer account, the caller's own included, is refused and nothing changes. Requires an admin account with a recent passkey proof.
+	//
+	// Corresponds with POST /api/admin/accounts/{accountId}/disable (the `AdminDisableAccount` operationId).
+	AdminDisableAccount(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminDisallowPrivateRooms Stop an account creating private rooms.
+	//
+	// Clears the mark that lets an account create private rooms, as `falky account disallow-private-rooms` does; it applies from the account's next request. The private rooms it already created carry on until they are wiped. Disallowing an unmarked account changes nothing. Requires an admin account with a recent passkey proof.
+	//
+	// Corresponds with DELETE /api/admin/accounts/{accountId}/private-rooms (the `AdminDisallowPrivateRooms` operationId).
+	AdminDisallowPrivateRooms(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminAllowPrivateRooms Allow an account to create private rooms.
+	//
+	// Marks an account as allowed to create private rooms, as `falky account allow-private-rooms` does; it applies from the account's next request. Allowing a marked account changes nothing, and a disabled account keeps the mark without being able to use it. Requires an admin account with a recent passkey proof.
+	//
+	// Corresponds with PUT /api/admin/accounts/{accountId}/private-rooms (the `AdminAllowPrivateRooms` operationId).
+	AdminAllowPrivateRooms(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminListInvitations List account invitations.
+	//
+	// Lists every account invitation by reference, oldest first, without its bearer link, which is shown only once when created. A redeemed invitation names the account registered with it and the address it registered from, with the approximate location saved then. Requires an admin account with a recent passkey proof.
+	//
+	// Corresponds with GET /api/admin/invitations (the `AdminListInvitations` operationId).
+	AdminListInvitations(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminCreateInvitation Create an account invitation.
+	//
+	// Creates a seven-day single-use account invitation as `falky invitation create` does. The response is the only time its link is shown. Requires an admin account with a recent passkey proof.
+	//
+	// Corresponds with POST /api/admin/invitations (the `AdminCreateInvitation` operationId).
+	AdminCreateInvitation(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminRevokeInvitation Revoke an account invitation.
+	//
+	// Revokes a pending invitation as `falky invitation revoke` does; its link no longer registers an account. Requires an admin account with a recent passkey proof.
+	//
+	// Corresponds with DELETE /api/admin/invitations/{invitationId} (the `AdminRevokeInvitation` operationId).
+	AdminRevokeInvitation(ctx context.Context, invitationId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminGetAccessLink Read the access link.
+	//
+	// Returns the current access link guests enter through, as `falky link show` prints it. Requires an admin account with a recent passkey proof.
+	//
+	// Corresponds with GET /api/admin/link (the `AdminGetAccessLink` operationId).
+	AdminGetAccessLink(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminRotateAccessLink Replace the access link.
+	//
+	// Replaces the access link as `falky link rotate` does: guests lose the server access the old link gave them. A guest without room access is sent `access.revoked`, its live-update connections close with code 4001, its voice ends and its cookie is refused from now on. A guest with room access carries on as a room guest of its private rooms: its live-update connections close with the retryable code 1001 for it to reconnect, and only its voice in ordinary rooms ends. Room guests and accounts keep their sessions, live updates and voice. Requires an admin account with a recent passkey proof.
+	//
+	// Corresponds with POST /api/admin/link/rotate (the `AdminRotateAccessLink` operationId).
+	AdminRotateAccessLink(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OverseerListPrivateRooms List every private room.
+	//
+	// Lists every private room that is neither removed nor being wiped, in the order they were created: its name, room creator, last use and wipe date, as `falky room list-private` shows them, and the identities with room access to it and the blocked identities, as `falky room access` shows them. Nothing is said about what is inside a room: reading its messages and attachments, joining its voice and receiving its events need room access, as for anyone (see `POST /api/admin/private-rooms/{id}/access`). Requires an overseer account with a recent passkey proof.
+	//
+	// Corresponds with GET /api/admin/private-rooms (the `OverseerListPrivateRooms` operationId).
+	OverseerListPrivateRooms(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OverseerRemovePrivateRoom Remove a private room, restorably.
+	//
+	// Removes a private room as `falky room remove` does. At once it is gone for everyone: every identity with room access, its room creator included, is sent `room.access.ended` with reason `room_removed` and loses it from their room list, its ID answers as a room that does not exist, its room link admits no one and its voice ends. Its messages, attachments, room access, room link, blocked identities and room guests are kept, and it no longer counts toward its room creator's five private rooms. Only an overseer can restore it, until the operator's restore period ends; then it is wiped for good. An ordinary room answers as a room that does not exist. Requires an overseer account with a recent passkey proof.
+	//
+	// Corresponds with DELETE /api/admin/private-rooms/{id} (the `OverseerRemovePrivateRoom` operationId).
+	OverseerRemovePrivateRoom(ctx context.Context, id RoomId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OverseerTakeRoomAccess Take room access to any private room.
+	//
+	// Gives the calling overseer room access to any private room and returns the room as the overseer now sees it. From then on the room is in the overseer's room list, the overseer appears in its room access list like anyone with room access, and can read its messages and attachments and join its voice. When the room access is new, the overseer's live connections receive `room.access.gained`; taking it again changes nothing. A block never binds an overseer: taking room access also ends the overseer's own block in the room. The operator has no command for this, as the operator is not an identity. A removed room and an ordinary room answer as a room that does not exist. Requires an overseer account with a recent passkey proof.
+	//
+	// Corresponds with POST /api/admin/private-rooms/{id}/access (the `OverseerTakeRoomAccess` operationId).
+	OverseerTakeRoomAccess(ctx context.Context, id RoomId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OverseerRemoveRoomAccess Remove one identity's room access to any private room.
+	//
+	// Removes one identity's room access to any private room and blocks it, with the same effects as its room creator doing so (`DELETE /api/rooms/{id}/access/{visitorId}`) and as `falky room remove-access`. Requires an overseer account with a recent passkey proof.
+	//
+	// Corresponds with DELETE /api/admin/private-rooms/{id}/access/{visitorId} (the `OverseerRemoveRoomAccess` operationId).
+	OverseerRemoveRoomAccess(ctx context.Context, id RoomId, visitorId VisitorId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OverseerAllowRoomAccess Allow a blocked identity into any private room again.
+	//
+	// Ends one identity's block in any private room, with the same effects as its room creator doing so (`DELETE /api/rooms/{id}/blocked/{visitorId}`) and as `falky room allow-access`; allowing an identity that is not blocked changes nothing. Requires an overseer account with a recent passkey proof.
+	//
+	// Corresponds with DELETE /api/admin/private-rooms/{id}/blocked/{visitorId} (the `OverseerAllowRoomAccess` operationId).
+	OverseerAllowRoomAccess(ctx context.Context, id RoomId, visitorId VisitorId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OverseerGetRoomLink Read any private room's room link.
+	//
+	// Returns the current room link of any private room, as `GET /api/rooms/{id}/link` returns it to its room creator and as `falky room link` prints it. A removed room and an ordinary room answer as a room that does not exist. Requires an overseer account with a recent passkey proof.
+	//
+	// Corresponds with GET /api/admin/private-rooms/{id}/link (the `OverseerGetRoomLink` operationId).
+	OverseerGetRoomLink(ctx context.Context, id RoomId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OverseerReplaceRoomLink Replace any private room's room link.
+	//
+	// Gives any private room a new room link, with the same effects as its room creator replacing it (`POST /api/rooms/{id}/link`) and as `falky room replace-link`: the old link answers `invalid_link`, room guests lose their room access and are sent `room.access.ended` with reason `link_replaced`, and their voice in the room ends. Blocked identities stay blocked. A removed room and an ordinary room answer as a room that does not exist. Requires an overseer account with a recent passkey proof.
+	//
+	// Corresponds with POST /api/admin/private-rooms/{id}/link (the `OverseerReplaceRoomLink` operationId).
+	OverseerReplaceRoomLink(ctx context.Context, id RoomId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OverseerListRemovedPrivateRooms List removed private rooms.
+	//
+	// Lists the removed private rooms that can still be restored, most recently removed first, each with its room creator, when it was removed and when it will be wiped, together with the restore period's length in days. `falky room list-removed` lists them together with removed ordinary rooms. Requires an overseer account with a recent passkey proof.
+	//
+	// Corresponds with GET /api/admin/removed-private-rooms (the `OverseerListRemovedPrivateRooms` operationId).
+	OverseerListRemovedPrivateRooms(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OverseerRestorePrivateRoom Restore a removed private room.
+	//
+	// Restores a removed private room as `falky room restore` does, with everything it had: its messages and attachments, the same room link, the same room access, room guests included, and the same blocked identities. Each identity with room access to it is sent `room.access.gained`. Restoring counts as using the room, so its idle wipe starts over, and it may take its room creator past five private rooms. Only an overseer may; its room creator cannot. A room that is not removed, an ordinary room, and a room whose restore period has ended answer `room_not_found`. Requires an overseer account with a recent passkey proof.
+	//
+	// Corresponds with POST /api/admin/removed-private-rooms/{id}/restore (the `OverseerRestorePrivateRoom` operationId).
+	OverseerRestorePrivateRoom(ctx context.Context, id RoomId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminListRemovedRooms List removed ordinary rooms.
+	//
+	// Lists the removed ordinary rooms that can still be restored, as `falky room list-removed` lists them, most recently removed first, each with when it was removed and when it will be wiped, together with the restore period's length in days. Removed private rooms are not listed here. Requires an admin account with a recent passkey proof.
+	//
+	// Corresponds with GET /api/admin/removed-rooms (the `AdminListRemovedRooms` operationId).
+	AdminListRemovedRooms(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminRestoreRoomWithBody Restore a removed ordinary room.
+	//
+	// Restores a removed ordinary room as `falky room restore` does, under the same ID with its messages and attachments. Connected visitors the room is open to are sent `room.access.gained` with the room. It keeps its name unless the body gives a new one; a name another ordinary room has taken meanwhile is refused with `name_taken`, and restoring under another name then succeeds. A room that is not removed, a private room, and a room whose restore period has ended answer `room_not_found`. Requires an admin account with a recent passkey proof.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/admin/removed-rooms/{id}/restore (the `AdminRestoreRoom` operationId).
+	AdminRestoreRoomWithBody(ctx context.Context, id RoomId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminRestoreRoom Restore a removed ordinary room.
+	//
+	// Restores a removed ordinary room as `falky room restore` does, under the same ID with its messages and attachments. Connected visitors the room is open to are sent `room.access.gained` with the room. It keeps its name unless the body gives a new one; a name another ordinary room has taken meanwhile is refused with `name_taken`, and restoring under another name then succeeds. A room that is not removed, a private room, and a room whose restore period has ended answer `room_not_found`. Requires an admin account with a recent passkey proof.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/admin/removed-rooms/{id}/restore (the `AdminRestoreRoom` operationId).
+	AdminRestoreRoom(ctx context.Context, id RoomId, body AdminRestoreRoomJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminCreateRoomWithBody Create an ordinary room.
+	//
+	// Creates an ordinary room as `falky room create` does; connected visitors the room is open to receive it as `room.changed`. A removed room's name is free to use. Requires an admin account with a recent passkey proof.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/admin/rooms (the `AdminCreateRoom` operationId).
+	AdminCreateRoomWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminCreateRoom Create an ordinary room.
+	//
+	// Creates an ordinary room as `falky room create` does; connected visitors the room is open to receive it as `room.changed`. A removed room's name is free to use. Requires an admin account with a recent passkey proof.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/admin/rooms (the `AdminCreateRoom` operationId).
+	AdminCreateRoom(ctx context.Context, body AdminCreateRoomJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminRemoveRoom Remove an ordinary room, restorably.
+	//
+	// Removes an ordinary room as `falky room remove` does. At once it is gone for everyone: it leaves every room list, its ID answers as a room that does not exist, its voice ends, and every identity with server access is sent `room.access.ended` with reason `room_removed`. Its messages and attachments are kept, and its name is free for another room at once. Any admin can restore it until the operator's restore period ends; then it is wiped for good. The last ordinary room may be removed too. A private room answers as a room that does not exist. Requires an admin account with a recent passkey proof.
+	//
+	// Corresponds with DELETE /api/admin/rooms/{id} (the `AdminRemoveRoom` operationId).
+	AdminRemoveRoom(ctx context.Context, id RoomId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminRenameRoomWithBody Rename an ordinary room.
+	//
+	// Renames an ordinary room as `falky room rename` does; connected visitors the room is open to receive the new name as `room.changed`. A room may change the case of its own name, and a private room or a removed room answers as a room that does not exist. Requires an admin account with a recent passkey proof.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /api/admin/rooms/{id} (the `AdminRenameRoom` operationId).
+	AdminRenameRoomWithBody(ctx context.Context, id RoomId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminRenameRoom Rename an ordinary room.
+	//
+	// Renames an ordinary room as `falky room rename` does; connected visitors the room is open to receive the new name as `room.changed`. A room may change the case of its own name, and a private room or a removed room answers as a room that does not exist. Requires an admin account with a recent passkey proof.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /api/admin/rooms/{id} (the `AdminRenameRoom` operationId).
+	AdminRenameRoom(ctx context.Context, id RoomId, body AdminRenameRoomJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// EnterWithBody Enter with the access link's secret and a name.
 	//
-	// Exchanges the secret from the access link (the `k` value in its URL fragment) and a name for a new guest, and sets the visitor cookie. Account names remain reserved even while offline or disabled and cannot be claimed by guests. The guest's name is reserved against other guests for 60 seconds; opening live updates (`GET /api/live`) holds it while connected. Account registration or rename may claim a guest's name, assigning that guest a replacement and refreshing connected clients. Attempts are limited per client IP, whether they succeed or not.
+	// Exchanges the secret from the access link (the `k` value in its URL fragment) and a name for a new guest, and sets the visitor cookie. Account names remain reserved even while offline or disabled and cannot be claimed by guests. The guest's name is reserved against other guests for 60 seconds; opening live updates (`GET /api/live`) holds it while connected. Account registration or rename may claim a guest's name, assigning that guest a replacement and refreshing connected clients. A room guest holding the name receives another name instead of keeping the guest from it. Attempts are limited per client IP, whether they succeed or not.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -2005,7 +3061,7 @@ type ClientInterface interface {
 
 	// Enter Enter with the access link's secret and a name.
 	//
-	// Exchanges the secret from the access link (the `k` value in its URL fragment) and a name for a new guest, and sets the visitor cookie. Account names remain reserved even while offline or disabled and cannot be claimed by guests. The guest's name is reserved against other guests for 60 seconds; opening live updates (`GET /api/live`) holds it while connected. Account registration or rename may claim a guest's name, assigning that guest a replacement and refreshing connected clients. Attempts are limited per client IP, whether they succeed or not.
+	// Exchanges the secret from the access link (the `k` value in its URL fragment) and a name for a new guest, and sets the visitor cookie. Account names remain reserved even while offline or disabled and cannot be claimed by guests. The guest's name is reserved against other guests for 60 seconds; opening live updates (`GET /api/live`) holds it while connected. Account registration or rename may claim a guest's name, assigning that guest a replacement and refreshing connected clients. A room guest holding the name receives another name instead of keeping the guest from it. Attempts are limited per client IP, whether they succeed or not.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -2039,7 +3095,7 @@ type ClientInterface interface {
 
 	// SetMyColourWithBody Save the current visitor's colour.
 	//
-	// Saves only the cookie owner. Any palette is allowed, including duplicates. Every accepted save advances the persistent revision, including an unchanged palette, and broadcasts visitor.colour.changed to all live connections.
+	// Saves only the cookie owner. Any palette is allowed, including duplicates. Every accepted save advances the persistent revision, including an unchanged palette, and sends visitor.colour.changed to the live connections of every identity that can see the caller, the caller's own included.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -2048,19 +3104,151 @@ type ClientInterface interface {
 
 	// SetMyColour Save the current visitor's colour.
 	//
-	// Saves only the cookie owner. Any palette is allowed, including duplicates. Every accepted save advances the persistent revision, including an unchanged palette, and broadcasts visitor.colour.changed to all live connections.
+	// Saves only the cookie owner. Any palette is allowed, including duplicates. Every accepted save advances the persistent revision, including an unchanged palette, and sends visitor.colour.changed to the live connections of every identity that can see the caller, the caller's own included.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with PUT /api/me/colour (the `SetMyColour` operationId).
 	SetMyColour(ctx context.Context, body SetMyColourJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ListRooms List every room with its occupancy.
+	// EnterByRoomLinkWithBody Enter as a room guest with a room link's secret and a name.
 	//
-	// Returns every room, in the order they were created, each with the participants in its voice. The operator creates and renames rooms.
+	// Exchanges a room link's secret and a name for a new room guest: an identity with a guest session and room access to that private room alone, which sees nothing else of the server. Sets the visitor cookie. The secret is checked first. A name that another identity holds or an account reserves is not refused: the room guest enters under another name, which the body reports. Attempts are limited per client IP together with the other entry operations.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/room-links/enter (the `EnterByRoomLink` operationId).
+	EnterByRoomLinkWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// EnterByRoomLink Enter as a room guest with a room link's secret and a name.
+	//
+	// Exchanges a room link's secret and a name for a new room guest: an identity with a guest session and room access to that private room alone, which sees nothing else of the server. Sets the visitor cookie. The secret is checked first. A name that another identity holds or an account reserves is not refused: the room guest enters under another name, which the body reports. Attempts are limited per client IP together with the other entry operations.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/room-links/enter (the `EnterByRoomLink` operationId).
+	EnterByRoomLink(ctx context.Context, body EnterByRoomLinkJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OpenRoomLinkWithBody Gain room access with a room link.
+	//
+	// Gives the caller, of any kind, room access to the room link's private room and returns the room. Room access is remembered, so opening a link again changes nothing. When the room access is new, the caller's live connections receive `room.access.gained`. An identity whose room access was removed is blocked and refused until it is allowed again; entering as a new room guest (`POST /api/room-links/enter`) is not affected by blocks. Attempts are limited per client IP together with the entry operations.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/room-links/open (the `OpenRoomLink` operationId).
+	OpenRoomLinkWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OpenRoomLink Gain room access with a room link.
+	//
+	// Gives the caller, of any kind, room access to the room link's private room and returns the room. Room access is remembered, so opening a link again changes nothing. When the room access is new, the caller's live connections receive `room.access.gained`. An identity whose room access was removed is blocked and refused until it is allowed again; entering as a new room guest (`POST /api/room-links/enter`) is not affected by blocks. Attempts are limited per client IP together with the entry operations.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/room-links/open (the `OpenRoomLink` operationId).
+	OpenRoomLink(ctx context.Context, body OpenRoomLinkJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PreviewRoomLinkWithBody Read the name of a room link's private room.
+	//
+	// Exchanges the secret from a room link (the `room` value in its URL fragment) for the private room's name, and nothing else, so the entry screen can show it. Attempts are limited per client IP together with the other entry operations, whether they succeed or not.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/room-links/preview (the `PreviewRoomLink` operationId).
+	PreviewRoomLinkWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PreviewRoomLink Read the name of a room link's private room.
+	//
+	// Exchanges the secret from a room link (the `room` value in its URL fragment) for the private room's name, and nothing else, so the entry screen can show it. Attempts are limited per client IP together with the other entry operations, whether they succeed or not.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/room-links/preview (the `PreviewRoomLink` operationId).
+	PreviewRoomLink(ctx context.Context, body PreviewRoomLinkJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListRooms List the rooms open to the caller, with their occupancy.
+	//
+	// Returns the rooms open to the caller, in the order they were created, each with the participants in its voice: every ordinary room when the caller has server access, and the private rooms the caller has room access to. A room guest gets only their private rooms. Removed rooms are not listed, not even to a private room's room creator. Ordinary rooms look as they always have; a private room carries `private`, `wipesAt` and `isCreator`. The operator or an admin creates, renames, removes and restores ordinary rooms.
 	//
 	// Corresponds with GET /api/rooms (the `ListRooms` operationId).
 	ListRooms(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreatePrivateRoomWithBody Create a private room.
+	//
+	// Creates a private room whose room creator is the calling account and returns it with its room link. Only accounts the operator or an admin allows may (`mayCreatePrivateRooms` on `GET /api/me`), and a room creator has at most five private rooms at a time. The room creator has room access from the start; their live connections receive `room.access.gained`. Private room names follow the name rules but need not be unique, among private rooms or with ordinary rooms.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/rooms (the `CreatePrivateRoom` operationId).
+	CreatePrivateRoomWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreatePrivateRoom Create a private room.
+	//
+	// Creates a private room whose room creator is the calling account and returns it with its room link. Only accounts the operator or an admin allows may (`mayCreatePrivateRooms` on `GET /api/me`), and a room creator has at most five private rooms at a time. The room creator has room access from the start; their live connections receive `room.access.gained`. Private room names follow the name rules but need not be unique, among private rooms or with ordinary rooms.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/rooms (the `CreatePrivateRoom` operationId).
+	CreatePrivateRoom(ctx context.Context, body CreatePrivateRoomJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// WipeRoom Wipe a private room.
+	//
+	// Wipes a private room for good: the room, its messages and their reactions, its attachments and their files, room access, blocked identities, the room link and voice grants are removed, and its voice ends. Each identity that had room access receives `room.access.ended` with reason `wiped`. A room guest left with no room access and with no messages or attachments anywhere is removed with its sessions: its live connections receive that event and then close with code 4001, and its cookie is refused from then on. Afterwards the room's ID answers as a room that does not exist and its room link answers `invalid_link`. Only the room creator may; a room the caller may not see, a removed room included, answers as a room that does not exist. The operator can wipe private rooms too, and the server wipes a private room that stays unused for the operator's idle period. Unlike removing a room, wiping cannot be undone.
+	//
+	// Corresponds with DELETE /api/rooms/{id} (the `WipeRoom` operationId).
+	WipeRoom(ctx context.Context, id RoomId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListRoomAccess List who has room access to a private room, and who is blocked.
+	//
+	// Returns to its room creator the identities with room access to a private room and the blocked identities, as `falky room access` prints them. Anyone else who may see the room is refused; a room the caller may not see answers as a room that does not exist. An overseer sees every private room's lists through `GET /api/admin/private-rooms`.
+	//
+	// Corresponds with GET /api/rooms/{id}/access (the `ListRoomAccess` operationId).
+	ListRoomAccess(ctx context.Context, id RoomId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RemoveRoomAccess Remove one identity's room access and block it.
+	//
+	// Ends one identity's room access to a private room at once, as `falky room remove-access` does: its live connections receive `room.access.ended` with reason `access_removed` and stop receiving the room's events, the room leaves its room list, and its voice in the room ends. The identity is also blocked: opening the room link again answers `room_access_blocked` until it is allowed again. A room guest whose last room access this was keeps its identity. Removing a blocked identity again changes nothing. The room creator's own room access cannot be removed. An overseer's room access can be, but the overseer may take it again. Only the room creator may; a room the caller may not see answers as a room that does not exist. An overseer removes room access in any private room through `DELETE /api/admin/private-rooms/{id}/access/{visitorId}`.
+	//
+	// Corresponds with DELETE /api/rooms/{id}/access/{visitorId} (the `RemoveRoomAccess` operationId).
+	RemoveRoomAccess(ctx context.Context, id RoomId, visitorId VisitorId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AllowRoomAccess Allow a blocked identity into a private room again.
+	//
+	// Ends one identity's block in a private room, as `falky room allow-access` does, so opening the room link gives it room access again. It does not itself give room access back. Allowing an identity that is not blocked changes nothing. Only the room creator may; a room the caller may not see answers as a room that does not exist. An overseer allows identities into any private room through `DELETE /api/admin/private-rooms/{id}/blocked/{visitorId}`.
+	//
+	// Corresponds with DELETE /api/rooms/{id}/blocked/{visitorId} (the `AllowRoomAccess` operationId).
+	AllowRoomAccess(ctx context.Context, id RoomId, visitorId VisitorId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// KnockWithBody Call someone into this room's voice.
+	//
+	// Asks another identity to join the room's voice that the caller is in. Every open live connection of that identity receives a private `knock` event; no one else does. The answer is the same whether or not they are connected, already in this voice, or known at all, so a knock reveals neither connection status nor a roster. Nothing is stored. A caller may knock the same identity once per 30 seconds and anyone at most five times in a minute.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/rooms/{id}/knock (the `Knock` operationId).
+	KnockWithBody(ctx context.Context, id RoomId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// Knock Call someone into this room's voice.
+	//
+	// Asks another identity to join the room's voice that the caller is in. Every open live connection of that identity receives a private `knock` event; no one else does. The answer is the same whether or not they are connected, already in this voice, or known at all, so a knock reveals neither connection status nor a roster. Nothing is stored. A caller may knock the same identity once per 30 seconds and anyone at most five times in a minute.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/rooms/{id}/knock (the `Knock` operationId).
+	Knock(ctx context.Context, id RoomId, body KnockJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetRoomLink Read a private room's room link.
+	//
+	// Returns the current room link of a private room to its room creator. Anyone else who may see the room is refused; a room the caller may not see answers as a room that does not exist. An overseer reads any private room's link through `GET /api/admin/private-rooms/{id}/link`.
+	//
+	// Corresponds with GET /api/rooms/{id}/link (the `GetRoomLink` operationId).
+	GetRoomLink(ctx context.Context, id RoomId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReplaceRoomLink Replace a private room's room link.
+	//
+	// Gives a private room a new room link and returns it; the old one answers `invalid_link` from then on. Room guests lose their room access to the room: their live connections receive `room.access.ended` and stop receiving the room's events at once, and they leave its voice no later than the next maintenance pass. Accounts and guests with server access keep theirs, and blocked identities stay blocked. Only the room creator may; a room the caller may not see answers as a room that does not exist. An overseer replaces any private room's link through `POST /api/admin/private-rooms/{id}/link`.
+	//
+	// Corresponds with POST /api/rooms/{id}/link (the `ReplaceRoomLink` operationId).
+	ReplaceRoomLink(ctx context.Context, id RoomId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListMessages Read a page of a room's chat.
 	//
@@ -2086,6 +3274,45 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /api/rooms/{id}/messages (the `PostMessage` operationId).
 	PostMessage(ctx context.Context, id RoomId, body PostMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteMessage Delete your message.
+	//
+	// Clears its text and reactions and hides its attachments; the ID stays so history and replies keep their place. Only the author can delete; deleting again changes nothing.
+	//
+	// Corresponds with DELETE /api/rooms/{id}/messages/{messageId} (the `DeleteMessage` operationId).
+	DeleteMessage(ctx context.Context, id RoomId, messageId MessageId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// EditMessageWithBody Change the text of your message.
+	//
+	// Replaces the text under the message rules of posting and sets editedAt. Only the author can edit; the same text changes nothing.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /api/rooms/{id}/messages/{messageId} (the `EditMessage` operationId).
+	EditMessageWithBody(ctx context.Context, id RoomId, messageId MessageId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// EditMessage Change the text of your message.
+	//
+	// Replaces the text under the message rules of posting and sets editedAt. Only the author can edit; the same text changes nothing.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /api/rooms/{id}/messages/{messageId} (the `EditMessage` operationId).
+	EditMessage(ctx context.Context, id RoomId, messageId MessageId, body EditMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RemoveReaction Take back your reaction.
+	//
+	// Idempotent; taking back one you did not give changes nothing.
+	//
+	// Corresponds with DELETE /api/rooms/{id}/messages/{messageId}/reactions/{reaction} (the `RemoveReaction` operationId).
+	RemoveReaction(ctx context.Context, id RoomId, messageId MessageId, reaction Reaction, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddReaction Give a reaction to a message.
+	//
+	// Idempotent; giving one you already gave changes nothing. Changes are limited per identity.
+	//
+	// Corresponds with PUT /api/rooms/{id}/messages/{messageId}/reactions/{reaction} (the `AddReaction` operationId).
+	AddReaction(ctx context.Context, id RoomId, messageId MessageId, reaction Reaction, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// JoinVoiceWithBody Join a room's voice.
 	//
@@ -2144,6 +3371,44 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /health/ready (the `GetReadiness` operationId).
 	GetReadiness(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+}
+
+// OpenAccessLinkWithBody Gain server access with the access link.
+//
+// A room guest who opens the access link becomes an ordinary guest with the same identity, name, messages and room access, and now sees the ordinary rooms. If their name clashes at that moment, they receive another name rather than being refused. Their live connections close with the retryable code 1001 so clients refresh `GET /api/me` and the room list. For an identity that has server access already, nothing changes. Attempts are limited per client IP together with the entry operations.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/access-link/open (the `OpenAccessLink` operationId).
+func (c *Client) OpenAccessLinkWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOpenAccessLinkRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OpenAccessLink Gain server access with the access link.
+//
+// A room guest who opens the access link becomes an ordinary guest with the same identity, name, messages and room access, and now sees the ordinary rooms. If their name clashes at that moment, they receive another name rather than being refused. Their live connections close with the retryable code 1001 so clients refresh `GET /api/me` and the room list. For an identity that has server access already, nothing changes. Attempts are limited per client IP together with the entry operations.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/access-link/open (the `OpenAccessLink` operationId).
+func (c *Client) OpenAccessLink(ctx context.Context, body OpenAccessLinkJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOpenAccessLinkRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
 }
 
 // BeginAuthenticationWithBody Begin discoverable passkey sign-in.
@@ -3101,9 +4366,463 @@ func (c *Client) ResendSignInRequest(ctx context.Context, requestId string, body
 	return c.Client.Do(req)
 }
 
+// AdminListAccounts List accounts.
+//
+// Lists every account, oldest first, with whether it is disabled, whether it is an admin, whether it is an overseer and whether it may create private rooms. Requires an admin account with a recent passkey proof.
+//
+// Corresponds with GET /api/admin/accounts (the `AdminListAccounts` operationId).
+func (c *Client) AdminListAccounts(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminListAccountsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminDisableAccount Disable an account, permanently.
+//
+// Disables an account as `falky account disable` does: its sessions, live-update connections, voice and pending recovery end, and it can never sign in again. An admin or overseer account, the caller's own included, is refused and nothing changes. Requires an admin account with a recent passkey proof.
+//
+// Corresponds with POST /api/admin/accounts/{accountId}/disable (the `AdminDisableAccount` operationId).
+func (c *Client) AdminDisableAccount(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminDisableAccountRequest(c.Server, accountId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminDisallowPrivateRooms Stop an account creating private rooms.
+//
+// Clears the mark that lets an account create private rooms, as `falky account disallow-private-rooms` does; it applies from the account's next request. The private rooms it already created carry on until they are wiped. Disallowing an unmarked account changes nothing. Requires an admin account with a recent passkey proof.
+//
+// Corresponds with DELETE /api/admin/accounts/{accountId}/private-rooms (the `AdminDisallowPrivateRooms` operationId).
+func (c *Client) AdminDisallowPrivateRooms(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminDisallowPrivateRoomsRequest(c.Server, accountId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminAllowPrivateRooms Allow an account to create private rooms.
+//
+// Marks an account as allowed to create private rooms, as `falky account allow-private-rooms` does; it applies from the account's next request. Allowing a marked account changes nothing, and a disabled account keeps the mark without being able to use it. Requires an admin account with a recent passkey proof.
+//
+// Corresponds with PUT /api/admin/accounts/{accountId}/private-rooms (the `AdminAllowPrivateRooms` operationId).
+func (c *Client) AdminAllowPrivateRooms(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminAllowPrivateRoomsRequest(c.Server, accountId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminListInvitations List account invitations.
+//
+// Lists every account invitation by reference, oldest first, without its bearer link, which is shown only once when created. A redeemed invitation names the account registered with it and the address it registered from, with the approximate location saved then. Requires an admin account with a recent passkey proof.
+//
+// Corresponds with GET /api/admin/invitations (the `AdminListInvitations` operationId).
+func (c *Client) AdminListInvitations(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminListInvitationsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminCreateInvitation Create an account invitation.
+//
+// Creates a seven-day single-use account invitation as `falky invitation create` does. The response is the only time its link is shown. Requires an admin account with a recent passkey proof.
+//
+// Corresponds with POST /api/admin/invitations (the `AdminCreateInvitation` operationId).
+func (c *Client) AdminCreateInvitation(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminCreateInvitationRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminRevokeInvitation Revoke an account invitation.
+//
+// Revokes a pending invitation as `falky invitation revoke` does; its link no longer registers an account. Requires an admin account with a recent passkey proof.
+//
+// Corresponds with DELETE /api/admin/invitations/{invitationId} (the `AdminRevokeInvitation` operationId).
+func (c *Client) AdminRevokeInvitation(ctx context.Context, invitationId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminRevokeInvitationRequest(c.Server, invitationId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminGetAccessLink Read the access link.
+//
+// Returns the current access link guests enter through, as `falky link show` prints it. Requires an admin account with a recent passkey proof.
+//
+// Corresponds with GET /api/admin/link (the `AdminGetAccessLink` operationId).
+func (c *Client) AdminGetAccessLink(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminGetAccessLinkRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminRotateAccessLink Replace the access link.
+//
+// Replaces the access link as `falky link rotate` does: guests lose the server access the old link gave them. A guest without room access is sent `access.revoked`, its live-update connections close with code 4001, its voice ends and its cookie is refused from now on. A guest with room access carries on as a room guest of its private rooms: its live-update connections close with the retryable code 1001 for it to reconnect, and only its voice in ordinary rooms ends. Room guests and accounts keep their sessions, live updates and voice. Requires an admin account with a recent passkey proof.
+//
+// Corresponds with POST /api/admin/link/rotate (the `AdminRotateAccessLink` operationId).
+func (c *Client) AdminRotateAccessLink(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminRotateAccessLinkRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OverseerListPrivateRooms List every private room.
+//
+// Lists every private room that is neither removed nor being wiped, in the order they were created: its name, room creator, last use and wipe date, as `falky room list-private` shows them, and the identities with room access to it and the blocked identities, as `falky room access` shows them. Nothing is said about what is inside a room: reading its messages and attachments, joining its voice and receiving its events need room access, as for anyone (see `POST /api/admin/private-rooms/{id}/access`). Requires an overseer account with a recent passkey proof.
+//
+// Corresponds with GET /api/admin/private-rooms (the `OverseerListPrivateRooms` operationId).
+func (c *Client) OverseerListPrivateRooms(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOverseerListPrivateRoomsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OverseerRemovePrivateRoom Remove a private room, restorably.
+//
+// Removes a private room as `falky room remove` does. At once it is gone for everyone: every identity with room access, its room creator included, is sent `room.access.ended` with reason `room_removed` and loses it from their room list, its ID answers as a room that does not exist, its room link admits no one and its voice ends. Its messages, attachments, room access, room link, blocked identities and room guests are kept, and it no longer counts toward its room creator's five private rooms. Only an overseer can restore it, until the operator's restore period ends; then it is wiped for good. An ordinary room answers as a room that does not exist. Requires an overseer account with a recent passkey proof.
+//
+// Corresponds with DELETE /api/admin/private-rooms/{id} (the `OverseerRemovePrivateRoom` operationId).
+func (c *Client) OverseerRemovePrivateRoom(ctx context.Context, id RoomId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOverseerRemovePrivateRoomRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OverseerTakeRoomAccess Take room access to any private room.
+//
+// Gives the calling overseer room access to any private room and returns the room as the overseer now sees it. From then on the room is in the overseer's room list, the overseer appears in its room access list like anyone with room access, and can read its messages and attachments and join its voice. When the room access is new, the overseer's live connections receive `room.access.gained`; taking it again changes nothing. A block never binds an overseer: taking room access also ends the overseer's own block in the room. The operator has no command for this, as the operator is not an identity. A removed room and an ordinary room answer as a room that does not exist. Requires an overseer account with a recent passkey proof.
+//
+// Corresponds with POST /api/admin/private-rooms/{id}/access (the `OverseerTakeRoomAccess` operationId).
+func (c *Client) OverseerTakeRoomAccess(ctx context.Context, id RoomId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOverseerTakeRoomAccessRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OverseerRemoveRoomAccess Remove one identity's room access to any private room.
+//
+// Removes one identity's room access to any private room and blocks it, with the same effects as its room creator doing so (`DELETE /api/rooms/{id}/access/{visitorId}`) and as `falky room remove-access`. Requires an overseer account with a recent passkey proof.
+//
+// Corresponds with DELETE /api/admin/private-rooms/{id}/access/{visitorId} (the `OverseerRemoveRoomAccess` operationId).
+func (c *Client) OverseerRemoveRoomAccess(ctx context.Context, id RoomId, visitorId VisitorId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOverseerRemoveRoomAccessRequest(c.Server, id, visitorId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OverseerAllowRoomAccess Allow a blocked identity into any private room again.
+//
+// Ends one identity's block in any private room, with the same effects as its room creator doing so (`DELETE /api/rooms/{id}/blocked/{visitorId}`) and as `falky room allow-access`; allowing an identity that is not blocked changes nothing. Requires an overseer account with a recent passkey proof.
+//
+// Corresponds with DELETE /api/admin/private-rooms/{id}/blocked/{visitorId} (the `OverseerAllowRoomAccess` operationId).
+func (c *Client) OverseerAllowRoomAccess(ctx context.Context, id RoomId, visitorId VisitorId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOverseerAllowRoomAccessRequest(c.Server, id, visitorId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OverseerGetRoomLink Read any private room's room link.
+//
+// Returns the current room link of any private room, as `GET /api/rooms/{id}/link` returns it to its room creator and as `falky room link` prints it. A removed room and an ordinary room answer as a room that does not exist. Requires an overseer account with a recent passkey proof.
+//
+// Corresponds with GET /api/admin/private-rooms/{id}/link (the `OverseerGetRoomLink` operationId).
+func (c *Client) OverseerGetRoomLink(ctx context.Context, id RoomId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOverseerGetRoomLinkRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OverseerReplaceRoomLink Replace any private room's room link.
+//
+// Gives any private room a new room link, with the same effects as its room creator replacing it (`POST /api/rooms/{id}/link`) and as `falky room replace-link`: the old link answers `invalid_link`, room guests lose their room access and are sent `room.access.ended` with reason `link_replaced`, and their voice in the room ends. Blocked identities stay blocked. A removed room and an ordinary room answer as a room that does not exist. Requires an overseer account with a recent passkey proof.
+//
+// Corresponds with POST /api/admin/private-rooms/{id}/link (the `OverseerReplaceRoomLink` operationId).
+func (c *Client) OverseerReplaceRoomLink(ctx context.Context, id RoomId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOverseerReplaceRoomLinkRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OverseerListRemovedPrivateRooms List removed private rooms.
+//
+// Lists the removed private rooms that can still be restored, most recently removed first, each with its room creator, when it was removed and when it will be wiped, together with the restore period's length in days. `falky room list-removed` lists them together with removed ordinary rooms. Requires an overseer account with a recent passkey proof.
+//
+// Corresponds with GET /api/admin/removed-private-rooms (the `OverseerListRemovedPrivateRooms` operationId).
+func (c *Client) OverseerListRemovedPrivateRooms(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOverseerListRemovedPrivateRoomsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OverseerRestorePrivateRoom Restore a removed private room.
+//
+// Restores a removed private room as `falky room restore` does, with everything it had: its messages and attachments, the same room link, the same room access, room guests included, and the same blocked identities. Each identity with room access to it is sent `room.access.gained`. Restoring counts as using the room, so its idle wipe starts over, and it may take its room creator past five private rooms. Only an overseer may; its room creator cannot. A room that is not removed, an ordinary room, and a room whose restore period has ended answer `room_not_found`. Requires an overseer account with a recent passkey proof.
+//
+// Corresponds with POST /api/admin/removed-private-rooms/{id}/restore (the `OverseerRestorePrivateRoom` operationId).
+func (c *Client) OverseerRestorePrivateRoom(ctx context.Context, id RoomId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOverseerRestorePrivateRoomRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminListRemovedRooms List removed ordinary rooms.
+//
+// Lists the removed ordinary rooms that can still be restored, as `falky room list-removed` lists them, most recently removed first, each with when it was removed and when it will be wiped, together with the restore period's length in days. Removed private rooms are not listed here. Requires an admin account with a recent passkey proof.
+//
+// Corresponds with GET /api/admin/removed-rooms (the `AdminListRemovedRooms` operationId).
+func (c *Client) AdminListRemovedRooms(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminListRemovedRoomsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminRestoreRoomWithBody Restore a removed ordinary room.
+//
+// Restores a removed ordinary room as `falky room restore` does, under the same ID with its messages and attachments. Connected visitors the room is open to are sent `room.access.gained` with the room. It keeps its name unless the body gives a new one; a name another ordinary room has taken meanwhile is refused with `name_taken`, and restoring under another name then succeeds. A room that is not removed, a private room, and a room whose restore period has ended answer `room_not_found`. Requires an admin account with a recent passkey proof.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/admin/removed-rooms/{id}/restore (the `AdminRestoreRoom` operationId).
+func (c *Client) AdminRestoreRoomWithBody(ctx context.Context, id RoomId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminRestoreRoomRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminRestoreRoom Restore a removed ordinary room.
+//
+// Restores a removed ordinary room as `falky room restore` does, under the same ID with its messages and attachments. Connected visitors the room is open to are sent `room.access.gained` with the room. It keeps its name unless the body gives a new one; a name another ordinary room has taken meanwhile is refused with `name_taken`, and restoring under another name then succeeds. A room that is not removed, a private room, and a room whose restore period has ended answer `room_not_found`. Requires an admin account with a recent passkey proof.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/admin/removed-rooms/{id}/restore (the `AdminRestoreRoom` operationId).
+func (c *Client) AdminRestoreRoom(ctx context.Context, id RoomId, body AdminRestoreRoomJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminRestoreRoomRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminCreateRoomWithBody Create an ordinary room.
+//
+// Creates an ordinary room as `falky room create` does; connected visitors the room is open to receive it as `room.changed`. A removed room's name is free to use. Requires an admin account with a recent passkey proof.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/admin/rooms (the `AdminCreateRoom` operationId).
+func (c *Client) AdminCreateRoomWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminCreateRoomRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminCreateRoom Create an ordinary room.
+//
+// Creates an ordinary room as `falky room create` does; connected visitors the room is open to receive it as `room.changed`. A removed room's name is free to use. Requires an admin account with a recent passkey proof.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/admin/rooms (the `AdminCreateRoom` operationId).
+func (c *Client) AdminCreateRoom(ctx context.Context, body AdminCreateRoomJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminCreateRoomRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminRemoveRoom Remove an ordinary room, restorably.
+//
+// Removes an ordinary room as `falky room remove` does. At once it is gone for everyone: it leaves every room list, its ID answers as a room that does not exist, its voice ends, and every identity with server access is sent `room.access.ended` with reason `room_removed`. Its messages and attachments are kept, and its name is free for another room at once. Any admin can restore it until the operator's restore period ends; then it is wiped for good. The last ordinary room may be removed too. A private room answers as a room that does not exist. Requires an admin account with a recent passkey proof.
+//
+// Corresponds with DELETE /api/admin/rooms/{id} (the `AdminRemoveRoom` operationId).
+func (c *Client) AdminRemoveRoom(ctx context.Context, id RoomId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminRemoveRoomRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminRenameRoomWithBody Rename an ordinary room.
+//
+// Renames an ordinary room as `falky room rename` does; connected visitors the room is open to receive the new name as `room.changed`. A room may change the case of its own name, and a private room or a removed room answers as a room that does not exist. Requires an admin account with a recent passkey proof.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /api/admin/rooms/{id} (the `AdminRenameRoom` operationId).
+func (c *Client) AdminRenameRoomWithBody(ctx context.Context, id RoomId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminRenameRoomRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminRenameRoom Rename an ordinary room.
+//
+// Renames an ordinary room as `falky room rename` does; connected visitors the room is open to receive the new name as `room.changed`. A room may change the case of its own name, and a private room or a removed room answers as a room that does not exist. Requires an admin account with a recent passkey proof.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /api/admin/rooms/{id} (the `AdminRenameRoom` operationId).
+func (c *Client) AdminRenameRoom(ctx context.Context, id RoomId, body AdminRenameRoomJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminRenameRoomRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // EnterWithBody Enter with the access link's secret and a name.
 //
-// Exchanges the secret from the access link (the `k` value in its URL fragment) and a name for a new guest, and sets the visitor cookie. Account names remain reserved even while offline or disabled and cannot be claimed by guests. The guest's name is reserved against other guests for 60 seconds; opening live updates (`GET /api/live`) holds it while connected. Account registration or rename may claim a guest's name, assigning that guest a replacement and refreshing connected clients. Attempts are limited per client IP, whether they succeed or not.
+// Exchanges the secret from the access link (the `k` value in its URL fragment) and a name for a new guest, and sets the visitor cookie. Account names remain reserved even while offline or disabled and cannot be claimed by guests. The guest's name is reserved against other guests for 60 seconds; opening live updates (`GET /api/live`) holds it while connected. Account registration or rename may claim a guest's name, assigning that guest a replacement and refreshing connected clients. A room guest holding the name receives another name instead of keeping the guest from it. Attempts are limited per client IP, whether they succeed or not.
 //
 // Takes any type of body and a specified content type.
 //
@@ -3122,7 +4841,7 @@ func (c *Client) EnterWithBody(ctx context.Context, contentType string, body io.
 
 // Enter Enter with the access link's secret and a name.
 //
-// Exchanges the secret from the access link (the `k` value in its URL fragment) and a name for a new guest, and sets the visitor cookie. Account names remain reserved even while offline or disabled and cannot be claimed by guests. The guest's name is reserved against other guests for 60 seconds; opening live updates (`GET /api/live`) holds it while connected. Account registration or rename may claim a guest's name, assigning that guest a replacement and refreshing connected clients. Attempts are limited per client IP, whether they succeed or not.
+// Exchanges the secret from the access link (the `k` value in its URL fragment) and a name for a new guest, and sets the visitor cookie. Account names remain reserved even while offline or disabled and cannot be claimed by guests. The guest's name is reserved against other guests for 60 seconds; opening live updates (`GET /api/live`) holds it while connected. Account registration or rename may claim a guest's name, assigning that guest a replacement and refreshing connected clients. A room guest holding the name receives another name instead of keeping the guest from it. Attempts are limited per client IP, whether they succeed or not.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -3196,7 +4915,7 @@ func (c *Client) RenameMe(ctx context.Context, body RenameMeJSONRequestBody, req
 
 // SetMyColourWithBody Save the current visitor's colour.
 //
-// Saves only the cookie owner. Any palette is allowed, including duplicates. Every accepted save advances the persistent revision, including an unchanged palette, and broadcasts visitor.colour.changed to all live connections.
+// Saves only the cookie owner. Any palette is allowed, including duplicates. Every accepted save advances the persistent revision, including an unchanged palette, and sends visitor.colour.changed to the live connections of every identity that can see the caller, the caller's own included.
 //
 // Takes any type of body and a specified content type.
 //
@@ -3215,7 +4934,7 @@ func (c *Client) SetMyColourWithBody(ctx context.Context, contentType string, bo
 
 // SetMyColour Save the current visitor's colour.
 //
-// Saves only the cookie owner. Any palette is allowed, including duplicates. Every accepted save advances the persistent revision, including an unchanged palette, and broadcasts visitor.colour.changed to all live connections.
+// Saves only the cookie owner. Any palette is allowed, including duplicates. Every accepted save advances the persistent revision, including an unchanged palette, and sends visitor.colour.changed to the live connections of every identity that can see the caller, the caller's own included.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -3232,13 +4951,305 @@ func (c *Client) SetMyColour(ctx context.Context, body SetMyColourJSONRequestBod
 	return c.Client.Do(req)
 }
 
-// ListRooms List every room with its occupancy.
+// EnterByRoomLinkWithBody Enter as a room guest with a room link's secret and a name.
 //
-// Returns every room, in the order they were created, each with the participants in its voice. The operator creates and renames rooms.
+// Exchanges a room link's secret and a name for a new room guest: an identity with a guest session and room access to that private room alone, which sees nothing else of the server. Sets the visitor cookie. The secret is checked first. A name that another identity holds or an account reserves is not refused: the room guest enters under another name, which the body reports. Attempts are limited per client IP together with the other entry operations.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/room-links/enter (the `EnterByRoomLink` operationId).
+func (c *Client) EnterByRoomLinkWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewEnterByRoomLinkRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// EnterByRoomLink Enter as a room guest with a room link's secret and a name.
+//
+// Exchanges a room link's secret and a name for a new room guest: an identity with a guest session and room access to that private room alone, which sees nothing else of the server. Sets the visitor cookie. The secret is checked first. A name that another identity holds or an account reserves is not refused: the room guest enters under another name, which the body reports. Attempts are limited per client IP together with the other entry operations.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/room-links/enter (the `EnterByRoomLink` operationId).
+func (c *Client) EnterByRoomLink(ctx context.Context, body EnterByRoomLinkJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewEnterByRoomLinkRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OpenRoomLinkWithBody Gain room access with a room link.
+//
+// Gives the caller, of any kind, room access to the room link's private room and returns the room. Room access is remembered, so opening a link again changes nothing. When the room access is new, the caller's live connections receive `room.access.gained`. An identity whose room access was removed is blocked and refused until it is allowed again; entering as a new room guest (`POST /api/room-links/enter`) is not affected by blocks. Attempts are limited per client IP together with the entry operations.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/room-links/open (the `OpenRoomLink` operationId).
+func (c *Client) OpenRoomLinkWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOpenRoomLinkRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OpenRoomLink Gain room access with a room link.
+//
+// Gives the caller, of any kind, room access to the room link's private room and returns the room. Room access is remembered, so opening a link again changes nothing. When the room access is new, the caller's live connections receive `room.access.gained`. An identity whose room access was removed is blocked and refused until it is allowed again; entering as a new room guest (`POST /api/room-links/enter`) is not affected by blocks. Attempts are limited per client IP together with the entry operations.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/room-links/open (the `OpenRoomLink` operationId).
+func (c *Client) OpenRoomLink(ctx context.Context, body OpenRoomLinkJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOpenRoomLinkRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PreviewRoomLinkWithBody Read the name of a room link's private room.
+//
+// Exchanges the secret from a room link (the `room` value in its URL fragment) for the private room's name, and nothing else, so the entry screen can show it. Attempts are limited per client IP together with the other entry operations, whether they succeed or not.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/room-links/preview (the `PreviewRoomLink` operationId).
+func (c *Client) PreviewRoomLinkWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPreviewRoomLinkRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PreviewRoomLink Read the name of a room link's private room.
+//
+// Exchanges the secret from a room link (the `room` value in its URL fragment) for the private room's name, and nothing else, so the entry screen can show it. Attempts are limited per client IP together with the other entry operations, whether they succeed or not.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/room-links/preview (the `PreviewRoomLink` operationId).
+func (c *Client) PreviewRoomLink(ctx context.Context, body PreviewRoomLinkJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPreviewRoomLinkRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListRooms List the rooms open to the caller, with their occupancy.
+//
+// Returns the rooms open to the caller, in the order they were created, each with the participants in its voice: every ordinary room when the caller has server access, and the private rooms the caller has room access to. A room guest gets only their private rooms. Removed rooms are not listed, not even to a private room's room creator. Ordinary rooms look as they always have; a private room carries `private`, `wipesAt` and `isCreator`. The operator or an admin creates, renames, removes and restores ordinary rooms.
 //
 // Corresponds with GET /api/rooms (the `ListRooms` operationId).
 func (c *Client) ListRooms(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListRoomsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreatePrivateRoomWithBody Create a private room.
+//
+// Creates a private room whose room creator is the calling account and returns it with its room link. Only accounts the operator or an admin allows may (`mayCreatePrivateRooms` on `GET /api/me`), and a room creator has at most five private rooms at a time. The room creator has room access from the start; their live connections receive `room.access.gained`. Private room names follow the name rules but need not be unique, among private rooms or with ordinary rooms.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/rooms (the `CreatePrivateRoom` operationId).
+func (c *Client) CreatePrivateRoomWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreatePrivateRoomRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreatePrivateRoom Create a private room.
+//
+// Creates a private room whose room creator is the calling account and returns it with its room link. Only accounts the operator or an admin allows may (`mayCreatePrivateRooms` on `GET /api/me`), and a room creator has at most five private rooms at a time. The room creator has room access from the start; their live connections receive `room.access.gained`. Private room names follow the name rules but need not be unique, among private rooms or with ordinary rooms.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/rooms (the `CreatePrivateRoom` operationId).
+func (c *Client) CreatePrivateRoom(ctx context.Context, body CreatePrivateRoomJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreatePrivateRoomRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// WipeRoom Wipe a private room.
+//
+// Wipes a private room for good: the room, its messages and their reactions, its attachments and their files, room access, blocked identities, the room link and voice grants are removed, and its voice ends. Each identity that had room access receives `room.access.ended` with reason `wiped`. A room guest left with no room access and with no messages or attachments anywhere is removed with its sessions: its live connections receive that event and then close with code 4001, and its cookie is refused from then on. Afterwards the room's ID answers as a room that does not exist and its room link answers `invalid_link`. Only the room creator may; a room the caller may not see, a removed room included, answers as a room that does not exist. The operator can wipe private rooms too, and the server wipes a private room that stays unused for the operator's idle period. Unlike removing a room, wiping cannot be undone.
+//
+// Corresponds with DELETE /api/rooms/{id} (the `WipeRoom` operationId).
+func (c *Client) WipeRoom(ctx context.Context, id RoomId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewWipeRoomRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListRoomAccess List who has room access to a private room, and who is blocked.
+//
+// Returns to its room creator the identities with room access to a private room and the blocked identities, as `falky room access` prints them. Anyone else who may see the room is refused; a room the caller may not see answers as a room that does not exist. An overseer sees every private room's lists through `GET /api/admin/private-rooms`.
+//
+// Corresponds with GET /api/rooms/{id}/access (the `ListRoomAccess` operationId).
+func (c *Client) ListRoomAccess(ctx context.Context, id RoomId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListRoomAccessRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RemoveRoomAccess Remove one identity's room access and block it.
+//
+// Ends one identity's room access to a private room at once, as `falky room remove-access` does: its live connections receive `room.access.ended` with reason `access_removed` and stop receiving the room's events, the room leaves its room list, and its voice in the room ends. The identity is also blocked: opening the room link again answers `room_access_blocked` until it is allowed again. A room guest whose last room access this was keeps its identity. Removing a blocked identity again changes nothing. The room creator's own room access cannot be removed. An overseer's room access can be, but the overseer may take it again. Only the room creator may; a room the caller may not see answers as a room that does not exist. An overseer removes room access in any private room through `DELETE /api/admin/private-rooms/{id}/access/{visitorId}`.
+//
+// Corresponds with DELETE /api/rooms/{id}/access/{visitorId} (the `RemoveRoomAccess` operationId).
+func (c *Client) RemoveRoomAccess(ctx context.Context, id RoomId, visitorId VisitorId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRemoveRoomAccessRequest(c.Server, id, visitorId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AllowRoomAccess Allow a blocked identity into a private room again.
+//
+// Ends one identity's block in a private room, as `falky room allow-access` does, so opening the room link gives it room access again. It does not itself give room access back. Allowing an identity that is not blocked changes nothing. Only the room creator may; a room the caller may not see answers as a room that does not exist. An overseer allows identities into any private room through `DELETE /api/admin/private-rooms/{id}/blocked/{visitorId}`.
+//
+// Corresponds with DELETE /api/rooms/{id}/blocked/{visitorId} (the `AllowRoomAccess` operationId).
+func (c *Client) AllowRoomAccess(ctx context.Context, id RoomId, visitorId VisitorId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAllowRoomAccessRequest(c.Server, id, visitorId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// KnockWithBody Call someone into this room's voice.
+//
+// Asks another identity to join the room's voice that the caller is in. Every open live connection of that identity receives a private `knock` event; no one else does. The answer is the same whether or not they are connected, already in this voice, or known at all, so a knock reveals neither connection status nor a roster. Nothing is stored. A caller may knock the same identity once per 30 seconds and anyone at most five times in a minute.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/rooms/{id}/knock (the `Knock` operationId).
+func (c *Client) KnockWithBody(ctx context.Context, id RoomId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewKnockRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// Knock Call someone into this room's voice.
+//
+// Asks another identity to join the room's voice that the caller is in. Every open live connection of that identity receives a private `knock` event; no one else does. The answer is the same whether or not they are connected, already in this voice, or known at all, so a knock reveals neither connection status nor a roster. Nothing is stored. A caller may knock the same identity once per 30 seconds and anyone at most five times in a minute.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/rooms/{id}/knock (the `Knock` operationId).
+func (c *Client) Knock(ctx context.Context, id RoomId, body KnockJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewKnockRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetRoomLink Read a private room's room link.
+//
+// Returns the current room link of a private room to its room creator. Anyone else who may see the room is refused; a room the caller may not see answers as a room that does not exist. An overseer reads any private room's link through `GET /api/admin/private-rooms/{id}/link`.
+//
+// Corresponds with GET /api/rooms/{id}/link (the `GetRoomLink` operationId).
+func (c *Client) GetRoomLink(ctx context.Context, id RoomId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetRoomLinkRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReplaceRoomLink Replace a private room's room link.
+//
+// Gives a private room a new room link and returns it; the old one answers `invalid_link` from then on. Room guests lose their room access to the room: their live connections receive `room.access.ended` and stop receiving the room's events at once, and they leave its voice no later than the next maintenance pass. Accounts and guests with server access keep theirs, and blocked identities stay blocked. Only the room creator may; a room the caller may not see answers as a room that does not exist. An overseer replaces any private room's link through `POST /api/admin/private-rooms/{id}/link`.
+//
+// Corresponds with POST /api/rooms/{id}/link (the `ReplaceRoomLink` operationId).
+func (c *Client) ReplaceRoomLink(ctx context.Context, id RoomId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReplaceRoomLinkRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -3294,6 +5305,95 @@ func (c *Client) PostMessageWithBody(ctx context.Context, id RoomId, contentType
 // Corresponds with POST /api/rooms/{id}/messages (the `PostMessage` operationId).
 func (c *Client) PostMessage(ctx context.Context, id RoomId, body PostMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPostMessageRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteMessage Delete your message.
+//
+// Clears its text and reactions and hides its attachments; the ID stays so history and replies keep their place. Only the author can delete; deleting again changes nothing.
+//
+// Corresponds with DELETE /api/rooms/{id}/messages/{messageId} (the `DeleteMessage` operationId).
+func (c *Client) DeleteMessage(ctx context.Context, id RoomId, messageId MessageId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteMessageRequest(c.Server, id, messageId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// EditMessageWithBody Change the text of your message.
+//
+// Replaces the text under the message rules of posting and sets editedAt. Only the author can edit; the same text changes nothing.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /api/rooms/{id}/messages/{messageId} (the `EditMessage` operationId).
+func (c *Client) EditMessageWithBody(ctx context.Context, id RoomId, messageId MessageId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewEditMessageRequestWithBody(c.Server, id, messageId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// EditMessage Change the text of your message.
+//
+// Replaces the text under the message rules of posting and sets editedAt. Only the author can edit; the same text changes nothing.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /api/rooms/{id}/messages/{messageId} (the `EditMessage` operationId).
+func (c *Client) EditMessage(ctx context.Context, id RoomId, messageId MessageId, body EditMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewEditMessageRequest(c.Server, id, messageId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RemoveReaction Take back your reaction.
+//
+// Idempotent; taking back one you did not give changes nothing.
+//
+// Corresponds with DELETE /api/rooms/{id}/messages/{messageId}/reactions/{reaction} (the `RemoveReaction` operationId).
+func (c *Client) RemoveReaction(ctx context.Context, id RoomId, messageId MessageId, reaction Reaction, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRemoveReactionRequest(c.Server, id, messageId, reaction)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddReaction Give a reaction to a message.
+//
+// Idempotent; giving one you already gave changes nothing. Changes are limited per identity.
+//
+// Corresponds with PUT /api/rooms/{id}/messages/{messageId}/reactions/{reaction} (the `AddReaction` operationId).
+func (c *Client) AddReaction(ctx context.Context, id RoomId, messageId MessageId, reaction Reaction, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddReactionRequest(c.Server, id, messageId, reaction)
 	if err != nil {
 		return nil, err
 	}
@@ -3420,6 +5520,46 @@ func (c *Client) GetReadiness(ctx context.Context, reqEditors ...RequestEditorFn
 		return nil, err
 	}
 	return c.Client.Do(req)
+}
+
+// NewOpenAccessLinkRequest calls the generic OpenAccessLink builder with application/json body
+func NewOpenAccessLinkRequest(server string, body OpenAccessLinkJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewOpenAccessLinkRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewOpenAccessLinkRequestWithBody constructs an http.Request for the OpenAccessLink method, with any body, and a specified content type
+func NewOpenAccessLinkRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/access-link/open")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
 }
 
 // NewBeginAuthenticationRequest calls the generic BeginAuthentication builder with application/json body
@@ -4561,6 +6701,778 @@ func NewResendSignInRequestRequestWithBody(server string, requestId string, cont
 	return req, nil
 }
 
+// NewAdminListAccountsRequest constructs an http.Request for the AdminListAccounts method
+func NewAdminListAccountsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/admin/accounts")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAdminDisableAccountRequest constructs an http.Request for the AdminDisableAccount method
+func NewAdminDisableAccountRequest(server string, accountId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "accountId", accountId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/admin/accounts/%s/disable", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAdminDisallowPrivateRoomsRequest constructs an http.Request for the AdminDisallowPrivateRooms method
+func NewAdminDisallowPrivateRoomsRequest(server string, accountId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "accountId", accountId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/admin/accounts/%s/private-rooms", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAdminAllowPrivateRoomsRequest constructs an http.Request for the AdminAllowPrivateRooms method
+func NewAdminAllowPrivateRoomsRequest(server string, accountId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "accountId", accountId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/admin/accounts/%s/private-rooms", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAdminListInvitationsRequest constructs an http.Request for the AdminListInvitations method
+func NewAdminListInvitationsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/admin/invitations")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAdminCreateInvitationRequest constructs an http.Request for the AdminCreateInvitation method
+func NewAdminCreateInvitationRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/admin/invitations")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAdminRevokeInvitationRequest constructs an http.Request for the AdminRevokeInvitation method
+func NewAdminRevokeInvitationRequest(server string, invitationId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "invitationId", invitationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/admin/invitations/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAdminGetAccessLinkRequest constructs an http.Request for the AdminGetAccessLink method
+func NewAdminGetAccessLinkRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/admin/link")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAdminRotateAccessLinkRequest constructs an http.Request for the AdminRotateAccessLink method
+func NewAdminRotateAccessLinkRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/admin/link/rotate")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewOverseerListPrivateRoomsRequest constructs an http.Request for the OverseerListPrivateRooms method
+func NewOverseerListPrivateRoomsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/admin/private-rooms")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewOverseerRemovePrivateRoomRequest constructs an http.Request for the OverseerRemovePrivateRoom method
+func NewOverseerRemovePrivateRoomRequest(server string, id RoomId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/admin/private-rooms/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewOverseerTakeRoomAccessRequest constructs an http.Request for the OverseerTakeRoomAccess method
+func NewOverseerTakeRoomAccessRequest(server string, id RoomId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/admin/private-rooms/%s/access", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewOverseerRemoveRoomAccessRequest constructs an http.Request for the OverseerRemoveRoomAccess method
+func NewOverseerRemoveRoomAccessRequest(server string, id RoomId, visitorId VisitorId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "visitorId", visitorId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/admin/private-rooms/%s/access/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewOverseerAllowRoomAccessRequest constructs an http.Request for the OverseerAllowRoomAccess method
+func NewOverseerAllowRoomAccessRequest(server string, id RoomId, visitorId VisitorId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "visitorId", visitorId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/admin/private-rooms/%s/blocked/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewOverseerGetRoomLinkRequest constructs an http.Request for the OverseerGetRoomLink method
+func NewOverseerGetRoomLinkRequest(server string, id RoomId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/admin/private-rooms/%s/link", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewOverseerReplaceRoomLinkRequest constructs an http.Request for the OverseerReplaceRoomLink method
+func NewOverseerReplaceRoomLinkRequest(server string, id RoomId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/admin/private-rooms/%s/link", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewOverseerListRemovedPrivateRoomsRequest constructs an http.Request for the OverseerListRemovedPrivateRooms method
+func NewOverseerListRemovedPrivateRoomsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/admin/removed-private-rooms")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewOverseerRestorePrivateRoomRequest constructs an http.Request for the OverseerRestorePrivateRoom method
+func NewOverseerRestorePrivateRoomRequest(server string, id RoomId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/admin/removed-private-rooms/%s/restore", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAdminListRemovedRoomsRequest constructs an http.Request for the AdminListRemovedRooms method
+func NewAdminListRemovedRoomsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/admin/removed-rooms")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAdminRestoreRoomRequest calls the generic AdminRestoreRoom builder with application/json body
+func NewAdminRestoreRoomRequest(server string, id RoomId, body AdminRestoreRoomJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAdminRestoreRoomRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewAdminRestoreRoomRequestWithBody constructs an http.Request for the AdminRestoreRoom method, with any body, and a specified content type
+func NewAdminRestoreRoomRequestWithBody(server string, id RoomId, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/admin/removed-rooms/%s/restore", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewAdminCreateRoomRequest calls the generic AdminCreateRoom builder with application/json body
+func NewAdminCreateRoomRequest(server string, body AdminCreateRoomJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAdminCreateRoomRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewAdminCreateRoomRequestWithBody constructs an http.Request for the AdminCreateRoom method, with any body, and a specified content type
+func NewAdminCreateRoomRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/admin/rooms")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewAdminRemoveRoomRequest constructs an http.Request for the AdminRemoveRoom method
+func NewAdminRemoveRoomRequest(server string, id RoomId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/admin/rooms/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAdminRenameRoomRequest calls the generic AdminRenameRoom builder with application/json body
+func NewAdminRenameRoomRequest(server string, id RoomId, body AdminRenameRoomJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAdminRenameRoomRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewAdminRenameRoomRequestWithBody constructs an http.Request for the AdminRenameRoom method, with any body, and a specified content type
+func NewAdminRenameRoomRequestWithBody(server string, id RoomId, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/admin/rooms/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewEnterRequest calls the generic Enter builder with application/json body
 func NewEnterRequest(server string, body EnterJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -4708,6 +7620,126 @@ func NewSetMyColourRequestWithBody(server string, contentType string, body io.Re
 	return req, nil
 }
 
+// NewEnterByRoomLinkRequest calls the generic EnterByRoomLink builder with application/json body
+func NewEnterByRoomLinkRequest(server string, body EnterByRoomLinkJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewEnterByRoomLinkRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewEnterByRoomLinkRequestWithBody constructs an http.Request for the EnterByRoomLink method, with any body, and a specified content type
+func NewEnterByRoomLinkRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/room-links/enter")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewOpenRoomLinkRequest calls the generic OpenRoomLink builder with application/json body
+func NewOpenRoomLinkRequest(server string, body OpenRoomLinkJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewOpenRoomLinkRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewOpenRoomLinkRequestWithBody constructs an http.Request for the OpenRoomLink method, with any body, and a specified content type
+func NewOpenRoomLinkRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/room-links/open")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewPreviewRoomLinkRequest calls the generic PreviewRoomLink builder with application/json body
+func NewPreviewRoomLinkRequest(server string, body PreviewRoomLinkJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPreviewRoomLinkRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewPreviewRoomLinkRequestWithBody constructs an http.Request for the PreviewRoomLink method, with any body, and a specified content type
+func NewPreviewRoomLinkRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/room-links/preview")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewListRoomsRequest constructs an http.Request for the ListRooms method
 func NewListRoomsRequest(server string) (*http.Request, error) {
 	var err error
@@ -4728,6 +7760,311 @@ func NewListRoomsRequest(server string) (*http.Request, error) {
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreatePrivateRoomRequest calls the generic CreatePrivateRoom builder with application/json body
+func NewCreatePrivateRoomRequest(server string, body CreatePrivateRoomJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreatePrivateRoomRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreatePrivateRoomRequestWithBody constructs an http.Request for the CreatePrivateRoom method, with any body, and a specified content type
+func NewCreatePrivateRoomRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/rooms")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewWipeRoomRequest constructs an http.Request for the WipeRoom method
+func NewWipeRoomRequest(server string, id RoomId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/rooms/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListRoomAccessRequest constructs an http.Request for the ListRoomAccess method
+func NewListRoomAccessRequest(server string, id RoomId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/rooms/%s/access", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRemoveRoomAccessRequest constructs an http.Request for the RemoveRoomAccess method
+func NewRemoveRoomAccessRequest(server string, id RoomId, visitorId VisitorId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "visitorId", visitorId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/rooms/%s/access/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAllowRoomAccessRequest constructs an http.Request for the AllowRoomAccess method
+func NewAllowRoomAccessRequest(server string, id RoomId, visitorId VisitorId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "visitorId", visitorId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/rooms/%s/blocked/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewKnockRequest calls the generic Knock builder with application/json body
+func NewKnockRequest(server string, id RoomId, body KnockJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewKnockRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewKnockRequestWithBody constructs an http.Request for the Knock method, with any body, and a specified content type
+func NewKnockRequestWithBody(server string, id RoomId, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/rooms/%s/knock", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetRoomLinkRequest constructs an http.Request for the GetRoomLink method
+func NewGetRoomLinkRequest(server string, id RoomId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/rooms/%s/link", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewReplaceRoomLinkRequest constructs an http.Request for the ReplaceRoomLink method
+func NewReplaceRoomLinkRequest(server string, id RoomId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/rooms/%s/link", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -4855,6 +8192,197 @@ func NewPostMessageRequestWithBody(server string, id RoomId, contentType string,
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteMessageRequest constructs an http.Request for the DeleteMessage method
+func NewDeleteMessageRequest(server string, id RoomId, messageId MessageId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "messageId", messageId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/rooms/%s/messages/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewEditMessageRequest calls the generic EditMessage builder with application/json body
+func NewEditMessageRequest(server string, id RoomId, messageId MessageId, body EditMessageJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewEditMessageRequestWithBody(server, id, messageId, "application/json", bodyReader)
+}
+
+// NewEditMessageRequestWithBody constructs an http.Request for the EditMessage method, with any body, and a specified content type
+func NewEditMessageRequestWithBody(server string, id RoomId, messageId MessageId, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "messageId", messageId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/rooms/%s/messages/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewRemoveReactionRequest constructs an http.Request for the RemoveReaction method
+func NewRemoveReactionRequest(server string, id RoomId, messageId MessageId, reaction Reaction) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "messageId", messageId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "reaction", reaction, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/rooms/%s/messages/%s/reactions/%s", pathParam0, pathParam1, pathParam2)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAddReactionRequest constructs an http.Request for the AddReaction method
+func NewAddReactionRequest(server string, id RoomId, messageId MessageId, reaction Reaction) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "messageId", messageId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "reaction", reaction, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/rooms/%s/messages/%s/reactions/%s", pathParam0, pathParam1, pathParam2)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -5043,6 +8571,24 @@ func WithBaseURL(baseURL string) ClientOption {
 
 // ClientWithResponsesInterface is the interface specification for the client with responses above.
 type ClientWithResponsesInterface interface {
+
+	// OpenAccessLinkWithBodyWithResponse Gain server access with the access link.
+	//
+	// A room guest who opens the access link becomes an ordinary guest with the same identity, name, messages and room access, and now sees the ordinary rooms. If their name clashes at that moment, they receive another name rather than being refused. Their live connections close with the retryable code 1001 so clients refresh `GET /api/me` and the room list. For an identity that has server access already, nothing changes. Attempts are limited per client IP together with the entry operations.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/access-link/open (the `OpenAccessLink` operationId).
+	OpenAccessLinkWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OpenAccessLinkResponse, error)
+
+	// OpenAccessLinkWithResponse Gain server access with the access link.
+	//
+	// A room guest who opens the access link becomes an ordinary guest with the same identity, name, messages and room access, and now sees the ordinary rooms. If their name clashes at that moment, they receive another name rather than being refused. Their live connections close with the retryable code 1001 so clients refresh `GET /api/me` and the room list. For an identity that has server access already, nothing changes. Attempts are limited per client IP together with the entry operations.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/access-link/open (the `OpenAccessLink` operationId).
+	OpenAccessLinkWithResponse(ctx context.Context, body OpenAccessLinkJSONRequestBody, reqEditors ...RequestEditorFn) (*OpenAccessLinkResponse, error)
 
 	// BeginAuthenticationWithBodyWithResponse Begin discoverable passkey sign-in.
 	//
@@ -5503,9 +9049,243 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /api/accounts/signin-requests/{requestId}/resend (the `ResendSignInRequest` operationId).
 	ResendSignInRequestWithResponse(ctx context.Context, requestId string, body ResendSignInRequestJSONRequestBody, reqEditors ...RequestEditorFn) (*ResendSignInRequestResponse, error)
 
+	// AdminListAccountsWithResponse List accounts.
+	//
+	// Lists every account, oldest first, with whether it is disabled, whether it is an admin, whether it is an overseer and whether it may create private rooms. Requires an admin account with a recent passkey proof.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/admin/accounts (the `AdminListAccounts` operationId).
+	AdminListAccountsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminListAccountsResponse, error)
+
+	// AdminDisableAccountWithResponse Disable an account, permanently.
+	//
+	// Disables an account as `falky account disable` does: its sessions, live-update connections, voice and pending recovery end, and it can never sign in again. An admin or overseer account, the caller's own included, is refused and nothing changes. Requires an admin account with a recent passkey proof.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/admin/accounts/{accountId}/disable (the `AdminDisableAccount` operationId).
+	AdminDisableAccountWithResponse(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*AdminDisableAccountResponse, error)
+
+	// AdminDisallowPrivateRoomsWithResponse Stop an account creating private rooms.
+	//
+	// Clears the mark that lets an account create private rooms, as `falky account disallow-private-rooms` does; it applies from the account's next request. The private rooms it already created carry on until they are wiped. Disallowing an unmarked account changes nothing. Requires an admin account with a recent passkey proof.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /api/admin/accounts/{accountId}/private-rooms (the `AdminDisallowPrivateRooms` operationId).
+	AdminDisallowPrivateRoomsWithResponse(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*AdminDisallowPrivateRoomsResponse, error)
+
+	// AdminAllowPrivateRoomsWithResponse Allow an account to create private rooms.
+	//
+	// Marks an account as allowed to create private rooms, as `falky account allow-private-rooms` does; it applies from the account's next request. Allowing a marked account changes nothing, and a disabled account keeps the mark without being able to use it. Requires an admin account with a recent passkey proof.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /api/admin/accounts/{accountId}/private-rooms (the `AdminAllowPrivateRooms` operationId).
+	AdminAllowPrivateRoomsWithResponse(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*AdminAllowPrivateRoomsResponse, error)
+
+	// AdminListInvitationsWithResponse List account invitations.
+	//
+	// Lists every account invitation by reference, oldest first, without its bearer link, which is shown only once when created. A redeemed invitation names the account registered with it and the address it registered from, with the approximate location saved then. Requires an admin account with a recent passkey proof.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/admin/invitations (the `AdminListInvitations` operationId).
+	AdminListInvitationsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminListInvitationsResponse, error)
+
+	// AdminCreateInvitationWithResponse Create an account invitation.
+	//
+	// Creates a seven-day single-use account invitation as `falky invitation create` does. The response is the only time its link is shown. Requires an admin account with a recent passkey proof.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/admin/invitations (the `AdminCreateInvitation` operationId).
+	AdminCreateInvitationWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminCreateInvitationResponse, error)
+
+	// AdminRevokeInvitationWithResponse Revoke an account invitation.
+	//
+	// Revokes a pending invitation as `falky invitation revoke` does; its link no longer registers an account. Requires an admin account with a recent passkey proof.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /api/admin/invitations/{invitationId} (the `AdminRevokeInvitation` operationId).
+	AdminRevokeInvitationWithResponse(ctx context.Context, invitationId string, reqEditors ...RequestEditorFn) (*AdminRevokeInvitationResponse, error)
+
+	// AdminGetAccessLinkWithResponse Read the access link.
+	//
+	// Returns the current access link guests enter through, as `falky link show` prints it. Requires an admin account with a recent passkey proof.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/admin/link (the `AdminGetAccessLink` operationId).
+	AdminGetAccessLinkWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminGetAccessLinkResponse, error)
+
+	// AdminRotateAccessLinkWithResponse Replace the access link.
+	//
+	// Replaces the access link as `falky link rotate` does: guests lose the server access the old link gave them. A guest without room access is sent `access.revoked`, its live-update connections close with code 4001, its voice ends and its cookie is refused from now on. A guest with room access carries on as a room guest of its private rooms: its live-update connections close with the retryable code 1001 for it to reconnect, and only its voice in ordinary rooms ends. Room guests and accounts keep their sessions, live updates and voice. Requires an admin account with a recent passkey proof.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/admin/link/rotate (the `AdminRotateAccessLink` operationId).
+	AdminRotateAccessLinkWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminRotateAccessLinkResponse, error)
+
+	// OverseerListPrivateRoomsWithResponse List every private room.
+	//
+	// Lists every private room that is neither removed nor being wiped, in the order they were created: its name, room creator, last use and wipe date, as `falky room list-private` shows them, and the identities with room access to it and the blocked identities, as `falky room access` shows them. Nothing is said about what is inside a room: reading its messages and attachments, joining its voice and receiving its events need room access, as for anyone (see `POST /api/admin/private-rooms/{id}/access`). Requires an overseer account with a recent passkey proof.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/admin/private-rooms (the `OverseerListPrivateRooms` operationId).
+	OverseerListPrivateRoomsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*OverseerListPrivateRoomsResponse, error)
+
+	// OverseerRemovePrivateRoomWithResponse Remove a private room, restorably.
+	//
+	// Removes a private room as `falky room remove` does. At once it is gone for everyone: every identity with room access, its room creator included, is sent `room.access.ended` with reason `room_removed` and loses it from their room list, its ID answers as a room that does not exist, its room link admits no one and its voice ends. Its messages, attachments, room access, room link, blocked identities and room guests are kept, and it no longer counts toward its room creator's five private rooms. Only an overseer can restore it, until the operator's restore period ends; then it is wiped for good. An ordinary room answers as a room that does not exist. Requires an overseer account with a recent passkey proof.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /api/admin/private-rooms/{id} (the `OverseerRemovePrivateRoom` operationId).
+	OverseerRemovePrivateRoomWithResponse(ctx context.Context, id RoomId, reqEditors ...RequestEditorFn) (*OverseerRemovePrivateRoomResponse, error)
+
+	// OverseerTakeRoomAccessWithResponse Take room access to any private room.
+	//
+	// Gives the calling overseer room access to any private room and returns the room as the overseer now sees it. From then on the room is in the overseer's room list, the overseer appears in its room access list like anyone with room access, and can read its messages and attachments and join its voice. When the room access is new, the overseer's live connections receive `room.access.gained`; taking it again changes nothing. A block never binds an overseer: taking room access also ends the overseer's own block in the room. The operator has no command for this, as the operator is not an identity. A removed room and an ordinary room answer as a room that does not exist. Requires an overseer account with a recent passkey proof.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/admin/private-rooms/{id}/access (the `OverseerTakeRoomAccess` operationId).
+	OverseerTakeRoomAccessWithResponse(ctx context.Context, id RoomId, reqEditors ...RequestEditorFn) (*OverseerTakeRoomAccessResponse, error)
+
+	// OverseerRemoveRoomAccessWithResponse Remove one identity's room access to any private room.
+	//
+	// Removes one identity's room access to any private room and blocks it, with the same effects as its room creator doing so (`DELETE /api/rooms/{id}/access/{visitorId}`) and as `falky room remove-access`. Requires an overseer account with a recent passkey proof.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /api/admin/private-rooms/{id}/access/{visitorId} (the `OverseerRemoveRoomAccess` operationId).
+	OverseerRemoveRoomAccessWithResponse(ctx context.Context, id RoomId, visitorId VisitorId, reqEditors ...RequestEditorFn) (*OverseerRemoveRoomAccessResponse, error)
+
+	// OverseerAllowRoomAccessWithResponse Allow a blocked identity into any private room again.
+	//
+	// Ends one identity's block in any private room, with the same effects as its room creator doing so (`DELETE /api/rooms/{id}/blocked/{visitorId}`) and as `falky room allow-access`; allowing an identity that is not blocked changes nothing. Requires an overseer account with a recent passkey proof.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /api/admin/private-rooms/{id}/blocked/{visitorId} (the `OverseerAllowRoomAccess` operationId).
+	OverseerAllowRoomAccessWithResponse(ctx context.Context, id RoomId, visitorId VisitorId, reqEditors ...RequestEditorFn) (*OverseerAllowRoomAccessResponse, error)
+
+	// OverseerGetRoomLinkWithResponse Read any private room's room link.
+	//
+	// Returns the current room link of any private room, as `GET /api/rooms/{id}/link` returns it to its room creator and as `falky room link` prints it. A removed room and an ordinary room answer as a room that does not exist. Requires an overseer account with a recent passkey proof.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/admin/private-rooms/{id}/link (the `OverseerGetRoomLink` operationId).
+	OverseerGetRoomLinkWithResponse(ctx context.Context, id RoomId, reqEditors ...RequestEditorFn) (*OverseerGetRoomLinkResponse, error)
+
+	// OverseerReplaceRoomLinkWithResponse Replace any private room's room link.
+	//
+	// Gives any private room a new room link, with the same effects as its room creator replacing it (`POST /api/rooms/{id}/link`) and as `falky room replace-link`: the old link answers `invalid_link`, room guests lose their room access and are sent `room.access.ended` with reason `link_replaced`, and their voice in the room ends. Blocked identities stay blocked. A removed room and an ordinary room answer as a room that does not exist. Requires an overseer account with a recent passkey proof.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/admin/private-rooms/{id}/link (the `OverseerReplaceRoomLink` operationId).
+	OverseerReplaceRoomLinkWithResponse(ctx context.Context, id RoomId, reqEditors ...RequestEditorFn) (*OverseerReplaceRoomLinkResponse, error)
+
+	// OverseerListRemovedPrivateRoomsWithResponse List removed private rooms.
+	//
+	// Lists the removed private rooms that can still be restored, most recently removed first, each with its room creator, when it was removed and when it will be wiped, together with the restore period's length in days. `falky room list-removed` lists them together with removed ordinary rooms. Requires an overseer account with a recent passkey proof.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/admin/removed-private-rooms (the `OverseerListRemovedPrivateRooms` operationId).
+	OverseerListRemovedPrivateRoomsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*OverseerListRemovedPrivateRoomsResponse, error)
+
+	// OverseerRestorePrivateRoomWithResponse Restore a removed private room.
+	//
+	// Restores a removed private room as `falky room restore` does, with everything it had: its messages and attachments, the same room link, the same room access, room guests included, and the same blocked identities. Each identity with room access to it is sent `room.access.gained`. Restoring counts as using the room, so its idle wipe starts over, and it may take its room creator past five private rooms. Only an overseer may; its room creator cannot. A room that is not removed, an ordinary room, and a room whose restore period has ended answer `room_not_found`. Requires an overseer account with a recent passkey proof.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/admin/removed-private-rooms/{id}/restore (the `OverseerRestorePrivateRoom` operationId).
+	OverseerRestorePrivateRoomWithResponse(ctx context.Context, id RoomId, reqEditors ...RequestEditorFn) (*OverseerRestorePrivateRoomResponse, error)
+
+	// AdminListRemovedRoomsWithResponse List removed ordinary rooms.
+	//
+	// Lists the removed ordinary rooms that can still be restored, as `falky room list-removed` lists them, most recently removed first, each with when it was removed and when it will be wiped, together with the restore period's length in days. Removed private rooms are not listed here. Requires an admin account with a recent passkey proof.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/admin/removed-rooms (the `AdminListRemovedRooms` operationId).
+	AdminListRemovedRoomsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminListRemovedRoomsResponse, error)
+
+	// AdminRestoreRoomWithBodyWithResponse Restore a removed ordinary room.
+	//
+	// Restores a removed ordinary room as `falky room restore` does, under the same ID with its messages and attachments. Connected visitors the room is open to are sent `room.access.gained` with the room. It keeps its name unless the body gives a new one; a name another ordinary room has taken meanwhile is refused with `name_taken`, and restoring under another name then succeeds. A room that is not removed, a private room, and a room whose restore period has ended answer `room_not_found`. Requires an admin account with a recent passkey proof.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/admin/removed-rooms/{id}/restore (the `AdminRestoreRoom` operationId).
+	AdminRestoreRoomWithBodyWithResponse(ctx context.Context, id RoomId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminRestoreRoomResponse, error)
+
+	// AdminRestoreRoomWithResponse Restore a removed ordinary room.
+	//
+	// Restores a removed ordinary room as `falky room restore` does, under the same ID with its messages and attachments. Connected visitors the room is open to are sent `room.access.gained` with the room. It keeps its name unless the body gives a new one; a name another ordinary room has taken meanwhile is refused with `name_taken`, and restoring under another name then succeeds. A room that is not removed, a private room, and a room whose restore period has ended answer `room_not_found`. Requires an admin account with a recent passkey proof.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/admin/removed-rooms/{id}/restore (the `AdminRestoreRoom` operationId).
+	AdminRestoreRoomWithResponse(ctx context.Context, id RoomId, body AdminRestoreRoomJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminRestoreRoomResponse, error)
+
+	// AdminCreateRoomWithBodyWithResponse Create an ordinary room.
+	//
+	// Creates an ordinary room as `falky room create` does; connected visitors the room is open to receive it as `room.changed`. A removed room's name is free to use. Requires an admin account with a recent passkey proof.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/admin/rooms (the `AdminCreateRoom` operationId).
+	AdminCreateRoomWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminCreateRoomResponse, error)
+
+	// AdminCreateRoomWithResponse Create an ordinary room.
+	//
+	// Creates an ordinary room as `falky room create` does; connected visitors the room is open to receive it as `room.changed`. A removed room's name is free to use. Requires an admin account with a recent passkey proof.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/admin/rooms (the `AdminCreateRoom` operationId).
+	AdminCreateRoomWithResponse(ctx context.Context, body AdminCreateRoomJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminCreateRoomResponse, error)
+
+	// AdminRemoveRoomWithResponse Remove an ordinary room, restorably.
+	//
+	// Removes an ordinary room as `falky room remove` does. At once it is gone for everyone: it leaves every room list, its ID answers as a room that does not exist, its voice ends, and every identity with server access is sent `room.access.ended` with reason `room_removed`. Its messages and attachments are kept, and its name is free for another room at once. Any admin can restore it until the operator's restore period ends; then it is wiped for good. The last ordinary room may be removed too. A private room answers as a room that does not exist. Requires an admin account with a recent passkey proof.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /api/admin/rooms/{id} (the `AdminRemoveRoom` operationId).
+	AdminRemoveRoomWithResponse(ctx context.Context, id RoomId, reqEditors ...RequestEditorFn) (*AdminRemoveRoomResponse, error)
+
+	// AdminRenameRoomWithBodyWithResponse Rename an ordinary room.
+	//
+	// Renames an ordinary room as `falky room rename` does; connected visitors the room is open to receive the new name as `room.changed`. A room may change the case of its own name, and a private room or a removed room answers as a room that does not exist. Requires an admin account with a recent passkey proof.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /api/admin/rooms/{id} (the `AdminRenameRoom` operationId).
+	AdminRenameRoomWithBodyWithResponse(ctx context.Context, id RoomId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminRenameRoomResponse, error)
+
+	// AdminRenameRoomWithResponse Rename an ordinary room.
+	//
+	// Renames an ordinary room as `falky room rename` does; connected visitors the room is open to receive the new name as `room.changed`. A room may change the case of its own name, and a private room or a removed room answers as a room that does not exist. Requires an admin account with a recent passkey proof.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /api/admin/rooms/{id} (the `AdminRenameRoom` operationId).
+	AdminRenameRoomWithResponse(ctx context.Context, id RoomId, body AdminRenameRoomJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminRenameRoomResponse, error)
+
 	// EnterWithBodyWithResponse Enter with the access link's secret and a name.
 	//
-	// Exchanges the secret from the access link (the `k` value in its URL fragment) and a name for a new guest, and sets the visitor cookie. Account names remain reserved even while offline or disabled and cannot be claimed by guests. The guest's name is reserved against other guests for 60 seconds; opening live updates (`GET /api/live`) holds it while connected. Account registration or rename may claim a guest's name, assigning that guest a replacement and refreshing connected clients. Attempts are limited per client IP, whether they succeed or not.
+	// Exchanges the secret from the access link (the `k` value in its URL fragment) and a name for a new guest, and sets the visitor cookie. Account names remain reserved even while offline or disabled and cannot be claimed by guests. The guest's name is reserved against other guests for 60 seconds; opening live updates (`GET /api/live`) holds it while connected. Account registration or rename may claim a guest's name, assigning that guest a replacement and refreshing connected clients. A room guest holding the name receives another name instead of keeping the guest from it. Attempts are limited per client IP, whether they succeed or not.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -5514,7 +9294,7 @@ type ClientWithResponsesInterface interface {
 
 	// EnterWithResponse Enter with the access link's secret and a name.
 	//
-	// Exchanges the secret from the access link (the `k` value in its URL fragment) and a name for a new guest, and sets the visitor cookie. Account names remain reserved even while offline or disabled and cannot be claimed by guests. The guest's name is reserved against other guests for 60 seconds; opening live updates (`GET /api/live`) holds it while connected. Account registration or rename may claim a guest's name, assigning that guest a replacement and refreshing connected clients. Attempts are limited per client IP, whether they succeed or not.
+	// Exchanges the secret from the access link (the `k` value in its URL fragment) and a name for a new guest, and sets the visitor cookie. Account names remain reserved even while offline or disabled and cannot be claimed by guests. The guest's name is reserved against other guests for 60 seconds; opening live updates (`GET /api/live`) holds it while connected. Account registration or rename may claim a guest's name, assigning that guest a replacement and refreshing connected clients. A room guest holding the name receives another name instead of keeping the guest from it. Attempts are limited per client IP, whether they succeed or not.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -5550,7 +9330,7 @@ type ClientWithResponsesInterface interface {
 
 	// SetMyColourWithBodyWithResponse Save the current visitor's colour.
 	//
-	// Saves only the cookie owner. Any palette is allowed, including duplicates. Every accepted save advances the persistent revision, including an unchanged palette, and broadcasts visitor.colour.changed to all live connections.
+	// Saves only the cookie owner. Any palette is allowed, including duplicates. Every accepted save advances the persistent revision, including an unchanged palette, and sends visitor.colour.changed to the live connections of every identity that can see the caller, the caller's own included.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -5559,21 +9339,165 @@ type ClientWithResponsesInterface interface {
 
 	// SetMyColourWithResponse Save the current visitor's colour.
 	//
-	// Saves only the cookie owner. Any palette is allowed, including duplicates. Every accepted save advances the persistent revision, including an unchanged palette, and broadcasts visitor.colour.changed to all live connections.
+	// Saves only the cookie owner. Any palette is allowed, including duplicates. Every accepted save advances the persistent revision, including an unchanged palette, and sends visitor.colour.changed to the live connections of every identity that can see the caller, the caller's own included.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PUT /api/me/colour (the `SetMyColour` operationId).
 	SetMyColourWithResponse(ctx context.Context, body SetMyColourJSONRequestBody, reqEditors ...RequestEditorFn) (*SetMyColourResponse, error)
 
-	// ListRoomsWithResponse List every room with its occupancy.
+	// EnterByRoomLinkWithBodyWithResponse Enter as a room guest with a room link's secret and a name.
 	//
-	// Returns every room, in the order they were created, each with the participants in its voice. The operator creates and renames rooms.
+	// Exchanges a room link's secret and a name for a new room guest: an identity with a guest session and room access to that private room alone, which sees nothing else of the server. Sets the visitor cookie. The secret is checked first. A name that another identity holds or an account reserves is not refused: the room guest enters under another name, which the body reports. Attempts are limited per client IP together with the other entry operations.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/room-links/enter (the `EnterByRoomLink` operationId).
+	EnterByRoomLinkWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*EnterByRoomLinkResponse, error)
+
+	// EnterByRoomLinkWithResponse Enter as a room guest with a room link's secret and a name.
+	//
+	// Exchanges a room link's secret and a name for a new room guest: an identity with a guest session and room access to that private room alone, which sees nothing else of the server. Sets the visitor cookie. The secret is checked first. A name that another identity holds or an account reserves is not refused: the room guest enters under another name, which the body reports. Attempts are limited per client IP together with the other entry operations.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/room-links/enter (the `EnterByRoomLink` operationId).
+	EnterByRoomLinkWithResponse(ctx context.Context, body EnterByRoomLinkJSONRequestBody, reqEditors ...RequestEditorFn) (*EnterByRoomLinkResponse, error)
+
+	// OpenRoomLinkWithBodyWithResponse Gain room access with a room link.
+	//
+	// Gives the caller, of any kind, room access to the room link's private room and returns the room. Room access is remembered, so opening a link again changes nothing. When the room access is new, the caller's live connections receive `room.access.gained`. An identity whose room access was removed is blocked and refused until it is allowed again; entering as a new room guest (`POST /api/room-links/enter`) is not affected by blocks. Attempts are limited per client IP together with the entry operations.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/room-links/open (the `OpenRoomLink` operationId).
+	OpenRoomLinkWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OpenRoomLinkResponse, error)
+
+	// OpenRoomLinkWithResponse Gain room access with a room link.
+	//
+	// Gives the caller, of any kind, room access to the room link's private room and returns the room. Room access is remembered, so opening a link again changes nothing. When the room access is new, the caller's live connections receive `room.access.gained`. An identity whose room access was removed is blocked and refused until it is allowed again; entering as a new room guest (`POST /api/room-links/enter`) is not affected by blocks. Attempts are limited per client IP together with the entry operations.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/room-links/open (the `OpenRoomLink` operationId).
+	OpenRoomLinkWithResponse(ctx context.Context, body OpenRoomLinkJSONRequestBody, reqEditors ...RequestEditorFn) (*OpenRoomLinkResponse, error)
+
+	// PreviewRoomLinkWithBodyWithResponse Read the name of a room link's private room.
+	//
+	// Exchanges the secret from a room link (the `room` value in its URL fragment) for the private room's name, and nothing else, so the entry screen can show it. Attempts are limited per client IP together with the other entry operations, whether they succeed or not.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/room-links/preview (the `PreviewRoomLink` operationId).
+	PreviewRoomLinkWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PreviewRoomLinkResponse, error)
+
+	// PreviewRoomLinkWithResponse Read the name of a room link's private room.
+	//
+	// Exchanges the secret from a room link (the `room` value in its URL fragment) for the private room's name, and nothing else, so the entry screen can show it. Attempts are limited per client IP together with the other entry operations, whether they succeed or not.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/room-links/preview (the `PreviewRoomLink` operationId).
+	PreviewRoomLinkWithResponse(ctx context.Context, body PreviewRoomLinkJSONRequestBody, reqEditors ...RequestEditorFn) (*PreviewRoomLinkResponse, error)
+
+	// ListRoomsWithResponse List the rooms open to the caller, with their occupancy.
+	//
+	// Returns the rooms open to the caller, in the order they were created, each with the participants in its voice: every ordinary room when the caller has server access, and the private rooms the caller has room access to. A room guest gets only their private rooms. Removed rooms are not listed, not even to a private room's room creator. Ordinary rooms look as they always have; a private room carries `private`, `wipesAt` and `isCreator`. The operator or an admin creates, renames, removes and restores ordinary rooms.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /api/rooms (the `ListRooms` operationId).
 	ListRoomsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListRoomsResponse, error)
+
+	// CreatePrivateRoomWithBodyWithResponse Create a private room.
+	//
+	// Creates a private room whose room creator is the calling account and returns it with its room link. Only accounts the operator or an admin allows may (`mayCreatePrivateRooms` on `GET /api/me`), and a room creator has at most five private rooms at a time. The room creator has room access from the start; their live connections receive `room.access.gained`. Private room names follow the name rules but need not be unique, among private rooms or with ordinary rooms.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/rooms (the `CreatePrivateRoom` operationId).
+	CreatePrivateRoomWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreatePrivateRoomResponse, error)
+
+	// CreatePrivateRoomWithResponse Create a private room.
+	//
+	// Creates a private room whose room creator is the calling account and returns it with its room link. Only accounts the operator or an admin allows may (`mayCreatePrivateRooms` on `GET /api/me`), and a room creator has at most five private rooms at a time. The room creator has room access from the start; their live connections receive `room.access.gained`. Private room names follow the name rules but need not be unique, among private rooms or with ordinary rooms.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/rooms (the `CreatePrivateRoom` operationId).
+	CreatePrivateRoomWithResponse(ctx context.Context, body CreatePrivateRoomJSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePrivateRoomResponse, error)
+
+	// WipeRoomWithResponse Wipe a private room.
+	//
+	// Wipes a private room for good: the room, its messages and their reactions, its attachments and their files, room access, blocked identities, the room link and voice grants are removed, and its voice ends. Each identity that had room access receives `room.access.ended` with reason `wiped`. A room guest left with no room access and with no messages or attachments anywhere is removed with its sessions: its live connections receive that event and then close with code 4001, and its cookie is refused from then on. Afterwards the room's ID answers as a room that does not exist and its room link answers `invalid_link`. Only the room creator may; a room the caller may not see, a removed room included, answers as a room that does not exist. The operator can wipe private rooms too, and the server wipes a private room that stays unused for the operator's idle period. Unlike removing a room, wiping cannot be undone.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /api/rooms/{id} (the `WipeRoom` operationId).
+	WipeRoomWithResponse(ctx context.Context, id RoomId, reqEditors ...RequestEditorFn) (*WipeRoomResponse, error)
+
+	// ListRoomAccessWithResponse List who has room access to a private room, and who is blocked.
+	//
+	// Returns to its room creator the identities with room access to a private room and the blocked identities, as `falky room access` prints them. Anyone else who may see the room is refused; a room the caller may not see answers as a room that does not exist. An overseer sees every private room's lists through `GET /api/admin/private-rooms`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/rooms/{id}/access (the `ListRoomAccess` operationId).
+	ListRoomAccessWithResponse(ctx context.Context, id RoomId, reqEditors ...RequestEditorFn) (*ListRoomAccessResponse, error)
+
+	// RemoveRoomAccessWithResponse Remove one identity's room access and block it.
+	//
+	// Ends one identity's room access to a private room at once, as `falky room remove-access` does: its live connections receive `room.access.ended` with reason `access_removed` and stop receiving the room's events, the room leaves its room list, and its voice in the room ends. The identity is also blocked: opening the room link again answers `room_access_blocked` until it is allowed again. A room guest whose last room access this was keeps its identity. Removing a blocked identity again changes nothing. The room creator's own room access cannot be removed. An overseer's room access can be, but the overseer may take it again. Only the room creator may; a room the caller may not see answers as a room that does not exist. An overseer removes room access in any private room through `DELETE /api/admin/private-rooms/{id}/access/{visitorId}`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /api/rooms/{id}/access/{visitorId} (the `RemoveRoomAccess` operationId).
+	RemoveRoomAccessWithResponse(ctx context.Context, id RoomId, visitorId VisitorId, reqEditors ...RequestEditorFn) (*RemoveRoomAccessResponse, error)
+
+	// AllowRoomAccessWithResponse Allow a blocked identity into a private room again.
+	//
+	// Ends one identity's block in a private room, as `falky room allow-access` does, so opening the room link gives it room access again. It does not itself give room access back. Allowing an identity that is not blocked changes nothing. Only the room creator may; a room the caller may not see answers as a room that does not exist. An overseer allows identities into any private room through `DELETE /api/admin/private-rooms/{id}/blocked/{visitorId}`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /api/rooms/{id}/blocked/{visitorId} (the `AllowRoomAccess` operationId).
+	AllowRoomAccessWithResponse(ctx context.Context, id RoomId, visitorId VisitorId, reqEditors ...RequestEditorFn) (*AllowRoomAccessResponse, error)
+
+	// KnockWithBodyWithResponse Call someone into this room's voice.
+	//
+	// Asks another identity to join the room's voice that the caller is in. Every open live connection of that identity receives a private `knock` event; no one else does. The answer is the same whether or not they are connected, already in this voice, or known at all, so a knock reveals neither connection status nor a roster. Nothing is stored. A caller may knock the same identity once per 30 seconds and anyone at most five times in a minute.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/rooms/{id}/knock (the `Knock` operationId).
+	KnockWithBodyWithResponse(ctx context.Context, id RoomId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*KnockResponse, error)
+
+	// KnockWithResponse Call someone into this room's voice.
+	//
+	// Asks another identity to join the room's voice that the caller is in. Every open live connection of that identity receives a private `knock` event; no one else does. The answer is the same whether or not they are connected, already in this voice, or known at all, so a knock reveals neither connection status nor a roster. Nothing is stored. A caller may knock the same identity once per 30 seconds and anyone at most five times in a minute.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/rooms/{id}/knock (the `Knock` operationId).
+	KnockWithResponse(ctx context.Context, id RoomId, body KnockJSONRequestBody, reqEditors ...RequestEditorFn) (*KnockResponse, error)
+
+	// GetRoomLinkWithResponse Read a private room's room link.
+	//
+	// Returns the current room link of a private room to its room creator. Anyone else who may see the room is refused; a room the caller may not see answers as a room that does not exist. An overseer reads any private room's link through `GET /api/admin/private-rooms/{id}/link`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/rooms/{id}/link (the `GetRoomLink` operationId).
+	GetRoomLinkWithResponse(ctx context.Context, id RoomId, reqEditors ...RequestEditorFn) (*GetRoomLinkResponse, error)
+
+	// ReplaceRoomLinkWithResponse Replace a private room's room link.
+	//
+	// Gives a private room a new room link and returns it; the old one answers `invalid_link` from then on. Room guests lose their room access to the room: their live connections receive `room.access.ended` and stop receiving the room's events at once, and they leave its voice no later than the next maintenance pass. Accounts and guests with server access keep theirs, and blocked identities stay blocked. Only the room creator may; a room the caller may not see answers as a room that does not exist. An overseer replaces any private room's link through `POST /api/admin/private-rooms/{id}/link`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/rooms/{id}/link (the `ReplaceRoomLink` operationId).
+	ReplaceRoomLinkWithResponse(ctx context.Context, id RoomId, reqEditors ...RequestEditorFn) (*ReplaceRoomLinkResponse, error)
 
 	// ListMessagesWithResponse Read a page of a room's chat.
 	//
@@ -5601,6 +9525,51 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /api/rooms/{id}/messages (the `PostMessage` operationId).
 	PostMessageWithResponse(ctx context.Context, id RoomId, body PostMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*PostMessageResponse, error)
+
+	// DeleteMessageWithResponse Delete your message.
+	//
+	// Clears its text and reactions and hides its attachments; the ID stays so history and replies keep their place. Only the author can delete; deleting again changes nothing.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /api/rooms/{id}/messages/{messageId} (the `DeleteMessage` operationId).
+	DeleteMessageWithResponse(ctx context.Context, id RoomId, messageId MessageId, reqEditors ...RequestEditorFn) (*DeleteMessageResponse, error)
+
+	// EditMessageWithBodyWithResponse Change the text of your message.
+	//
+	// Replaces the text under the message rules of posting and sets editedAt. Only the author can edit; the same text changes nothing.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /api/rooms/{id}/messages/{messageId} (the `EditMessage` operationId).
+	EditMessageWithBodyWithResponse(ctx context.Context, id RoomId, messageId MessageId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*EditMessageResponse, error)
+
+	// EditMessageWithResponse Change the text of your message.
+	//
+	// Replaces the text under the message rules of posting and sets editedAt. Only the author can edit; the same text changes nothing.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /api/rooms/{id}/messages/{messageId} (the `EditMessage` operationId).
+	EditMessageWithResponse(ctx context.Context, id RoomId, messageId MessageId, body EditMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*EditMessageResponse, error)
+
+	// RemoveReactionWithResponse Take back your reaction.
+	//
+	// Idempotent; taking back one you did not give changes nothing.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /api/rooms/{id}/messages/{messageId}/reactions/{reaction} (the `RemoveReaction` operationId).
+	RemoveReactionWithResponse(ctx context.Context, id RoomId, messageId MessageId, reaction Reaction, reqEditors ...RequestEditorFn) (*RemoveReactionResponse, error)
+
+	// AddReactionWithResponse Give a reaction to a message.
+	//
+	// Idempotent; giving one you already gave changes nothing. Changes are limited per identity.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /api/rooms/{id}/messages/{messageId}/reactions/{reaction} (the `AddReaction` operationId).
+	AddReactionWithResponse(ctx context.Context, id RoomId, messageId MessageId, reaction Reaction, reqEditors ...RequestEditorFn) (*AddReactionResponse, error)
 
 	// JoinVoiceWithBodyWithResponse Join a room's voice.
 	//
@@ -5663,6 +9632,75 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /health/ready (the `GetReadiness` operationId).
 	GetReadinessWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetReadinessResponse, error)
+}
+
+type OpenAccessLinkResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Visitor
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *VisitorRequired
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Error
+	// JSON429 the response for an HTTP 429 `application/json` response
+	JSON429 *EntryRateLimited
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r OpenAccessLinkResponse) GetJSON200() *Visitor {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r OpenAccessLinkResponse) GetJSON401() *VisitorRequired {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r OpenAccessLinkResponse) GetJSON403() *Error {
+	return r.JSON403
+}
+
+// GetJSON429 returns the response for an HTTP 429 `application/json` response
+func (r OpenAccessLinkResponse) GetJSON429() *EntryRateLimited {
+	return r.JSON429
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r OpenAccessLinkResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r OpenAccessLinkResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OpenAccessLinkResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OpenAccessLinkResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OpenAccessLinkResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
 }
 
 // BeginAuthenticationResponse200Headers the declared response headers of an HTTP 200 response for BeginAuthentication
@@ -7358,6 +11396,1523 @@ func (r ResendSignInRequestResponse) ContentType() string {
 	return ""
 }
 
+type AdminListAccountsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AdminAccountList
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *VisitorRequired
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *AdminRefused
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AdminListAccountsResponse) GetJSON200() *AdminAccountList {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r AdminListAccountsResponse) GetJSON401() *VisitorRequired {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r AdminListAccountsResponse) GetJSON403() *AdminRefused {
+	return r.JSON403
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r AdminListAccountsResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminListAccountsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminListAccountsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminListAccountsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminListAccountsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminDisableAccountResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *VisitorRequired
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *AdminRefused
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Error
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r AdminDisableAccountResponse) GetJSON401() *VisitorRequired {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r AdminDisableAccountResponse) GetJSON403() *AdminRefused {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r AdminDisableAccountResponse) GetJSON404() *Error {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r AdminDisableAccountResponse) GetJSON409() *Error {
+	return r.JSON409
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r AdminDisableAccountResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminDisableAccountResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminDisableAccountResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminDisableAccountResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminDisableAccountResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminDisallowPrivateRoomsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *VisitorRequired
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *AdminRefused
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r AdminDisallowPrivateRoomsResponse) GetJSON401() *VisitorRequired {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r AdminDisallowPrivateRoomsResponse) GetJSON403() *AdminRefused {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r AdminDisallowPrivateRoomsResponse) GetJSON404() *Error {
+	return r.JSON404
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r AdminDisallowPrivateRoomsResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminDisallowPrivateRoomsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminDisallowPrivateRoomsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminDisallowPrivateRoomsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminDisallowPrivateRoomsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminAllowPrivateRoomsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *VisitorRequired
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *AdminRefused
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r AdminAllowPrivateRoomsResponse) GetJSON401() *VisitorRequired {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r AdminAllowPrivateRoomsResponse) GetJSON403() *AdminRefused {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r AdminAllowPrivateRoomsResponse) GetJSON404() *Error {
+	return r.JSON404
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r AdminAllowPrivateRoomsResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminAllowPrivateRoomsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminAllowPrivateRoomsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminAllowPrivateRoomsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminAllowPrivateRoomsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminListInvitationsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AdminInvitationList
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *VisitorRequired
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *AdminRefused
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AdminListInvitationsResponse) GetJSON200() *AdminInvitationList {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r AdminListInvitationsResponse) GetJSON401() *VisitorRequired {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r AdminListInvitationsResponse) GetJSON403() *AdminRefused {
+	return r.JSON403
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r AdminListInvitationsResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminListInvitationsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminListInvitationsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminListInvitationsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminListInvitationsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminCreateInvitationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *AdminNewInvitation
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *VisitorRequired
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *AdminRefused
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r AdminCreateInvitationResponse) GetJSON201() *AdminNewInvitation {
+	return r.JSON201
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r AdminCreateInvitationResponse) GetJSON401() *VisitorRequired {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r AdminCreateInvitationResponse) GetJSON403() *AdminRefused {
+	return r.JSON403
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r AdminCreateInvitationResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminCreateInvitationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminCreateInvitationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminCreateInvitationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminCreateInvitationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminRevokeInvitationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *VisitorRequired
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *AdminRefused
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r AdminRevokeInvitationResponse) GetJSON401() *VisitorRequired {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r AdminRevokeInvitationResponse) GetJSON403() *AdminRefused {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r AdminRevokeInvitationResponse) GetJSON404() *Error {
+	return r.JSON404
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r AdminRevokeInvitationResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminRevokeInvitationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminRevokeInvitationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminRevokeInvitationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminRevokeInvitationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminGetAccessLinkResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AdminAccessLink
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *VisitorRequired
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *AdminRefused
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AdminGetAccessLinkResponse) GetJSON200() *AdminAccessLink {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r AdminGetAccessLinkResponse) GetJSON401() *VisitorRequired {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r AdminGetAccessLinkResponse) GetJSON403() *AdminRefused {
+	return r.JSON403
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r AdminGetAccessLinkResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminGetAccessLinkResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminGetAccessLinkResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminGetAccessLinkResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminGetAccessLinkResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminRotateAccessLinkResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AdminAccessLink
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *VisitorRequired
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *AdminRefused
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AdminRotateAccessLinkResponse) GetJSON200() *AdminAccessLink {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r AdminRotateAccessLinkResponse) GetJSON401() *VisitorRequired {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r AdminRotateAccessLinkResponse) GetJSON403() *AdminRefused {
+	return r.JSON403
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r AdminRotateAccessLinkResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminRotateAccessLinkResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminRotateAccessLinkResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminRotateAccessLinkResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminRotateAccessLinkResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type OverseerListPrivateRoomsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AdminPrivateRoomList
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *VisitorRequired
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *OverseerRefused
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r OverseerListPrivateRoomsResponse) GetJSON200() *AdminPrivateRoomList {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r OverseerListPrivateRoomsResponse) GetJSON401() *VisitorRequired {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r OverseerListPrivateRoomsResponse) GetJSON403() *OverseerRefused {
+	return r.JSON403
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r OverseerListPrivateRoomsResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r OverseerListPrivateRoomsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OverseerListPrivateRoomsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OverseerListPrivateRoomsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OverseerListPrivateRoomsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type OverseerRemovePrivateRoomResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *VisitorRequired
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *OverseerRefused
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *RoomNotFound
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r OverseerRemovePrivateRoomResponse) GetJSON401() *VisitorRequired {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r OverseerRemovePrivateRoomResponse) GetJSON403() *OverseerRefused {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r OverseerRemovePrivateRoomResponse) GetJSON404() *RoomNotFound {
+	return r.JSON404
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r OverseerRemovePrivateRoomResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r OverseerRemovePrivateRoomResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OverseerRemovePrivateRoomResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OverseerRemovePrivateRoomResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OverseerRemovePrivateRoomResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type OverseerTakeRoomAccessResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Room
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *VisitorRequired
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *OverseerRefused
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *RoomNotFound
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r OverseerTakeRoomAccessResponse) GetJSON200() *Room {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r OverseerTakeRoomAccessResponse) GetJSON401() *VisitorRequired {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r OverseerTakeRoomAccessResponse) GetJSON403() *OverseerRefused {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r OverseerTakeRoomAccessResponse) GetJSON404() *RoomNotFound {
+	return r.JSON404
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r OverseerTakeRoomAccessResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r OverseerTakeRoomAccessResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OverseerTakeRoomAccessResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OverseerTakeRoomAccessResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OverseerTakeRoomAccessResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type OverseerRemoveRoomAccessResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *VisitorRequired
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *OverseerRefused
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *RoomAccessNotFound
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *IdentityIsRoomCreator
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r OverseerRemoveRoomAccessResponse) GetJSON401() *VisitorRequired {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r OverseerRemoveRoomAccessResponse) GetJSON403() *OverseerRefused {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r OverseerRemoveRoomAccessResponse) GetJSON404() *RoomAccessNotFound {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r OverseerRemoveRoomAccessResponse) GetJSON409() *IdentityIsRoomCreator {
+	return r.JSON409
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r OverseerRemoveRoomAccessResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r OverseerRemoveRoomAccessResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OverseerRemoveRoomAccessResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OverseerRemoveRoomAccessResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OverseerRemoveRoomAccessResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type OverseerAllowRoomAccessResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *VisitorRequired
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *OverseerRefused
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *RoomNotFound
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r OverseerAllowRoomAccessResponse) GetJSON401() *VisitorRequired {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r OverseerAllowRoomAccessResponse) GetJSON403() *OverseerRefused {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r OverseerAllowRoomAccessResponse) GetJSON404() *RoomNotFound {
+	return r.JSON404
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r OverseerAllowRoomAccessResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r OverseerAllowRoomAccessResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OverseerAllowRoomAccessResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OverseerAllowRoomAccessResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OverseerAllowRoomAccessResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type OverseerGetRoomLinkResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RoomLink
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *VisitorRequired
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *OverseerRefused
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *RoomNotFound
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r OverseerGetRoomLinkResponse) GetJSON200() *RoomLink {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r OverseerGetRoomLinkResponse) GetJSON401() *VisitorRequired {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r OverseerGetRoomLinkResponse) GetJSON403() *OverseerRefused {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r OverseerGetRoomLinkResponse) GetJSON404() *RoomNotFound {
+	return r.JSON404
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r OverseerGetRoomLinkResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r OverseerGetRoomLinkResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OverseerGetRoomLinkResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OverseerGetRoomLinkResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OverseerGetRoomLinkResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type OverseerReplaceRoomLinkResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RoomLink
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *VisitorRequired
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *OverseerRefused
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *RoomNotFound
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r OverseerReplaceRoomLinkResponse) GetJSON200() *RoomLink {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r OverseerReplaceRoomLinkResponse) GetJSON401() *VisitorRequired {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r OverseerReplaceRoomLinkResponse) GetJSON403() *OverseerRefused {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r OverseerReplaceRoomLinkResponse) GetJSON404() *RoomNotFound {
+	return r.JSON404
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r OverseerReplaceRoomLinkResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r OverseerReplaceRoomLinkResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OverseerReplaceRoomLinkResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OverseerReplaceRoomLinkResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OverseerReplaceRoomLinkResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type OverseerListRemovedPrivateRoomsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AdminRemovedPrivateRoomList
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *VisitorRequired
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *OverseerRefused
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r OverseerListRemovedPrivateRoomsResponse) GetJSON200() *AdminRemovedPrivateRoomList {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r OverseerListRemovedPrivateRoomsResponse) GetJSON401() *VisitorRequired {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r OverseerListRemovedPrivateRoomsResponse) GetJSON403() *OverseerRefused {
+	return r.JSON403
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r OverseerListRemovedPrivateRoomsResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r OverseerListRemovedPrivateRoomsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OverseerListRemovedPrivateRoomsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OverseerListRemovedPrivateRoomsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OverseerListRemovedPrivateRoomsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type OverseerRestorePrivateRoomResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *VisitorRequired
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *OverseerRefused
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *RemovedRoomNotFound
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r OverseerRestorePrivateRoomResponse) GetJSON401() *VisitorRequired {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r OverseerRestorePrivateRoomResponse) GetJSON403() *OverseerRefused {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r OverseerRestorePrivateRoomResponse) GetJSON404() *RemovedRoomNotFound {
+	return r.JSON404
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r OverseerRestorePrivateRoomResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r OverseerRestorePrivateRoomResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OverseerRestorePrivateRoomResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OverseerRestorePrivateRoomResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OverseerRestorePrivateRoomResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminListRemovedRoomsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AdminRemovedRoomList
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *VisitorRequired
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *AdminRefused
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AdminListRemovedRoomsResponse) GetJSON200() *AdminRemovedRoomList {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r AdminListRemovedRoomsResponse) GetJSON401() *VisitorRequired {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r AdminListRemovedRoomsResponse) GetJSON403() *AdminRefused {
+	return r.JSON403
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r AdminListRemovedRoomsResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminListRemovedRoomsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminListRemovedRoomsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminListRemovedRoomsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminListRemovedRoomsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminRestoreRoomResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AdminRoom
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *InvalidName
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *VisitorRequired
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *AdminRefused
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *RemovedRoomNotFound
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Error
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AdminRestoreRoomResponse) GetJSON200() *AdminRoom {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r AdminRestoreRoomResponse) GetJSON400() *InvalidName {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r AdminRestoreRoomResponse) GetJSON401() *VisitorRequired {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r AdminRestoreRoomResponse) GetJSON403() *AdminRefused {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r AdminRestoreRoomResponse) GetJSON404() *RemovedRoomNotFound {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r AdminRestoreRoomResponse) GetJSON409() *Error {
+	return r.JSON409
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r AdminRestoreRoomResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminRestoreRoomResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminRestoreRoomResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminRestoreRoomResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminRestoreRoomResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminCreateRoomResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *AdminRoom
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *InvalidName
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *VisitorRequired
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *AdminRefused
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Error
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r AdminCreateRoomResponse) GetJSON201() *AdminRoom {
+	return r.JSON201
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r AdminCreateRoomResponse) GetJSON400() *InvalidName {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r AdminCreateRoomResponse) GetJSON401() *VisitorRequired {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r AdminCreateRoomResponse) GetJSON403() *AdminRefused {
+	return r.JSON403
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r AdminCreateRoomResponse) GetJSON409() *Error {
+	return r.JSON409
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r AdminCreateRoomResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminCreateRoomResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminCreateRoomResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminCreateRoomResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminCreateRoomResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminRemoveRoomResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *VisitorRequired
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *AdminRefused
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *RoomNotFound
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r AdminRemoveRoomResponse) GetJSON401() *VisitorRequired {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r AdminRemoveRoomResponse) GetJSON403() *AdminRefused {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r AdminRemoveRoomResponse) GetJSON404() *RoomNotFound {
+	return r.JSON404
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r AdminRemoveRoomResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminRemoveRoomResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminRemoveRoomResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminRemoveRoomResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminRemoveRoomResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminRenameRoomResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AdminRoom
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *InvalidName
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *VisitorRequired
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *AdminRefused
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *RoomNotFound
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Error
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AdminRenameRoomResponse) GetJSON200() *AdminRoom {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r AdminRenameRoomResponse) GetJSON400() *InvalidName {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r AdminRenameRoomResponse) GetJSON401() *VisitorRequired {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r AdminRenameRoomResponse) GetJSON403() *AdminRefused {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r AdminRenameRoomResponse) GetJSON404() *RoomNotFound {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r AdminRenameRoomResponse) GetJSON409() *Error {
+	return r.JSON409
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r AdminRenameRoomResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminRenameRoomResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminRenameRoomResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminRenameRoomResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminRenameRoomResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // EnterResponse201Headers the declared response headers of an HTTP 201 response for Enter
 type EnterResponse201Headers struct {
 	SetCookie string
@@ -7627,6 +13182,213 @@ func (r SetMyColourResponse) ContentType() string {
 	return ""
 }
 
+// EnterByRoomLinkResponse201Headers the declared response headers of an HTTP 201 response for EnterByRoomLink
+type EnterByRoomLinkResponse201Headers struct {
+	SetCookie string
+}
+
+type EnterByRoomLinkResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *RoomEntry
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *InvalidName
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *InvalidRoomLink
+	// JSON429 the response for an HTTP 429 `application/json` response
+	JSON429 *EntryRateLimited
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+	// Headers201 the parsed response headers for an HTTP 201 response
+	Headers201 *EnterByRoomLinkResponse201Headers
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r EnterByRoomLinkResponse) GetJSON201() *RoomEntry {
+	return r.JSON201
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r EnterByRoomLinkResponse) GetJSON400() *InvalidName {
+	return r.JSON400
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r EnterByRoomLinkResponse) GetJSON403() *InvalidRoomLink {
+	return r.JSON403
+}
+
+// GetJSON429 returns the response for an HTTP 429 `application/json` response
+func (r EnterByRoomLinkResponse) GetJSON429() *EntryRateLimited {
+	return r.JSON429
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r EnterByRoomLinkResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r EnterByRoomLinkResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r EnterByRoomLinkResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r EnterByRoomLinkResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r EnterByRoomLinkResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type OpenRoomLinkResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Room
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *VisitorRequired
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Error
+	// JSON429 the response for an HTTP 429 `application/json` response
+	JSON429 *EntryRateLimited
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r OpenRoomLinkResponse) GetJSON200() *Room {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r OpenRoomLinkResponse) GetJSON401() *VisitorRequired {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r OpenRoomLinkResponse) GetJSON403() *Error {
+	return r.JSON403
+}
+
+// GetJSON429 returns the response for an HTTP 429 `application/json` response
+func (r OpenRoomLinkResponse) GetJSON429() *EntryRateLimited {
+	return r.JSON429
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r OpenRoomLinkResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r OpenRoomLinkResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OpenRoomLinkResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OpenRoomLinkResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OpenRoomLinkResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PreviewRoomLinkResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RoomLinkPreview
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *InvalidRoomLink
+	// JSON429 the response for an HTTP 429 `application/json` response
+	JSON429 *EntryRateLimited
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PreviewRoomLinkResponse) GetJSON200() *RoomLinkPreview {
+	return r.JSON200
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r PreviewRoomLinkResponse) GetJSON403() *InvalidRoomLink {
+	return r.JSON403
+}
+
+// GetJSON429 returns the response for an HTTP 429 `application/json` response
+func (r PreviewRoomLinkResponse) GetJSON429() *EntryRateLimited {
+	return r.JSON429
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r PreviewRoomLinkResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r PreviewRoomLinkResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PreviewRoomLinkResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PreviewRoomLinkResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PreviewRoomLinkResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListRoomsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -7676,6 +13438,565 @@ func (r ListRoomsResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ListRoomsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreatePrivateRoomResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *CreatedPrivateRoom
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *InvalidName
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *VisitorRequired
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Error
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Error
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreatePrivateRoomResponse) GetJSON201() *CreatedPrivateRoom {
+	return r.JSON201
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r CreatePrivateRoomResponse) GetJSON400() *InvalidName {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r CreatePrivateRoomResponse) GetJSON401() *VisitorRequired {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r CreatePrivateRoomResponse) GetJSON403() *Error {
+	return r.JSON403
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r CreatePrivateRoomResponse) GetJSON409() *Error {
+	return r.JSON409
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r CreatePrivateRoomResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreatePrivateRoomResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreatePrivateRoomResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreatePrivateRoomResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreatePrivateRoomResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type WipeRoomResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *VisitorRequired
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *NotRoomCreator
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *RoomNotFound
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r WipeRoomResponse) GetJSON401() *VisitorRequired {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r WipeRoomResponse) GetJSON403() *NotRoomCreator {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r WipeRoomResponse) GetJSON404() *RoomNotFound {
+	return r.JSON404
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r WipeRoomResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r WipeRoomResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r WipeRoomResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r WipeRoomResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r WipeRoomResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListRoomAccessResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RoomAccessList
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *VisitorRequired
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *NotRoomCreator
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *RoomNotFound
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListRoomAccessResponse) GetJSON200() *RoomAccessList {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ListRoomAccessResponse) GetJSON401() *VisitorRequired {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ListRoomAccessResponse) GetJSON403() *NotRoomCreator {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r ListRoomAccessResponse) GetJSON404() *RoomNotFound {
+	return r.JSON404
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r ListRoomAccessResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListRoomAccessResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListRoomAccessResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListRoomAccessResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListRoomAccessResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RemoveRoomAccessResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *VisitorRequired
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *NotRoomCreator
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *RoomAccessNotFound
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *IdentityIsRoomCreator
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r RemoveRoomAccessResponse) GetJSON401() *VisitorRequired {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r RemoveRoomAccessResponse) GetJSON403() *NotRoomCreator {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r RemoveRoomAccessResponse) GetJSON404() *RoomAccessNotFound {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r RemoveRoomAccessResponse) GetJSON409() *IdentityIsRoomCreator {
+	return r.JSON409
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r RemoveRoomAccessResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RemoveRoomAccessResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RemoveRoomAccessResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RemoveRoomAccessResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RemoveRoomAccessResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AllowRoomAccessResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *VisitorRequired
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *NotRoomCreator
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *RoomNotFound
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r AllowRoomAccessResponse) GetJSON401() *VisitorRequired {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r AllowRoomAccessResponse) GetJSON403() *NotRoomCreator {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r AllowRoomAccessResponse) GetJSON404() *RoomNotFound {
+	return r.JSON404
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r AllowRoomAccessResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AllowRoomAccessResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AllowRoomAccessResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AllowRoomAccessResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AllowRoomAccessResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// KnockResponse429Headers the declared response headers of an HTTP 429 response for Knock
+type KnockResponse429Headers struct {
+	RetryAfter int
+}
+
+type KnockResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *VisitorRequired
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *RoomNotFound
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Error
+	// JSON429 the response for an HTTP 429 `application/json` response
+	JSON429 *Error
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *KnockResponse429Headers
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r KnockResponse) GetJSON400() *Error {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r KnockResponse) GetJSON401() *VisitorRequired {
+	return r.JSON401
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r KnockResponse) GetJSON404() *RoomNotFound {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r KnockResponse) GetJSON409() *Error {
+	return r.JSON409
+}
+
+// GetJSON429 returns the response for an HTTP 429 `application/json` response
+func (r KnockResponse) GetJSON429() *Error {
+	return r.JSON429
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r KnockResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r KnockResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r KnockResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r KnockResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r KnockResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetRoomLinkResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RoomLink
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *VisitorRequired
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *NotRoomCreator
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *RoomNotFound
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetRoomLinkResponse) GetJSON200() *RoomLink {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r GetRoomLinkResponse) GetJSON401() *VisitorRequired {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r GetRoomLinkResponse) GetJSON403() *NotRoomCreator {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r GetRoomLinkResponse) GetJSON404() *RoomNotFound {
+	return r.JSON404
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r GetRoomLinkResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetRoomLinkResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetRoomLinkResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetRoomLinkResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetRoomLinkResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ReplaceRoomLinkResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RoomLink
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *VisitorRequired
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *NotRoomCreator
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *RoomNotFound
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ReplaceRoomLinkResponse) GetJSON200() *RoomLink {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ReplaceRoomLinkResponse) GetJSON401() *VisitorRequired {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ReplaceRoomLinkResponse) GetJSON403() *NotRoomCreator {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r ReplaceRoomLinkResponse) GetJSON404() *RoomNotFound {
+	return r.JSON404
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r ReplaceRoomLinkResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ReplaceRoomLinkResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ReplaceRoomLinkResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReplaceRoomLinkResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReplaceRoomLinkResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -7842,6 +14163,317 @@ func (r PostMessageResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r PostMessageResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteMessageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Message
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *VisitorRequired
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Error
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DeleteMessageResponse) GetJSON200() *Message {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r DeleteMessageResponse) GetJSON401() *VisitorRequired {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r DeleteMessageResponse) GetJSON403() *Error {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r DeleteMessageResponse) GetJSON404() *Error {
+	return r.JSON404
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r DeleteMessageResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteMessageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteMessageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteMessageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteMessageResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type EditMessageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Message
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *VisitorRequired
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Error
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Error
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r EditMessageResponse) GetJSON200() *Message {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r EditMessageResponse) GetJSON400() *Error {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r EditMessageResponse) GetJSON401() *VisitorRequired {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r EditMessageResponse) GetJSON403() *Error {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r EditMessageResponse) GetJSON404() *Error {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r EditMessageResponse) GetJSON409() *Error {
+	return r.JSON409
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r EditMessageResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r EditMessageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r EditMessageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r EditMessageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r EditMessageResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RemoveReactionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Message
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *VisitorRequired
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error
+	// JSON429 the response for an HTTP 429 `application/json` response
+	JSON429 *Error
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RemoveReactionResponse) GetJSON200() *Message {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r RemoveReactionResponse) GetJSON400() *Error {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r RemoveReactionResponse) GetJSON401() *VisitorRequired {
+	return r.JSON401
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r RemoveReactionResponse) GetJSON404() *Error {
+	return r.JSON404
+}
+
+// GetJSON429 returns the response for an HTTP 429 `application/json` response
+func (r RemoveReactionResponse) GetJSON429() *Error {
+	return r.JSON429
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r RemoveReactionResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RemoveReactionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RemoveReactionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RemoveReactionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RemoveReactionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AddReactionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Message
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *VisitorRequired
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Error
+	// JSON429 the response for an HTTP 429 `application/json` response
+	JSON429 *Error
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AddReactionResponse) GetJSON200() *Message {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r AddReactionResponse) GetJSON400() *Error {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r AddReactionResponse) GetJSON401() *VisitorRequired {
+	return r.JSON401
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r AddReactionResponse) GetJSON404() *Error {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r AddReactionResponse) GetJSON409() *Error {
+	return r.JSON409
+}
+
+// GetJSON429 returns the response for an HTTP 429 `application/json` response
+func (r AddReactionResponse) GetJSON429() *Error {
+	return r.JSON429
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r AddReactionResponse) GetJSONDefault() *Error {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AddReactionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AddReactionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AddReactionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AddReactionResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -8094,6 +14726,36 @@ func (r GetReadinessResponse) ContentType() string {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
 	return ""
+}
+
+// OpenAccessLinkWithBodyWithResponse Gain server access with the access link.
+//
+// A room guest who opens the access link becomes an ordinary guest with the same identity, name, messages and room access, and now sees the ordinary rooms. If their name clashes at that moment, they receive another name rather than being refused. Their live connections close with the retryable code 1001 so clients refresh `GET /api/me` and the room list. For an identity that has server access already, nothing changes. Attempts are limited per client IP together with the entry operations.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/access-link/open (the `OpenAccessLink` operationId).
+func (c *ClientWithResponses) OpenAccessLinkWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OpenAccessLinkResponse, error) {
+	rsp, err := c.OpenAccessLinkWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOpenAccessLinkResponse(rsp)
+}
+
+// OpenAccessLinkWithResponse Gain server access with the access link.
+//
+// A room guest who opens the access link becomes an ordinary guest with the same identity, name, messages and room access, and now sees the ordinary rooms. If their name clashes at that moment, they receive another name rather than being refused. Their live connections close with the retryable code 1001 so clients refresh `GET /api/me` and the room list. For an identity that has server access already, nothing changes. Attempts are limited per client IP together with the entry operations.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/access-link/open (the `OpenAccessLink` operationId).
+func (c *ClientWithResponses) OpenAccessLinkWithResponse(ctx context.Context, body OpenAccessLinkJSONRequestBody, reqEditors ...RequestEditorFn) (*OpenAccessLinkResponse, error) {
+	rsp, err := c.OpenAccessLink(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOpenAccessLinkResponse(rsp)
 }
 
 // BeginAuthenticationWithBodyWithResponse Begin discoverable passkey sign-in.
@@ -8861,9 +15523,399 @@ func (c *ClientWithResponses) ResendSignInRequestWithResponse(ctx context.Contex
 	return ParseResendSignInRequestResponse(rsp)
 }
 
+// AdminListAccountsWithResponse List accounts.
+//
+// Lists every account, oldest first, with whether it is disabled, whether it is an admin, whether it is an overseer and whether it may create private rooms. Requires an admin account with a recent passkey proof.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/admin/accounts (the `AdminListAccounts` operationId).
+func (c *ClientWithResponses) AdminListAccountsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminListAccountsResponse, error) {
+	rsp, err := c.AdminListAccounts(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminListAccountsResponse(rsp)
+}
+
+// AdminDisableAccountWithResponse Disable an account, permanently.
+//
+// Disables an account as `falky account disable` does: its sessions, live-update connections, voice and pending recovery end, and it can never sign in again. An admin or overseer account, the caller's own included, is refused and nothing changes. Requires an admin account with a recent passkey proof.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/admin/accounts/{accountId}/disable (the `AdminDisableAccount` operationId).
+func (c *ClientWithResponses) AdminDisableAccountWithResponse(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*AdminDisableAccountResponse, error) {
+	rsp, err := c.AdminDisableAccount(ctx, accountId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminDisableAccountResponse(rsp)
+}
+
+// AdminDisallowPrivateRoomsWithResponse Stop an account creating private rooms.
+//
+// Clears the mark that lets an account create private rooms, as `falky account disallow-private-rooms` does; it applies from the account's next request. The private rooms it already created carry on until they are wiped. Disallowing an unmarked account changes nothing. Requires an admin account with a recent passkey proof.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /api/admin/accounts/{accountId}/private-rooms (the `AdminDisallowPrivateRooms` operationId).
+func (c *ClientWithResponses) AdminDisallowPrivateRoomsWithResponse(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*AdminDisallowPrivateRoomsResponse, error) {
+	rsp, err := c.AdminDisallowPrivateRooms(ctx, accountId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminDisallowPrivateRoomsResponse(rsp)
+}
+
+// AdminAllowPrivateRoomsWithResponse Allow an account to create private rooms.
+//
+// Marks an account as allowed to create private rooms, as `falky account allow-private-rooms` does; it applies from the account's next request. Allowing a marked account changes nothing, and a disabled account keeps the mark without being able to use it. Requires an admin account with a recent passkey proof.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /api/admin/accounts/{accountId}/private-rooms (the `AdminAllowPrivateRooms` operationId).
+func (c *ClientWithResponses) AdminAllowPrivateRoomsWithResponse(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*AdminAllowPrivateRoomsResponse, error) {
+	rsp, err := c.AdminAllowPrivateRooms(ctx, accountId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminAllowPrivateRoomsResponse(rsp)
+}
+
+// AdminListInvitationsWithResponse List account invitations.
+//
+// Lists every account invitation by reference, oldest first, without its bearer link, which is shown only once when created. A redeemed invitation names the account registered with it and the address it registered from, with the approximate location saved then. Requires an admin account with a recent passkey proof.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/admin/invitations (the `AdminListInvitations` operationId).
+func (c *ClientWithResponses) AdminListInvitationsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminListInvitationsResponse, error) {
+	rsp, err := c.AdminListInvitations(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminListInvitationsResponse(rsp)
+}
+
+// AdminCreateInvitationWithResponse Create an account invitation.
+//
+// Creates a seven-day single-use account invitation as `falky invitation create` does. The response is the only time its link is shown. Requires an admin account with a recent passkey proof.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/admin/invitations (the `AdminCreateInvitation` operationId).
+func (c *ClientWithResponses) AdminCreateInvitationWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminCreateInvitationResponse, error) {
+	rsp, err := c.AdminCreateInvitation(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminCreateInvitationResponse(rsp)
+}
+
+// AdminRevokeInvitationWithResponse Revoke an account invitation.
+//
+// Revokes a pending invitation as `falky invitation revoke` does; its link no longer registers an account. Requires an admin account with a recent passkey proof.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /api/admin/invitations/{invitationId} (the `AdminRevokeInvitation` operationId).
+func (c *ClientWithResponses) AdminRevokeInvitationWithResponse(ctx context.Context, invitationId string, reqEditors ...RequestEditorFn) (*AdminRevokeInvitationResponse, error) {
+	rsp, err := c.AdminRevokeInvitation(ctx, invitationId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminRevokeInvitationResponse(rsp)
+}
+
+// AdminGetAccessLinkWithResponse Read the access link.
+//
+// Returns the current access link guests enter through, as `falky link show` prints it. Requires an admin account with a recent passkey proof.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/admin/link (the `AdminGetAccessLink` operationId).
+func (c *ClientWithResponses) AdminGetAccessLinkWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminGetAccessLinkResponse, error) {
+	rsp, err := c.AdminGetAccessLink(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminGetAccessLinkResponse(rsp)
+}
+
+// AdminRotateAccessLinkWithResponse Replace the access link.
+//
+// Replaces the access link as `falky link rotate` does: guests lose the server access the old link gave them. A guest without room access is sent `access.revoked`, its live-update connections close with code 4001, its voice ends and its cookie is refused from now on. A guest with room access carries on as a room guest of its private rooms: its live-update connections close with the retryable code 1001 for it to reconnect, and only its voice in ordinary rooms ends. Room guests and accounts keep their sessions, live updates and voice. Requires an admin account with a recent passkey proof.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/admin/link/rotate (the `AdminRotateAccessLink` operationId).
+func (c *ClientWithResponses) AdminRotateAccessLinkWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminRotateAccessLinkResponse, error) {
+	rsp, err := c.AdminRotateAccessLink(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminRotateAccessLinkResponse(rsp)
+}
+
+// OverseerListPrivateRoomsWithResponse List every private room.
+//
+// Lists every private room that is neither removed nor being wiped, in the order they were created: its name, room creator, last use and wipe date, as `falky room list-private` shows them, and the identities with room access to it and the blocked identities, as `falky room access` shows them. Nothing is said about what is inside a room: reading its messages and attachments, joining its voice and receiving its events need room access, as for anyone (see `POST /api/admin/private-rooms/{id}/access`). Requires an overseer account with a recent passkey proof.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/admin/private-rooms (the `OverseerListPrivateRooms` operationId).
+func (c *ClientWithResponses) OverseerListPrivateRoomsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*OverseerListPrivateRoomsResponse, error) {
+	rsp, err := c.OverseerListPrivateRooms(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOverseerListPrivateRoomsResponse(rsp)
+}
+
+// OverseerRemovePrivateRoomWithResponse Remove a private room, restorably.
+//
+// Removes a private room as `falky room remove` does. At once it is gone for everyone: every identity with room access, its room creator included, is sent `room.access.ended` with reason `room_removed` and loses it from their room list, its ID answers as a room that does not exist, its room link admits no one and its voice ends. Its messages, attachments, room access, room link, blocked identities and room guests are kept, and it no longer counts toward its room creator's five private rooms. Only an overseer can restore it, until the operator's restore period ends; then it is wiped for good. An ordinary room answers as a room that does not exist. Requires an overseer account with a recent passkey proof.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /api/admin/private-rooms/{id} (the `OverseerRemovePrivateRoom` operationId).
+func (c *ClientWithResponses) OverseerRemovePrivateRoomWithResponse(ctx context.Context, id RoomId, reqEditors ...RequestEditorFn) (*OverseerRemovePrivateRoomResponse, error) {
+	rsp, err := c.OverseerRemovePrivateRoom(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOverseerRemovePrivateRoomResponse(rsp)
+}
+
+// OverseerTakeRoomAccessWithResponse Take room access to any private room.
+//
+// Gives the calling overseer room access to any private room and returns the room as the overseer now sees it. From then on the room is in the overseer's room list, the overseer appears in its room access list like anyone with room access, and can read its messages and attachments and join its voice. When the room access is new, the overseer's live connections receive `room.access.gained`; taking it again changes nothing. A block never binds an overseer: taking room access also ends the overseer's own block in the room. The operator has no command for this, as the operator is not an identity. A removed room and an ordinary room answer as a room that does not exist. Requires an overseer account with a recent passkey proof.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/admin/private-rooms/{id}/access (the `OverseerTakeRoomAccess` operationId).
+func (c *ClientWithResponses) OverseerTakeRoomAccessWithResponse(ctx context.Context, id RoomId, reqEditors ...RequestEditorFn) (*OverseerTakeRoomAccessResponse, error) {
+	rsp, err := c.OverseerTakeRoomAccess(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOverseerTakeRoomAccessResponse(rsp)
+}
+
+// OverseerRemoveRoomAccessWithResponse Remove one identity's room access to any private room.
+//
+// Removes one identity's room access to any private room and blocks it, with the same effects as its room creator doing so (`DELETE /api/rooms/{id}/access/{visitorId}`) and as `falky room remove-access`. Requires an overseer account with a recent passkey proof.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /api/admin/private-rooms/{id}/access/{visitorId} (the `OverseerRemoveRoomAccess` operationId).
+func (c *ClientWithResponses) OverseerRemoveRoomAccessWithResponse(ctx context.Context, id RoomId, visitorId VisitorId, reqEditors ...RequestEditorFn) (*OverseerRemoveRoomAccessResponse, error) {
+	rsp, err := c.OverseerRemoveRoomAccess(ctx, id, visitorId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOverseerRemoveRoomAccessResponse(rsp)
+}
+
+// OverseerAllowRoomAccessWithResponse Allow a blocked identity into any private room again.
+//
+// Ends one identity's block in any private room, with the same effects as its room creator doing so (`DELETE /api/rooms/{id}/blocked/{visitorId}`) and as `falky room allow-access`; allowing an identity that is not blocked changes nothing. Requires an overseer account with a recent passkey proof.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /api/admin/private-rooms/{id}/blocked/{visitorId} (the `OverseerAllowRoomAccess` operationId).
+func (c *ClientWithResponses) OverseerAllowRoomAccessWithResponse(ctx context.Context, id RoomId, visitorId VisitorId, reqEditors ...RequestEditorFn) (*OverseerAllowRoomAccessResponse, error) {
+	rsp, err := c.OverseerAllowRoomAccess(ctx, id, visitorId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOverseerAllowRoomAccessResponse(rsp)
+}
+
+// OverseerGetRoomLinkWithResponse Read any private room's room link.
+//
+// Returns the current room link of any private room, as `GET /api/rooms/{id}/link` returns it to its room creator and as `falky room link` prints it. A removed room and an ordinary room answer as a room that does not exist. Requires an overseer account with a recent passkey proof.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/admin/private-rooms/{id}/link (the `OverseerGetRoomLink` operationId).
+func (c *ClientWithResponses) OverseerGetRoomLinkWithResponse(ctx context.Context, id RoomId, reqEditors ...RequestEditorFn) (*OverseerGetRoomLinkResponse, error) {
+	rsp, err := c.OverseerGetRoomLink(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOverseerGetRoomLinkResponse(rsp)
+}
+
+// OverseerReplaceRoomLinkWithResponse Replace any private room's room link.
+//
+// Gives any private room a new room link, with the same effects as its room creator replacing it (`POST /api/rooms/{id}/link`) and as `falky room replace-link`: the old link answers `invalid_link`, room guests lose their room access and are sent `room.access.ended` with reason `link_replaced`, and their voice in the room ends. Blocked identities stay blocked. A removed room and an ordinary room answer as a room that does not exist. Requires an overseer account with a recent passkey proof.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/admin/private-rooms/{id}/link (the `OverseerReplaceRoomLink` operationId).
+func (c *ClientWithResponses) OverseerReplaceRoomLinkWithResponse(ctx context.Context, id RoomId, reqEditors ...RequestEditorFn) (*OverseerReplaceRoomLinkResponse, error) {
+	rsp, err := c.OverseerReplaceRoomLink(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOverseerReplaceRoomLinkResponse(rsp)
+}
+
+// OverseerListRemovedPrivateRoomsWithResponse List removed private rooms.
+//
+// Lists the removed private rooms that can still be restored, most recently removed first, each with its room creator, when it was removed and when it will be wiped, together with the restore period's length in days. `falky room list-removed` lists them together with removed ordinary rooms. Requires an overseer account with a recent passkey proof.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/admin/removed-private-rooms (the `OverseerListRemovedPrivateRooms` operationId).
+func (c *ClientWithResponses) OverseerListRemovedPrivateRoomsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*OverseerListRemovedPrivateRoomsResponse, error) {
+	rsp, err := c.OverseerListRemovedPrivateRooms(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOverseerListRemovedPrivateRoomsResponse(rsp)
+}
+
+// OverseerRestorePrivateRoomWithResponse Restore a removed private room.
+//
+// Restores a removed private room as `falky room restore` does, with everything it had: its messages and attachments, the same room link, the same room access, room guests included, and the same blocked identities. Each identity with room access to it is sent `room.access.gained`. Restoring counts as using the room, so its idle wipe starts over, and it may take its room creator past five private rooms. Only an overseer may; its room creator cannot. A room that is not removed, an ordinary room, and a room whose restore period has ended answer `room_not_found`. Requires an overseer account with a recent passkey proof.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/admin/removed-private-rooms/{id}/restore (the `OverseerRestorePrivateRoom` operationId).
+func (c *ClientWithResponses) OverseerRestorePrivateRoomWithResponse(ctx context.Context, id RoomId, reqEditors ...RequestEditorFn) (*OverseerRestorePrivateRoomResponse, error) {
+	rsp, err := c.OverseerRestorePrivateRoom(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOverseerRestorePrivateRoomResponse(rsp)
+}
+
+// AdminListRemovedRoomsWithResponse List removed ordinary rooms.
+//
+// Lists the removed ordinary rooms that can still be restored, as `falky room list-removed` lists them, most recently removed first, each with when it was removed and when it will be wiped, together with the restore period's length in days. Removed private rooms are not listed here. Requires an admin account with a recent passkey proof.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/admin/removed-rooms (the `AdminListRemovedRooms` operationId).
+func (c *ClientWithResponses) AdminListRemovedRoomsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminListRemovedRoomsResponse, error) {
+	rsp, err := c.AdminListRemovedRooms(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminListRemovedRoomsResponse(rsp)
+}
+
+// AdminRestoreRoomWithBodyWithResponse Restore a removed ordinary room.
+//
+// Restores a removed ordinary room as `falky room restore` does, under the same ID with its messages and attachments. Connected visitors the room is open to are sent `room.access.gained` with the room. It keeps its name unless the body gives a new one; a name another ordinary room has taken meanwhile is refused with `name_taken`, and restoring under another name then succeeds. A room that is not removed, a private room, and a room whose restore period has ended answer `room_not_found`. Requires an admin account with a recent passkey proof.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/admin/removed-rooms/{id}/restore (the `AdminRestoreRoom` operationId).
+func (c *ClientWithResponses) AdminRestoreRoomWithBodyWithResponse(ctx context.Context, id RoomId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminRestoreRoomResponse, error) {
+	rsp, err := c.AdminRestoreRoomWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminRestoreRoomResponse(rsp)
+}
+
+// AdminRestoreRoomWithResponse Restore a removed ordinary room.
+//
+// Restores a removed ordinary room as `falky room restore` does, under the same ID with its messages and attachments. Connected visitors the room is open to are sent `room.access.gained` with the room. It keeps its name unless the body gives a new one; a name another ordinary room has taken meanwhile is refused with `name_taken`, and restoring under another name then succeeds. A room that is not removed, a private room, and a room whose restore period has ended answer `room_not_found`. Requires an admin account with a recent passkey proof.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/admin/removed-rooms/{id}/restore (the `AdminRestoreRoom` operationId).
+func (c *ClientWithResponses) AdminRestoreRoomWithResponse(ctx context.Context, id RoomId, body AdminRestoreRoomJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminRestoreRoomResponse, error) {
+	rsp, err := c.AdminRestoreRoom(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminRestoreRoomResponse(rsp)
+}
+
+// AdminCreateRoomWithBodyWithResponse Create an ordinary room.
+//
+// Creates an ordinary room as `falky room create` does; connected visitors the room is open to receive it as `room.changed`. A removed room's name is free to use. Requires an admin account with a recent passkey proof.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/admin/rooms (the `AdminCreateRoom` operationId).
+func (c *ClientWithResponses) AdminCreateRoomWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminCreateRoomResponse, error) {
+	rsp, err := c.AdminCreateRoomWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminCreateRoomResponse(rsp)
+}
+
+// AdminCreateRoomWithResponse Create an ordinary room.
+//
+// Creates an ordinary room as `falky room create` does; connected visitors the room is open to receive it as `room.changed`. A removed room's name is free to use. Requires an admin account with a recent passkey proof.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/admin/rooms (the `AdminCreateRoom` operationId).
+func (c *ClientWithResponses) AdminCreateRoomWithResponse(ctx context.Context, body AdminCreateRoomJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminCreateRoomResponse, error) {
+	rsp, err := c.AdminCreateRoom(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminCreateRoomResponse(rsp)
+}
+
+// AdminRemoveRoomWithResponse Remove an ordinary room, restorably.
+//
+// Removes an ordinary room as `falky room remove` does. At once it is gone for everyone: it leaves every room list, its ID answers as a room that does not exist, its voice ends, and every identity with server access is sent `room.access.ended` with reason `room_removed`. Its messages and attachments are kept, and its name is free for another room at once. Any admin can restore it until the operator's restore period ends; then it is wiped for good. The last ordinary room may be removed too. A private room answers as a room that does not exist. Requires an admin account with a recent passkey proof.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /api/admin/rooms/{id} (the `AdminRemoveRoom` operationId).
+func (c *ClientWithResponses) AdminRemoveRoomWithResponse(ctx context.Context, id RoomId, reqEditors ...RequestEditorFn) (*AdminRemoveRoomResponse, error) {
+	rsp, err := c.AdminRemoveRoom(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminRemoveRoomResponse(rsp)
+}
+
+// AdminRenameRoomWithBodyWithResponse Rename an ordinary room.
+//
+// Renames an ordinary room as `falky room rename` does; connected visitors the room is open to receive the new name as `room.changed`. A room may change the case of its own name, and a private room or a removed room answers as a room that does not exist. Requires an admin account with a recent passkey proof.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /api/admin/rooms/{id} (the `AdminRenameRoom` operationId).
+func (c *ClientWithResponses) AdminRenameRoomWithBodyWithResponse(ctx context.Context, id RoomId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminRenameRoomResponse, error) {
+	rsp, err := c.AdminRenameRoomWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminRenameRoomResponse(rsp)
+}
+
+// AdminRenameRoomWithResponse Rename an ordinary room.
+//
+// Renames an ordinary room as `falky room rename` does; connected visitors the room is open to receive the new name as `room.changed`. A room may change the case of its own name, and a private room or a removed room answers as a room that does not exist. Requires an admin account with a recent passkey proof.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /api/admin/rooms/{id} (the `AdminRenameRoom` operationId).
+func (c *ClientWithResponses) AdminRenameRoomWithResponse(ctx context.Context, id RoomId, body AdminRenameRoomJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminRenameRoomResponse, error) {
+	rsp, err := c.AdminRenameRoom(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminRenameRoomResponse(rsp)
+}
+
 // EnterWithBodyWithResponse Enter with the access link's secret and a name.
 //
-// Exchanges the secret from the access link (the `k` value in its URL fragment) and a name for a new guest, and sets the visitor cookie. Account names remain reserved even while offline or disabled and cannot be claimed by guests. The guest's name is reserved against other guests for 60 seconds; opening live updates (`GET /api/live`) holds it while connected. Account registration or rename may claim a guest's name, assigning that guest a replacement and refreshing connected clients. Attempts are limited per client IP, whether they succeed or not.
+// Exchanges the secret from the access link (the `k` value in its URL fragment) and a name for a new guest, and sets the visitor cookie. Account names remain reserved even while offline or disabled and cannot be claimed by guests. The guest's name is reserved against other guests for 60 seconds; opening live updates (`GET /api/live`) holds it while connected. Account registration or rename may claim a guest's name, assigning that guest a replacement and refreshing connected clients. A room guest holding the name receives another name instead of keeping the guest from it. Attempts are limited per client IP, whether they succeed or not.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -8878,7 +15930,7 @@ func (c *ClientWithResponses) EnterWithBodyWithResponse(ctx context.Context, con
 
 // EnterWithResponse Enter with the access link's secret and a name.
 //
-// Exchanges the secret from the access link (the `k` value in its URL fragment) and a name for a new guest, and sets the visitor cookie. Account names remain reserved even while offline or disabled and cannot be claimed by guests. The guest's name is reserved against other guests for 60 seconds; opening live updates (`GET /api/live`) holds it while connected. Account registration or rename may claim a guest's name, assigning that guest a replacement and refreshing connected clients. Attempts are limited per client IP, whether they succeed or not.
+// Exchanges the secret from the access link (the `k` value in its URL fragment) and a name for a new guest, and sets the visitor cookie. Account names remain reserved even while offline or disabled and cannot be claimed by guests. The guest's name is reserved against other guests for 60 seconds; opening live updates (`GET /api/live`) holds it while connected. Account registration or rename may claim a guest's name, assigning that guest a replacement and refreshing connected clients. A room guest holding the name receives another name instead of keeping the guest from it. Attempts are limited per client IP, whether they succeed or not.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -8938,7 +15990,7 @@ func (c *ClientWithResponses) RenameMeWithResponse(ctx context.Context, body Ren
 
 // SetMyColourWithBodyWithResponse Save the current visitor's colour.
 //
-// Saves only the cookie owner. Any palette is allowed, including duplicates. Every accepted save advances the persistent revision, including an unchanged palette, and broadcasts visitor.colour.changed to all live connections.
+// Saves only the cookie owner. Any palette is allowed, including duplicates. Every accepted save advances the persistent revision, including an unchanged palette, and sends visitor.colour.changed to the live connections of every identity that can see the caller, the caller's own included.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -8953,7 +16005,7 @@ func (c *ClientWithResponses) SetMyColourWithBodyWithResponse(ctx context.Contex
 
 // SetMyColourWithResponse Save the current visitor's colour.
 //
-// Saves only the cookie owner. Any palette is allowed, including duplicates. Every accepted save advances the persistent revision, including an unchanged palette, and broadcasts visitor.colour.changed to all live connections.
+// Saves only the cookie owner. Any palette is allowed, including duplicates. Every accepted save advances the persistent revision, including an unchanged palette, and sends visitor.colour.changed to the live connections of every identity that can see the caller, the caller's own included.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -8966,9 +16018,99 @@ func (c *ClientWithResponses) SetMyColourWithResponse(ctx context.Context, body 
 	return ParseSetMyColourResponse(rsp)
 }
 
-// ListRoomsWithResponse List every room with its occupancy.
+// EnterByRoomLinkWithBodyWithResponse Enter as a room guest with a room link's secret and a name.
 //
-// Returns every room, in the order they were created, each with the participants in its voice. The operator creates and renames rooms.
+// Exchanges a room link's secret and a name for a new room guest: an identity with a guest session and room access to that private room alone, which sees nothing else of the server. Sets the visitor cookie. The secret is checked first. A name that another identity holds or an account reserves is not refused: the room guest enters under another name, which the body reports. Attempts are limited per client IP together with the other entry operations.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/room-links/enter (the `EnterByRoomLink` operationId).
+func (c *ClientWithResponses) EnterByRoomLinkWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*EnterByRoomLinkResponse, error) {
+	rsp, err := c.EnterByRoomLinkWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseEnterByRoomLinkResponse(rsp)
+}
+
+// EnterByRoomLinkWithResponse Enter as a room guest with a room link's secret and a name.
+//
+// Exchanges a room link's secret and a name for a new room guest: an identity with a guest session and room access to that private room alone, which sees nothing else of the server. Sets the visitor cookie. The secret is checked first. A name that another identity holds or an account reserves is not refused: the room guest enters under another name, which the body reports. Attempts are limited per client IP together with the other entry operations.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/room-links/enter (the `EnterByRoomLink` operationId).
+func (c *ClientWithResponses) EnterByRoomLinkWithResponse(ctx context.Context, body EnterByRoomLinkJSONRequestBody, reqEditors ...RequestEditorFn) (*EnterByRoomLinkResponse, error) {
+	rsp, err := c.EnterByRoomLink(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseEnterByRoomLinkResponse(rsp)
+}
+
+// OpenRoomLinkWithBodyWithResponse Gain room access with a room link.
+//
+// Gives the caller, of any kind, room access to the room link's private room and returns the room. Room access is remembered, so opening a link again changes nothing. When the room access is new, the caller's live connections receive `room.access.gained`. An identity whose room access was removed is blocked and refused until it is allowed again; entering as a new room guest (`POST /api/room-links/enter`) is not affected by blocks. Attempts are limited per client IP together with the entry operations.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/room-links/open (the `OpenRoomLink` operationId).
+func (c *ClientWithResponses) OpenRoomLinkWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OpenRoomLinkResponse, error) {
+	rsp, err := c.OpenRoomLinkWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOpenRoomLinkResponse(rsp)
+}
+
+// OpenRoomLinkWithResponse Gain room access with a room link.
+//
+// Gives the caller, of any kind, room access to the room link's private room and returns the room. Room access is remembered, so opening a link again changes nothing. When the room access is new, the caller's live connections receive `room.access.gained`. An identity whose room access was removed is blocked and refused until it is allowed again; entering as a new room guest (`POST /api/room-links/enter`) is not affected by blocks. Attempts are limited per client IP together with the entry operations.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/room-links/open (the `OpenRoomLink` operationId).
+func (c *ClientWithResponses) OpenRoomLinkWithResponse(ctx context.Context, body OpenRoomLinkJSONRequestBody, reqEditors ...RequestEditorFn) (*OpenRoomLinkResponse, error) {
+	rsp, err := c.OpenRoomLink(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOpenRoomLinkResponse(rsp)
+}
+
+// PreviewRoomLinkWithBodyWithResponse Read the name of a room link's private room.
+//
+// Exchanges the secret from a room link (the `room` value in its URL fragment) for the private room's name, and nothing else, so the entry screen can show it. Attempts are limited per client IP together with the other entry operations, whether they succeed or not.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/room-links/preview (the `PreviewRoomLink` operationId).
+func (c *ClientWithResponses) PreviewRoomLinkWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PreviewRoomLinkResponse, error) {
+	rsp, err := c.PreviewRoomLinkWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePreviewRoomLinkResponse(rsp)
+}
+
+// PreviewRoomLinkWithResponse Read the name of a room link's private room.
+//
+// Exchanges the secret from a room link (the `room` value in its URL fragment) for the private room's name, and nothing else, so the entry screen can show it. Attempts are limited per client IP together with the other entry operations, whether they succeed or not.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/room-links/preview (the `PreviewRoomLink` operationId).
+func (c *ClientWithResponses) PreviewRoomLinkWithResponse(ctx context.Context, body PreviewRoomLinkJSONRequestBody, reqEditors ...RequestEditorFn) (*PreviewRoomLinkResponse, error) {
+	rsp, err := c.PreviewRoomLink(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePreviewRoomLinkResponse(rsp)
+}
+
+// ListRoomsWithResponse List the rooms open to the caller, with their occupancy.
+//
+// Returns the rooms open to the caller, in the order they were created, each with the participants in its voice: every ordinary room when the caller has server access, and the private rooms the caller has room access to. A room guest gets only their private rooms. Removed rooms are not listed, not even to a private room's room creator. Ordinary rooms look as they always have; a private room carries `private`, `wipesAt` and `isCreator`. The operator or an admin creates, renames, removes and restores ordinary rooms.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -8979,6 +16121,156 @@ func (c *ClientWithResponses) ListRoomsWithResponse(ctx context.Context, reqEdit
 		return nil, err
 	}
 	return ParseListRoomsResponse(rsp)
+}
+
+// CreatePrivateRoomWithBodyWithResponse Create a private room.
+//
+// Creates a private room whose room creator is the calling account and returns it with its room link. Only accounts the operator or an admin allows may (`mayCreatePrivateRooms` on `GET /api/me`), and a room creator has at most five private rooms at a time. The room creator has room access from the start; their live connections receive `room.access.gained`. Private room names follow the name rules but need not be unique, among private rooms or with ordinary rooms.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/rooms (the `CreatePrivateRoom` operationId).
+func (c *ClientWithResponses) CreatePrivateRoomWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreatePrivateRoomResponse, error) {
+	rsp, err := c.CreatePrivateRoomWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreatePrivateRoomResponse(rsp)
+}
+
+// CreatePrivateRoomWithResponse Create a private room.
+//
+// Creates a private room whose room creator is the calling account and returns it with its room link. Only accounts the operator or an admin allows may (`mayCreatePrivateRooms` on `GET /api/me`), and a room creator has at most five private rooms at a time. The room creator has room access from the start; their live connections receive `room.access.gained`. Private room names follow the name rules but need not be unique, among private rooms or with ordinary rooms.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/rooms (the `CreatePrivateRoom` operationId).
+func (c *ClientWithResponses) CreatePrivateRoomWithResponse(ctx context.Context, body CreatePrivateRoomJSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePrivateRoomResponse, error) {
+	rsp, err := c.CreatePrivateRoom(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreatePrivateRoomResponse(rsp)
+}
+
+// WipeRoomWithResponse Wipe a private room.
+//
+// Wipes a private room for good: the room, its messages and their reactions, its attachments and their files, room access, blocked identities, the room link and voice grants are removed, and its voice ends. Each identity that had room access receives `room.access.ended` with reason `wiped`. A room guest left with no room access and with no messages or attachments anywhere is removed with its sessions: its live connections receive that event and then close with code 4001, and its cookie is refused from then on. Afterwards the room's ID answers as a room that does not exist and its room link answers `invalid_link`. Only the room creator may; a room the caller may not see, a removed room included, answers as a room that does not exist. The operator can wipe private rooms too, and the server wipes a private room that stays unused for the operator's idle period. Unlike removing a room, wiping cannot be undone.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /api/rooms/{id} (the `WipeRoom` operationId).
+func (c *ClientWithResponses) WipeRoomWithResponse(ctx context.Context, id RoomId, reqEditors ...RequestEditorFn) (*WipeRoomResponse, error) {
+	rsp, err := c.WipeRoom(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseWipeRoomResponse(rsp)
+}
+
+// ListRoomAccessWithResponse List who has room access to a private room, and who is blocked.
+//
+// Returns to its room creator the identities with room access to a private room and the blocked identities, as `falky room access` prints them. Anyone else who may see the room is refused; a room the caller may not see answers as a room that does not exist. An overseer sees every private room's lists through `GET /api/admin/private-rooms`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/rooms/{id}/access (the `ListRoomAccess` operationId).
+func (c *ClientWithResponses) ListRoomAccessWithResponse(ctx context.Context, id RoomId, reqEditors ...RequestEditorFn) (*ListRoomAccessResponse, error) {
+	rsp, err := c.ListRoomAccess(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListRoomAccessResponse(rsp)
+}
+
+// RemoveRoomAccessWithResponse Remove one identity's room access and block it.
+//
+// Ends one identity's room access to a private room at once, as `falky room remove-access` does: its live connections receive `room.access.ended` with reason `access_removed` and stop receiving the room's events, the room leaves its room list, and its voice in the room ends. The identity is also blocked: opening the room link again answers `room_access_blocked` until it is allowed again. A room guest whose last room access this was keeps its identity. Removing a blocked identity again changes nothing. The room creator's own room access cannot be removed. An overseer's room access can be, but the overseer may take it again. Only the room creator may; a room the caller may not see answers as a room that does not exist. An overseer removes room access in any private room through `DELETE /api/admin/private-rooms/{id}/access/{visitorId}`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /api/rooms/{id}/access/{visitorId} (the `RemoveRoomAccess` operationId).
+func (c *ClientWithResponses) RemoveRoomAccessWithResponse(ctx context.Context, id RoomId, visitorId VisitorId, reqEditors ...RequestEditorFn) (*RemoveRoomAccessResponse, error) {
+	rsp, err := c.RemoveRoomAccess(ctx, id, visitorId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRemoveRoomAccessResponse(rsp)
+}
+
+// AllowRoomAccessWithResponse Allow a blocked identity into a private room again.
+//
+// Ends one identity's block in a private room, as `falky room allow-access` does, so opening the room link gives it room access again. It does not itself give room access back. Allowing an identity that is not blocked changes nothing. Only the room creator may; a room the caller may not see answers as a room that does not exist. An overseer allows identities into any private room through `DELETE /api/admin/private-rooms/{id}/blocked/{visitorId}`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /api/rooms/{id}/blocked/{visitorId} (the `AllowRoomAccess` operationId).
+func (c *ClientWithResponses) AllowRoomAccessWithResponse(ctx context.Context, id RoomId, visitorId VisitorId, reqEditors ...RequestEditorFn) (*AllowRoomAccessResponse, error) {
+	rsp, err := c.AllowRoomAccess(ctx, id, visitorId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAllowRoomAccessResponse(rsp)
+}
+
+// KnockWithBodyWithResponse Call someone into this room's voice.
+//
+// Asks another identity to join the room's voice that the caller is in. Every open live connection of that identity receives a private `knock` event; no one else does. The answer is the same whether or not they are connected, already in this voice, or known at all, so a knock reveals neither connection status nor a roster. Nothing is stored. A caller may knock the same identity once per 30 seconds and anyone at most five times in a minute.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/rooms/{id}/knock (the `Knock` operationId).
+func (c *ClientWithResponses) KnockWithBodyWithResponse(ctx context.Context, id RoomId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*KnockResponse, error) {
+	rsp, err := c.KnockWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseKnockResponse(rsp)
+}
+
+// KnockWithResponse Call someone into this room's voice.
+//
+// Asks another identity to join the room's voice that the caller is in. Every open live connection of that identity receives a private `knock` event; no one else does. The answer is the same whether or not they are connected, already in this voice, or known at all, so a knock reveals neither connection status nor a roster. Nothing is stored. A caller may knock the same identity once per 30 seconds and anyone at most five times in a minute.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/rooms/{id}/knock (the `Knock` operationId).
+func (c *ClientWithResponses) KnockWithResponse(ctx context.Context, id RoomId, body KnockJSONRequestBody, reqEditors ...RequestEditorFn) (*KnockResponse, error) {
+	rsp, err := c.Knock(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseKnockResponse(rsp)
+}
+
+// GetRoomLinkWithResponse Read a private room's room link.
+//
+// Returns the current room link of a private room to its room creator. Anyone else who may see the room is refused; a room the caller may not see answers as a room that does not exist. An overseer reads any private room's link through `GET /api/admin/private-rooms/{id}/link`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/rooms/{id}/link (the `GetRoomLink` operationId).
+func (c *ClientWithResponses) GetRoomLinkWithResponse(ctx context.Context, id RoomId, reqEditors ...RequestEditorFn) (*GetRoomLinkResponse, error) {
+	rsp, err := c.GetRoomLink(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetRoomLinkResponse(rsp)
+}
+
+// ReplaceRoomLinkWithResponse Replace a private room's room link.
+//
+// Gives a private room a new room link and returns it; the old one answers `invalid_link` from then on. Room guests lose their room access to the room: their live connections receive `room.access.ended` and stop receiving the room's events at once, and they leave its voice no later than the next maintenance pass. Accounts and guests with server access keep theirs, and blocked identities stay blocked. Only the room creator may; a room the caller may not see answers as a room that does not exist. An overseer replaces any private room's link through `POST /api/admin/private-rooms/{id}/link`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/rooms/{id}/link (the `ReplaceRoomLink` operationId).
+func (c *ClientWithResponses) ReplaceRoomLinkWithResponse(ctx context.Context, id RoomId, reqEditors ...RequestEditorFn) (*ReplaceRoomLinkResponse, error) {
+	rsp, err := c.ReplaceRoomLink(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReplaceRoomLinkResponse(rsp)
 }
 
 // ListMessagesWithResponse Read a page of a room's chat.
@@ -9024,6 +16316,81 @@ func (c *ClientWithResponses) PostMessageWithResponse(ctx context.Context, id Ro
 		return nil, err
 	}
 	return ParsePostMessageResponse(rsp)
+}
+
+// DeleteMessageWithResponse Delete your message.
+//
+// Clears its text and reactions and hides its attachments; the ID stays so history and replies keep their place. Only the author can delete; deleting again changes nothing.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /api/rooms/{id}/messages/{messageId} (the `DeleteMessage` operationId).
+func (c *ClientWithResponses) DeleteMessageWithResponse(ctx context.Context, id RoomId, messageId MessageId, reqEditors ...RequestEditorFn) (*DeleteMessageResponse, error) {
+	rsp, err := c.DeleteMessage(ctx, id, messageId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteMessageResponse(rsp)
+}
+
+// EditMessageWithBodyWithResponse Change the text of your message.
+//
+// Replaces the text under the message rules of posting and sets editedAt. Only the author can edit; the same text changes nothing.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /api/rooms/{id}/messages/{messageId} (the `EditMessage` operationId).
+func (c *ClientWithResponses) EditMessageWithBodyWithResponse(ctx context.Context, id RoomId, messageId MessageId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*EditMessageResponse, error) {
+	rsp, err := c.EditMessageWithBody(ctx, id, messageId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseEditMessageResponse(rsp)
+}
+
+// EditMessageWithResponse Change the text of your message.
+//
+// Replaces the text under the message rules of posting and sets editedAt. Only the author can edit; the same text changes nothing.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /api/rooms/{id}/messages/{messageId} (the `EditMessage` operationId).
+func (c *ClientWithResponses) EditMessageWithResponse(ctx context.Context, id RoomId, messageId MessageId, body EditMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*EditMessageResponse, error) {
+	rsp, err := c.EditMessage(ctx, id, messageId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseEditMessageResponse(rsp)
+}
+
+// RemoveReactionWithResponse Take back your reaction.
+//
+// Idempotent; taking back one you did not give changes nothing.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /api/rooms/{id}/messages/{messageId}/reactions/{reaction} (the `RemoveReaction` operationId).
+func (c *ClientWithResponses) RemoveReactionWithResponse(ctx context.Context, id RoomId, messageId MessageId, reaction Reaction, reqEditors ...RequestEditorFn) (*RemoveReactionResponse, error) {
+	rsp, err := c.RemoveReaction(ctx, id, messageId, reaction, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRemoveReactionResponse(rsp)
+}
+
+// AddReactionWithResponse Give a reaction to a message.
+//
+// Idempotent; giving one you already gave changes nothing. Changes are limited per identity.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /api/rooms/{id}/messages/{messageId}/reactions/{reaction} (the `AddReaction` operationId).
+func (c *ClientWithResponses) AddReactionWithResponse(ctx context.Context, id RoomId, messageId MessageId, reaction Reaction, reqEditors ...RequestEditorFn) (*AddReactionResponse, error) {
+	rsp, err := c.AddReaction(ctx, id, messageId, reaction, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddReactionResponse(rsp)
 }
 
 // JoinVoiceWithBodyWithResponse Join a room's voice.
@@ -9122,6 +16489,60 @@ func (c *ClientWithResponses) GetReadinessWithResponse(ctx context.Context, reqE
 		return nil, err
 	}
 	return ParseGetReadinessResponse(rsp)
+}
+
+// ParseOpenAccessLinkResponse parses an HTTP response from a OpenAccessLinkWithResponse call
+func ParseOpenAccessLinkResponse(rsp *http.Response) (*OpenAccessLinkResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OpenAccessLinkResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Visitor
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest VisitorRequired
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest EntryRateLimited
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
 }
 
 // ParseBeginAuthenticationResponse parses an HTTP response from a BeginAuthenticationWithResponse call
@@ -10547,6 +17968,1205 @@ func ParseResendSignInRequestResponse(rsp *http.Response) (*ResendSignInRequestR
 	return response, nil
 }
 
+// ParseAdminListAccountsResponse parses an HTTP response from a AdminListAccountsWithResponse call
+func ParseAdminListAccountsResponse(rsp *http.Response) (*AdminListAccountsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminListAccountsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AdminAccountList
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest VisitorRequired
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest AdminRefused
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminDisableAccountResponse parses an HTTP response from a AdminDisableAccountWithResponse call
+func ParseAdminDisableAccountResponse(rsp *http.Response) (*AdminDisableAccountResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminDisableAccountResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest VisitorRequired
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest AdminRefused
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminDisallowPrivateRoomsResponse parses an HTTP response from a AdminDisallowPrivateRoomsWithResponse call
+func ParseAdminDisallowPrivateRoomsResponse(rsp *http.Response) (*AdminDisallowPrivateRoomsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminDisallowPrivateRoomsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest VisitorRequired
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest AdminRefused
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminAllowPrivateRoomsResponse parses an HTTP response from a AdminAllowPrivateRoomsWithResponse call
+func ParseAdminAllowPrivateRoomsResponse(rsp *http.Response) (*AdminAllowPrivateRoomsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminAllowPrivateRoomsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest VisitorRequired
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest AdminRefused
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminListInvitationsResponse parses an HTTP response from a AdminListInvitationsWithResponse call
+func ParseAdminListInvitationsResponse(rsp *http.Response) (*AdminListInvitationsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminListInvitationsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AdminInvitationList
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest VisitorRequired
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest AdminRefused
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminCreateInvitationResponse parses an HTTP response from a AdminCreateInvitationWithResponse call
+func ParseAdminCreateInvitationResponse(rsp *http.Response) (*AdminCreateInvitationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminCreateInvitationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest AdminNewInvitation
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest VisitorRequired
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest AdminRefused
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminRevokeInvitationResponse parses an HTTP response from a AdminRevokeInvitationWithResponse call
+func ParseAdminRevokeInvitationResponse(rsp *http.Response) (*AdminRevokeInvitationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminRevokeInvitationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest VisitorRequired
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest AdminRefused
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminGetAccessLinkResponse parses an HTTP response from a AdminGetAccessLinkWithResponse call
+func ParseAdminGetAccessLinkResponse(rsp *http.Response) (*AdminGetAccessLinkResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminGetAccessLinkResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AdminAccessLink
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest VisitorRequired
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest AdminRefused
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminRotateAccessLinkResponse parses an HTTP response from a AdminRotateAccessLinkWithResponse call
+func ParseAdminRotateAccessLinkResponse(rsp *http.Response) (*AdminRotateAccessLinkResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminRotateAccessLinkResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AdminAccessLink
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest VisitorRequired
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest AdminRefused
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseOverseerListPrivateRoomsResponse parses an HTTP response from a OverseerListPrivateRoomsWithResponse call
+func ParseOverseerListPrivateRoomsResponse(rsp *http.Response) (*OverseerListPrivateRoomsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OverseerListPrivateRoomsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AdminPrivateRoomList
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest VisitorRequired
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest OverseerRefused
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseOverseerRemovePrivateRoomResponse parses an HTTP response from a OverseerRemovePrivateRoomWithResponse call
+func ParseOverseerRemovePrivateRoomResponse(rsp *http.Response) (*OverseerRemovePrivateRoomResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OverseerRemovePrivateRoomResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest VisitorRequired
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest OverseerRefused
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest RoomNotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseOverseerTakeRoomAccessResponse parses an HTTP response from a OverseerTakeRoomAccessWithResponse call
+func ParseOverseerTakeRoomAccessResponse(rsp *http.Response) (*OverseerTakeRoomAccessResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OverseerTakeRoomAccessResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Room
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest VisitorRequired
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest OverseerRefused
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest RoomNotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseOverseerRemoveRoomAccessResponse parses an HTTP response from a OverseerRemoveRoomAccessWithResponse call
+func ParseOverseerRemoveRoomAccessResponse(rsp *http.Response) (*OverseerRemoveRoomAccessResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OverseerRemoveRoomAccessResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest VisitorRequired
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest OverseerRefused
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest RoomAccessNotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest IdentityIsRoomCreator
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseOverseerAllowRoomAccessResponse parses an HTTP response from a OverseerAllowRoomAccessWithResponse call
+func ParseOverseerAllowRoomAccessResponse(rsp *http.Response) (*OverseerAllowRoomAccessResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OverseerAllowRoomAccessResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest VisitorRequired
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest OverseerRefused
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest RoomNotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseOverseerGetRoomLinkResponse parses an HTTP response from a OverseerGetRoomLinkWithResponse call
+func ParseOverseerGetRoomLinkResponse(rsp *http.Response) (*OverseerGetRoomLinkResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OverseerGetRoomLinkResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RoomLink
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest VisitorRequired
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest OverseerRefused
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest RoomNotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseOverseerReplaceRoomLinkResponse parses an HTTP response from a OverseerReplaceRoomLinkWithResponse call
+func ParseOverseerReplaceRoomLinkResponse(rsp *http.Response) (*OverseerReplaceRoomLinkResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OverseerReplaceRoomLinkResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RoomLink
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest VisitorRequired
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest OverseerRefused
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest RoomNotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseOverseerListRemovedPrivateRoomsResponse parses an HTTP response from a OverseerListRemovedPrivateRoomsWithResponse call
+func ParseOverseerListRemovedPrivateRoomsResponse(rsp *http.Response) (*OverseerListRemovedPrivateRoomsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OverseerListRemovedPrivateRoomsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AdminRemovedPrivateRoomList
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest VisitorRequired
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest OverseerRefused
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseOverseerRestorePrivateRoomResponse parses an HTTP response from a OverseerRestorePrivateRoomWithResponse call
+func ParseOverseerRestorePrivateRoomResponse(rsp *http.Response) (*OverseerRestorePrivateRoomResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OverseerRestorePrivateRoomResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest VisitorRequired
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest OverseerRefused
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest RemovedRoomNotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminListRemovedRoomsResponse parses an HTTP response from a AdminListRemovedRoomsWithResponse call
+func ParseAdminListRemovedRoomsResponse(rsp *http.Response) (*AdminListRemovedRoomsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminListRemovedRoomsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AdminRemovedRoomList
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest VisitorRequired
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest AdminRefused
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminRestoreRoomResponse parses an HTTP response from a AdminRestoreRoomWithResponse call
+func ParseAdminRestoreRoomResponse(rsp *http.Response) (*AdminRestoreRoomResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminRestoreRoomResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AdminRoom
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest InvalidName
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest VisitorRequired
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest AdminRefused
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest RemovedRoomNotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminCreateRoomResponse parses an HTTP response from a AdminCreateRoomWithResponse call
+func ParseAdminCreateRoomResponse(rsp *http.Response) (*AdminCreateRoomResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminCreateRoomResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest AdminRoom
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest InvalidName
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest VisitorRequired
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest AdminRefused
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminRemoveRoomResponse parses an HTTP response from a AdminRemoveRoomWithResponse call
+func ParseAdminRemoveRoomResponse(rsp *http.Response) (*AdminRemoveRoomResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminRemoveRoomResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest VisitorRequired
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest AdminRefused
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest RoomNotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminRenameRoomResponse parses an HTTP response from a AdminRenameRoomWithResponse call
+func ParseAdminRenameRoomResponse(rsp *http.Response) (*AdminRenameRoomResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminRenameRoomResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AdminRoom
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest InvalidName
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest VisitorRequired
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest AdminRefused
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest RoomNotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseEnterResponse parses an HTTP response from a EnterWithResponse call
 func ParseEnterResponse(rsp *http.Response) (*EnterResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -10762,6 +19382,174 @@ func ParseSetMyColourResponse(rsp *http.Response) (*SetMyColourResponse, error) 
 	return response, nil
 }
 
+// ParseEnterByRoomLinkResponse parses an HTTP response from a EnterByRoomLinkWithResponse call
+func ParseEnterByRoomLinkResponse(rsp *http.Response) (*EnterByRoomLinkResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &EnterByRoomLinkResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest RoomEntry
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest InvalidName
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest InvalidRoomLink
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest EntryRateLimited
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 201:
+		var headers EnterByRoomLinkResponse201Headers
+		if values := rsp.Header.Values("Set-Cookie"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Set-Cookie", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.SetCookie = value
+		}
+		response.Headers201 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseOpenRoomLinkResponse parses an HTTP response from a OpenRoomLinkWithResponse call
+func ParseOpenRoomLinkResponse(rsp *http.Response) (*OpenRoomLinkResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OpenRoomLinkResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Room
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest VisitorRequired
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest EntryRateLimited
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePreviewRoomLinkResponse parses an HTTP response from a PreviewRoomLinkWithResponse call
+func ParsePreviewRoomLinkResponse(rsp *http.Response) (*PreviewRoomLinkResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PreviewRoomLinkResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RoomLinkPreview
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest InvalidRoomLink
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest EntryRateLimited
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListRoomsResponse parses an HTTP response from a ListRoomsWithResponse call
 func ParseListRoomsResponse(rsp *http.Response) (*ListRoomsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -10789,6 +19577,463 @@ func ParseListRoomsResponse(rsp *http.Response) (*ListRoomsResponse, error) {
 			return nil, err
 		}
 		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreatePrivateRoomResponse parses an HTTP response from a CreatePrivateRoomWithResponse call
+func ParseCreatePrivateRoomResponse(rsp *http.Response) (*CreatePrivateRoomResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreatePrivateRoomResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest CreatedPrivateRoom
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest InvalidName
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest VisitorRequired
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseWipeRoomResponse parses an HTTP response from a WipeRoomWithResponse call
+func ParseWipeRoomResponse(rsp *http.Response) (*WipeRoomResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &WipeRoomResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest VisitorRequired
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest NotRoomCreator
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest RoomNotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListRoomAccessResponse parses an HTTP response from a ListRoomAccessWithResponse call
+func ParseListRoomAccessResponse(rsp *http.Response) (*ListRoomAccessResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListRoomAccessResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RoomAccessList
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest VisitorRequired
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest NotRoomCreator
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest RoomNotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRemoveRoomAccessResponse parses an HTTP response from a RemoveRoomAccessWithResponse call
+func ParseRemoveRoomAccessResponse(rsp *http.Response) (*RemoveRoomAccessResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RemoveRoomAccessResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest VisitorRequired
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest NotRoomCreator
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest RoomAccessNotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest IdentityIsRoomCreator
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAllowRoomAccessResponse parses an HTTP response from a AllowRoomAccessWithResponse call
+func ParseAllowRoomAccessResponse(rsp *http.Response) (*AllowRoomAccessResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AllowRoomAccessResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest VisitorRequired
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest NotRoomCreator
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest RoomNotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseKnockResponse parses an HTTP response from a KnockWithResponse call
+func ParseKnockResponse(rsp *http.Response) (*KnockResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &KnockResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest VisitorRequired
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest RoomNotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 429:
+		var headers KnockResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = value
+		}
+		response.Headers429 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseGetRoomLinkResponse parses an HTTP response from a GetRoomLinkWithResponse call
+func ParseGetRoomLinkResponse(rsp *http.Response) (*GetRoomLinkResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetRoomLinkResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RoomLink
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest VisitorRequired
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest NotRoomCreator
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest RoomNotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseReplaceRoomLinkResponse parses an HTTP response from a ReplaceRoomLinkWithResponse call
+func ParseReplaceRoomLinkResponse(rsp *http.Response) (*ReplaceRoomLinkResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReplaceRoomLinkResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RoomLink
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest VisitorRequired
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest NotRoomCreator
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest RoomNotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error
@@ -10925,6 +20170,257 @@ func ParsePostMessageResponse(rsp *http.Response) (*PostMessageResponse, error) 
 			return nil, err
 		}
 		response.JSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteMessageResponse parses an HTTP response from a DeleteMessageWithResponse call
+func ParseDeleteMessageResponse(rsp *http.Response) (*DeleteMessageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteMessageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Message
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest VisitorRequired
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseEditMessageResponse parses an HTTP response from a EditMessageWithResponse call
+func ParseEditMessageResponse(rsp *http.Response) (*EditMessageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &EditMessageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Message
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest VisitorRequired
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRemoveReactionResponse parses an HTTP response from a RemoveReactionWithResponse call
+func ParseRemoveReactionResponse(rsp *http.Response) (*RemoveReactionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RemoveReactionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Message
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest VisitorRequired
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAddReactionResponse parses an HTTP response from a AddReactionWithResponse call
+func ParseAddReactionResponse(rsp *http.Response) (*AddReactionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AddReactionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Message
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest VisitorRequired
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON429 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error
@@ -11128,6 +20624,9 @@ func ParseGetReadinessResponse(rsp *http.Response) (*GetReadinessResponse, error
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// OpenAccessLink Gain server access with the access link.
+	// (POST /api/access-link/open)
+	OpenAccessLink(w http.ResponseWriter, r *http.Request)
 	// BeginAuthentication Begin discoverable passkey sign-in.
 	// (POST /api/accounts/authentication/begin)
 	BeginAuthentication(w http.ResponseWriter, r *http.Request)
@@ -11215,6 +20714,75 @@ type ServerInterface interface {
 	// ResendSignInRequest Resend a pending link notification.
 	// (POST /api/accounts/signin-requests/{requestId}/resend)
 	ResendSignInRequest(w http.ResponseWriter, r *http.Request, requestId string)
+	// AdminListAccounts List accounts.
+	// (GET /api/admin/accounts)
+	AdminListAccounts(w http.ResponseWriter, r *http.Request)
+	// AdminDisableAccount Disable an account, permanently.
+	// (POST /api/admin/accounts/{accountId}/disable)
+	AdminDisableAccount(w http.ResponseWriter, r *http.Request, accountId string)
+	// AdminDisallowPrivateRooms Stop an account creating private rooms.
+	// (DELETE /api/admin/accounts/{accountId}/private-rooms)
+	AdminDisallowPrivateRooms(w http.ResponseWriter, r *http.Request, accountId string)
+	// AdminAllowPrivateRooms Allow an account to create private rooms.
+	// (PUT /api/admin/accounts/{accountId}/private-rooms)
+	AdminAllowPrivateRooms(w http.ResponseWriter, r *http.Request, accountId string)
+	// AdminListInvitations List account invitations.
+	// (GET /api/admin/invitations)
+	AdminListInvitations(w http.ResponseWriter, r *http.Request)
+	// AdminCreateInvitation Create an account invitation.
+	// (POST /api/admin/invitations)
+	AdminCreateInvitation(w http.ResponseWriter, r *http.Request)
+	// AdminRevokeInvitation Revoke an account invitation.
+	// (DELETE /api/admin/invitations/{invitationId})
+	AdminRevokeInvitation(w http.ResponseWriter, r *http.Request, invitationId string)
+	// AdminGetAccessLink Read the access link.
+	// (GET /api/admin/link)
+	AdminGetAccessLink(w http.ResponseWriter, r *http.Request)
+	// AdminRotateAccessLink Replace the access link.
+	// (POST /api/admin/link/rotate)
+	AdminRotateAccessLink(w http.ResponseWriter, r *http.Request)
+	// OverseerListPrivateRooms List every private room.
+	// (GET /api/admin/private-rooms)
+	OverseerListPrivateRooms(w http.ResponseWriter, r *http.Request)
+	// OverseerRemovePrivateRoom Remove a private room, restorably.
+	// (DELETE /api/admin/private-rooms/{id})
+	OverseerRemovePrivateRoom(w http.ResponseWriter, r *http.Request, id RoomId)
+	// OverseerTakeRoomAccess Take room access to any private room.
+	// (POST /api/admin/private-rooms/{id}/access)
+	OverseerTakeRoomAccess(w http.ResponseWriter, r *http.Request, id RoomId)
+	// OverseerRemoveRoomAccess Remove one identity's room access to any private room.
+	// (DELETE /api/admin/private-rooms/{id}/access/{visitorId})
+	OverseerRemoveRoomAccess(w http.ResponseWriter, r *http.Request, id RoomId, visitorId VisitorId)
+	// OverseerAllowRoomAccess Allow a blocked identity into any private room again.
+	// (DELETE /api/admin/private-rooms/{id}/blocked/{visitorId})
+	OverseerAllowRoomAccess(w http.ResponseWriter, r *http.Request, id RoomId, visitorId VisitorId)
+	// OverseerGetRoomLink Read any private room's room link.
+	// (GET /api/admin/private-rooms/{id}/link)
+	OverseerGetRoomLink(w http.ResponseWriter, r *http.Request, id RoomId)
+	// OverseerReplaceRoomLink Replace any private room's room link.
+	// (POST /api/admin/private-rooms/{id}/link)
+	OverseerReplaceRoomLink(w http.ResponseWriter, r *http.Request, id RoomId)
+	// OverseerListRemovedPrivateRooms List removed private rooms.
+	// (GET /api/admin/removed-private-rooms)
+	OverseerListRemovedPrivateRooms(w http.ResponseWriter, r *http.Request)
+	// OverseerRestorePrivateRoom Restore a removed private room.
+	// (POST /api/admin/removed-private-rooms/{id}/restore)
+	OverseerRestorePrivateRoom(w http.ResponseWriter, r *http.Request, id RoomId)
+	// AdminListRemovedRooms List removed ordinary rooms.
+	// (GET /api/admin/removed-rooms)
+	AdminListRemovedRooms(w http.ResponseWriter, r *http.Request)
+	// AdminRestoreRoom Restore a removed ordinary room.
+	// (POST /api/admin/removed-rooms/{id}/restore)
+	AdminRestoreRoom(w http.ResponseWriter, r *http.Request, id RoomId)
+	// AdminCreateRoom Create an ordinary room.
+	// (POST /api/admin/rooms)
+	AdminCreateRoom(w http.ResponseWriter, r *http.Request)
+	// AdminRemoveRoom Remove an ordinary room, restorably.
+	// (DELETE /api/admin/rooms/{id})
+	AdminRemoveRoom(w http.ResponseWriter, r *http.Request, id RoomId)
+	// AdminRenameRoom Rename an ordinary room.
+	// (PATCH /api/admin/rooms/{id})
+	AdminRenameRoom(w http.ResponseWriter, r *http.Request, id RoomId)
 	// Enter Enter with the access link's secret and a name.
 	// (POST /api/enter)
 	Enter(w http.ResponseWriter, r *http.Request)
@@ -11227,15 +20795,60 @@ type ServerInterface interface {
 	// SetMyColour Save the current visitor's colour.
 	// (PUT /api/me/colour)
 	SetMyColour(w http.ResponseWriter, r *http.Request)
-	// ListRooms List every room with its occupancy.
+	// EnterByRoomLink Enter as a room guest with a room link's secret and a name.
+	// (POST /api/room-links/enter)
+	EnterByRoomLink(w http.ResponseWriter, r *http.Request)
+	// OpenRoomLink Gain room access with a room link.
+	// (POST /api/room-links/open)
+	OpenRoomLink(w http.ResponseWriter, r *http.Request)
+	// PreviewRoomLink Read the name of a room link's private room.
+	// (POST /api/room-links/preview)
+	PreviewRoomLink(w http.ResponseWriter, r *http.Request)
+	// ListRooms List the rooms open to the caller, with their occupancy.
 	// (GET /api/rooms)
 	ListRooms(w http.ResponseWriter, r *http.Request)
+	// CreatePrivateRoom Create a private room.
+	// (POST /api/rooms)
+	CreatePrivateRoom(w http.ResponseWriter, r *http.Request)
+	// WipeRoom Wipe a private room.
+	// (DELETE /api/rooms/{id})
+	WipeRoom(w http.ResponseWriter, r *http.Request, id RoomId)
+	// ListRoomAccess List who has room access to a private room, and who is blocked.
+	// (GET /api/rooms/{id}/access)
+	ListRoomAccess(w http.ResponseWriter, r *http.Request, id RoomId)
+	// RemoveRoomAccess Remove one identity's room access and block it.
+	// (DELETE /api/rooms/{id}/access/{visitorId})
+	RemoveRoomAccess(w http.ResponseWriter, r *http.Request, id RoomId, visitorId VisitorId)
+	// AllowRoomAccess Allow a blocked identity into a private room again.
+	// (DELETE /api/rooms/{id}/blocked/{visitorId})
+	AllowRoomAccess(w http.ResponseWriter, r *http.Request, id RoomId, visitorId VisitorId)
+	// Knock Call someone into this room's voice.
+	// (POST /api/rooms/{id}/knock)
+	Knock(w http.ResponseWriter, r *http.Request, id RoomId)
+	// GetRoomLink Read a private room's room link.
+	// (GET /api/rooms/{id}/link)
+	GetRoomLink(w http.ResponseWriter, r *http.Request, id RoomId)
+	// ReplaceRoomLink Replace a private room's room link.
+	// (POST /api/rooms/{id}/link)
+	ReplaceRoomLink(w http.ResponseWriter, r *http.Request, id RoomId)
 	// ListMessages Read a page of a room's chat.
 	// (GET /api/rooms/{id}/messages)
 	ListMessages(w http.ResponseWriter, r *http.Request, id RoomId, params ListMessagesParams)
 	// PostMessage Post a message in a room's chat.
 	// (POST /api/rooms/{id}/messages)
 	PostMessage(w http.ResponseWriter, r *http.Request, id RoomId)
+	// DeleteMessage Delete your message.
+	// (DELETE /api/rooms/{id}/messages/{messageId})
+	DeleteMessage(w http.ResponseWriter, r *http.Request, id RoomId, messageId MessageId)
+	// EditMessage Change the text of your message.
+	// (PATCH /api/rooms/{id}/messages/{messageId})
+	EditMessage(w http.ResponseWriter, r *http.Request, id RoomId, messageId MessageId)
+	// RemoveReaction Take back your reaction.
+	// (DELETE /api/rooms/{id}/messages/{messageId}/reactions/{reaction})
+	RemoveReaction(w http.ResponseWriter, r *http.Request, id RoomId, messageId MessageId, reaction Reaction)
+	// AddReaction Give a reaction to a message.
+	// (PUT /api/rooms/{id}/messages/{messageId}/reactions/{reaction})
+	AddReaction(w http.ResponseWriter, r *http.Request, id RoomId, messageId MessageId, reaction Reaction)
 	// JoinVoice Join a room's voice.
 	// (POST /api/rooms/{id}/voice)
 	JoinVoice(w http.ResponseWriter, r *http.Request, id RoomId)
@@ -11258,6 +20871,20 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// OpenAccessLink operation middleware
+func (siw *ServerInterfaceWrapper) OpenAccessLink(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.OpenAccessLink(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // BeginAuthentication operation middleware
 func (siw *ServerInterfaceWrapper) BeginAuthentication(w http.ResponseWriter, r *http.Request) {
@@ -11782,6 +21409,514 @@ func (siw *ServerInterfaceWrapper) ResendSignInRequest(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
+// AdminListAccounts operation middleware
+func (siw *ServerInterfaceWrapper) AdminListAccounts(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminListAccounts(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminDisableAccount operation middleware
+func (siw *ServerInterfaceWrapper) AdminDisableAccount(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "accountId" -------------
+	var accountId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "accountId", r.PathValue("accountId"), &accountId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "accountId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminDisableAccount(w, r, accountId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminDisallowPrivateRooms operation middleware
+func (siw *ServerInterfaceWrapper) AdminDisallowPrivateRooms(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "accountId" -------------
+	var accountId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "accountId", r.PathValue("accountId"), &accountId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "accountId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminDisallowPrivateRooms(w, r, accountId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminAllowPrivateRooms operation middleware
+func (siw *ServerInterfaceWrapper) AdminAllowPrivateRooms(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "accountId" -------------
+	var accountId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "accountId", r.PathValue("accountId"), &accountId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "accountId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminAllowPrivateRooms(w, r, accountId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminListInvitations operation middleware
+func (siw *ServerInterfaceWrapper) AdminListInvitations(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminListInvitations(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminCreateInvitation operation middleware
+func (siw *ServerInterfaceWrapper) AdminCreateInvitation(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminCreateInvitation(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminRevokeInvitation operation middleware
+func (siw *ServerInterfaceWrapper) AdminRevokeInvitation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "invitationId" -------------
+	var invitationId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "invitationId", r.PathValue("invitationId"), &invitationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "invitationId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminRevokeInvitation(w, r, invitationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminGetAccessLink operation middleware
+func (siw *ServerInterfaceWrapper) AdminGetAccessLink(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminGetAccessLink(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminRotateAccessLink operation middleware
+func (siw *ServerInterfaceWrapper) AdminRotateAccessLink(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminRotateAccessLink(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// OverseerListPrivateRooms operation middleware
+func (siw *ServerInterfaceWrapper) OverseerListPrivateRooms(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.OverseerListPrivateRooms(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// OverseerRemovePrivateRoom operation middleware
+func (siw *ServerInterfaceWrapper) OverseerRemovePrivateRoom(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id RoomId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.OverseerRemovePrivateRoom(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// OverseerTakeRoomAccess operation middleware
+func (siw *ServerInterfaceWrapper) OverseerTakeRoomAccess(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id RoomId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.OverseerTakeRoomAccess(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// OverseerRemoveRoomAccess operation middleware
+func (siw *ServerInterfaceWrapper) OverseerRemoveRoomAccess(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id RoomId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "visitorId" -------------
+	var visitorId VisitorId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "visitorId", r.PathValue("visitorId"), &visitorId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "visitorId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.OverseerRemoveRoomAccess(w, r, id, visitorId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// OverseerAllowRoomAccess operation middleware
+func (siw *ServerInterfaceWrapper) OverseerAllowRoomAccess(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id RoomId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "visitorId" -------------
+	var visitorId VisitorId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "visitorId", r.PathValue("visitorId"), &visitorId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "visitorId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.OverseerAllowRoomAccess(w, r, id, visitorId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// OverseerGetRoomLink operation middleware
+func (siw *ServerInterfaceWrapper) OverseerGetRoomLink(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id RoomId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.OverseerGetRoomLink(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// OverseerReplaceRoomLink operation middleware
+func (siw *ServerInterfaceWrapper) OverseerReplaceRoomLink(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id RoomId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.OverseerReplaceRoomLink(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// OverseerListRemovedPrivateRooms operation middleware
+func (siw *ServerInterfaceWrapper) OverseerListRemovedPrivateRooms(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.OverseerListRemovedPrivateRooms(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// OverseerRestorePrivateRoom operation middleware
+func (siw *ServerInterfaceWrapper) OverseerRestorePrivateRoom(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id RoomId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.OverseerRestorePrivateRoom(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminListRemovedRooms operation middleware
+func (siw *ServerInterfaceWrapper) AdminListRemovedRooms(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminListRemovedRooms(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminRestoreRoom operation middleware
+func (siw *ServerInterfaceWrapper) AdminRestoreRoom(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id RoomId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminRestoreRoom(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminCreateRoom operation middleware
+func (siw *ServerInterfaceWrapper) AdminCreateRoom(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminCreateRoom(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminRemoveRoom operation middleware
+func (siw *ServerInterfaceWrapper) AdminRemoveRoom(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id RoomId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminRemoveRoom(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminRenameRoom operation middleware
+func (siw *ServerInterfaceWrapper) AdminRenameRoom(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id RoomId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminRenameRoom(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // Enter operation middleware
 func (siw *ServerInterfaceWrapper) Enter(w http.ResponseWriter, r *http.Request) {
 
@@ -11838,11 +21973,267 @@ func (siw *ServerInterfaceWrapper) SetMyColour(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// EnterByRoomLink operation middleware
+func (siw *ServerInterfaceWrapper) EnterByRoomLink(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.EnterByRoomLink(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// OpenRoomLink operation middleware
+func (siw *ServerInterfaceWrapper) OpenRoomLink(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.OpenRoomLink(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PreviewRoomLink operation middleware
+func (siw *ServerInterfaceWrapper) PreviewRoomLink(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PreviewRoomLink(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListRooms operation middleware
 func (siw *ServerInterfaceWrapper) ListRooms(w http.ResponseWriter, r *http.Request) {
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListRooms(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreatePrivateRoom operation middleware
+func (siw *ServerInterfaceWrapper) CreatePrivateRoom(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreatePrivateRoom(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// WipeRoom operation middleware
+func (siw *ServerInterfaceWrapper) WipeRoom(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id RoomId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.WipeRoom(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListRoomAccess operation middleware
+func (siw *ServerInterfaceWrapper) ListRoomAccess(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id RoomId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRoomAccess(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemoveRoomAccess operation middleware
+func (siw *ServerInterfaceWrapper) RemoveRoomAccess(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id RoomId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "visitorId" -------------
+	var visitorId VisitorId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "visitorId", r.PathValue("visitorId"), &visitorId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "visitorId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveRoomAccess(w, r, id, visitorId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AllowRoomAccess operation middleware
+func (siw *ServerInterfaceWrapper) AllowRoomAccess(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id RoomId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "visitorId" -------------
+	var visitorId VisitorId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "visitorId", r.PathValue("visitorId"), &visitorId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "visitorId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AllowRoomAccess(w, r, id, visitorId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// Knock operation middleware
+func (siw *ServerInterfaceWrapper) Knock(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id RoomId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.Knock(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetRoomLink operation middleware
+func (siw *ServerInterfaceWrapper) GetRoomLink(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id RoomId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetRoomLink(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReplaceRoomLink operation middleware
+func (siw *ServerInterfaceWrapper) ReplaceRoomLink(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id RoomId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReplaceRoomLink(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -11937,6 +22328,164 @@ func (siw *ServerInterfaceWrapper) PostMessage(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PostMessage(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteMessage operation middleware
+func (siw *ServerInterfaceWrapper) DeleteMessage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id RoomId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "messageId" -------------
+	var messageId MessageId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "messageId", r.PathValue("messageId"), &messageId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "messageId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteMessage(w, r, id, messageId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// EditMessage operation middleware
+func (siw *ServerInterfaceWrapper) EditMessage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id RoomId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "messageId" -------------
+	var messageId MessageId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "messageId", r.PathValue("messageId"), &messageId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "messageId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.EditMessage(w, r, id, messageId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemoveReaction operation middleware
+func (siw *ServerInterfaceWrapper) RemoveReaction(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id RoomId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "messageId" -------------
+	var messageId MessageId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "messageId", r.PathValue("messageId"), &messageId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "messageId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "reaction" -------------
+	var reaction Reaction
+
+	err = runtime.BindStyledParameterWithOptions("simple", "reaction", r.PathValue("reaction"), &reaction, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reaction", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveReaction(w, r, id, messageId, reaction)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AddReaction operation middleware
+func (siw *ServerInterfaceWrapper) AddReaction(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id RoomId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "messageId" -------------
+	var messageId MessageId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "messageId", r.PathValue("messageId"), &messageId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "messageId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "reaction" -------------
+	var reaction Reaction
+
+	err = runtime.BindStyledParameterWithOptions("simple", "reaction", r.PathValue("reaction"), &reaction, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reaction", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddReaction(w, r, id, messageId, reaction)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -12163,30 +22712,166 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/accounts/session", wrapper.GetAccountSession)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/accounts/passkeys", wrapper.ListPasskeys)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/accounts/passkeys/{credentialId}", wrapper.RemovePasskey)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/rooms", wrapper.AdminCreateRoom)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/rooms/{id}", wrapper.AdminRemoveRoom)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/rooms/{id}", wrapper.AdminRenameRoom)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/removed-rooms", wrapper.AdminListRemovedRooms)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/removed-rooms/{id}/restore", wrapper.AdminRestoreRoom)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/link", wrapper.AdminGetAccessLink)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/link/rotate", wrapper.AdminRotateAccessLink)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/invitations", wrapper.AdminListInvitations)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/invitations", wrapper.AdminCreateInvitation)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/invitations/{invitationId}", wrapper.AdminRevokeInvitation)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/accounts", wrapper.AdminListAccounts)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/accounts/{accountId}/disable", wrapper.AdminDisableAccount)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/accounts/{accountId}/private-rooms", wrapper.AdminDisallowPrivateRooms)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/accounts/{accountId}/private-rooms", wrapper.AdminAllowPrivateRooms)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/private-rooms", wrapper.OverseerListPrivateRooms)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/private-rooms/{id}", wrapper.OverseerRemovePrivateRoom)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/private-rooms/{id}/link", wrapper.OverseerGetRoomLink)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/private-rooms/{id}/link", wrapper.OverseerReplaceRoomLink)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/private-rooms/{id}/access", wrapper.OverseerTakeRoomAccess)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/private-rooms/{id}/access/{visitorId}", wrapper.OverseerRemoveRoomAccess)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/private-rooms/{id}/blocked/{visitorId}", wrapper.OverseerAllowRoomAccess)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/removed-private-rooms", wrapper.OverseerListRemovedPrivateRooms)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/removed-private-rooms/{id}/restore", wrapper.OverseerRestorePrivateRoom)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/enter", wrapper.Enter)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me", wrapper.GetMe)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/me", wrapper.RenameMe)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/me/colour", wrapper.SetMyColour)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/visitor-colours", wrapper.LookupVisitorColours)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/rooms", wrapper.ListRooms)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/rooms", wrapper.CreatePrivateRoom)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/rooms/{id}", wrapper.WipeRoom)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/rooms/{id}/link", wrapper.GetRoomLink)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/rooms/{id}/link", wrapper.ReplaceRoomLink)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/rooms/{id}/access", wrapper.ListRoomAccess)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/rooms/{id}/access/{visitorId}", wrapper.RemoveRoomAccess)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/rooms/{id}/blocked/{visitorId}", wrapper.AllowRoomAccess)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/room-links/preview", wrapper.PreviewRoomLink)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/room-links/enter", wrapper.EnterByRoomLink)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/room-links/open", wrapper.OpenRoomLink)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/access-link/open", wrapper.OpenAccessLink)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/rooms/{id}/messages", wrapper.ListMessages)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/rooms/{id}/messages", wrapper.PostMessage)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/rooms/{id}/messages/{messageId}", wrapper.DeleteMessage)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/rooms/{id}/messages/{messageId}", wrapper.EditMessage)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/rooms/{id}/messages/{messageId}/reactions/{reaction}", wrapper.RemoveReaction)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/rooms/{id}/messages/{messageId}/reactions/{reaction}", wrapper.AddReaction)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/rooms/{id}/voice", wrapper.JoinVoice)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/rooms/{id}/knock", wrapper.Knock)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/health/live", wrapper.GetLiveness)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/health/ready", wrapper.GetReadiness)
 
 	return m
 }
 
+type AdminRefusedJSONResponse Error
+
+type EntryRateLimitedJSONResponse Error
+
 type ErrorJSONResponse Error
+
+type IdentityIsRoomCreatorJSONResponse Error
 
 type InvalidNameJSONResponse Error
 
+type InvalidRoomLinkJSONResponse Error
+
 type NameTakenJSONResponse Error
+
+type NotRoomCreatorJSONResponse Error
+
+type OverseerRefusedJSONResponse Error
+
+type RemovedRoomNotFoundJSONResponse Error
+
+type RoomAccessNotFoundJSONResponse Error
 
 type RoomNotFoundJSONResponse Error
 
 type VisitorRequiredJSONResponse Error
+
+type OpenAccessLinkRequestObject struct {
+	Body *OpenAccessLinkJSONRequestBody
+}
+
+type OpenAccessLinkResponseObject interface {
+	VisitOpenAccessLinkResponse(w http.ResponseWriter) error
+}
+
+type OpenAccessLink200JSONResponse Visitor
+
+func (response OpenAccessLink200JSONResponse) VisitOpenAccessLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OpenAccessLink401JSONResponse struct{ VisitorRequiredJSONResponse }
+
+func (response OpenAccessLink401JSONResponse) VisitOpenAccessLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OpenAccessLink403JSONResponse Error
+
+func (response OpenAccessLink403JSONResponse) VisitOpenAccessLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OpenAccessLink429JSONResponse struct{ EntryRateLimitedJSONResponse }
+
+func (response OpenAccessLink429JSONResponse) VisitOpenAccessLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OpenAccessLinkdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response OpenAccessLinkdefaultJSONResponse) VisitOpenAccessLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
 
 type BeginAuthenticationRequestObject struct {
 	Body *BeginAuthenticationJSONRequestBody
@@ -13750,6 +24435,1803 @@ func (response ResendSignInRequestdefaultJSONResponse) VisitResendSignInRequestR
 	return err
 }
 
+type AdminListAccountsRequestObject struct {
+}
+
+type AdminListAccountsResponseObject interface {
+	VisitAdminListAccountsResponse(w http.ResponseWriter) error
+}
+
+type AdminListAccounts200JSONResponse AdminAccountList
+
+func (response AdminListAccounts200JSONResponse) VisitAdminListAccountsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListAccounts401JSONResponse struct{ VisitorRequiredJSONResponse }
+
+func (response AdminListAccounts401JSONResponse) VisitAdminListAccountsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListAccounts403JSONResponse struct{ AdminRefusedJSONResponse }
+
+func (response AdminListAccounts403JSONResponse) VisitAdminListAccountsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListAccountsdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response AdminListAccountsdefaultJSONResponse) VisitAdminListAccountsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminDisableAccountRequestObject struct {
+	AccountId string `json:"accountId"`
+}
+
+type AdminDisableAccountResponseObject interface {
+	VisitAdminDisableAccountResponse(w http.ResponseWriter) error
+}
+
+type AdminDisableAccount204Response struct {
+}
+
+func (response AdminDisableAccount204Response) VisitAdminDisableAccountResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type AdminDisableAccount401JSONResponse struct{ VisitorRequiredJSONResponse }
+
+func (response AdminDisableAccount401JSONResponse) VisitAdminDisableAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminDisableAccount403JSONResponse struct{ AdminRefusedJSONResponse }
+
+func (response AdminDisableAccount403JSONResponse) VisitAdminDisableAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminDisableAccount404JSONResponse Error
+
+func (response AdminDisableAccount404JSONResponse) VisitAdminDisableAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminDisableAccount409JSONResponse Error
+
+func (response AdminDisableAccount409JSONResponse) VisitAdminDisableAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminDisableAccountdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response AdminDisableAccountdefaultJSONResponse) VisitAdminDisableAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminDisallowPrivateRoomsRequestObject struct {
+	AccountId string `json:"accountId"`
+}
+
+type AdminDisallowPrivateRoomsResponseObject interface {
+	VisitAdminDisallowPrivateRoomsResponse(w http.ResponseWriter) error
+}
+
+type AdminDisallowPrivateRooms204Response struct {
+}
+
+func (response AdminDisallowPrivateRooms204Response) VisitAdminDisallowPrivateRoomsResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type AdminDisallowPrivateRooms401JSONResponse struct{ VisitorRequiredJSONResponse }
+
+func (response AdminDisallowPrivateRooms401JSONResponse) VisitAdminDisallowPrivateRoomsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminDisallowPrivateRooms403JSONResponse struct{ AdminRefusedJSONResponse }
+
+func (response AdminDisallowPrivateRooms403JSONResponse) VisitAdminDisallowPrivateRoomsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminDisallowPrivateRooms404JSONResponse Error
+
+func (response AdminDisallowPrivateRooms404JSONResponse) VisitAdminDisallowPrivateRoomsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminDisallowPrivateRoomsdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response AdminDisallowPrivateRoomsdefaultJSONResponse) VisitAdminDisallowPrivateRoomsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminAllowPrivateRoomsRequestObject struct {
+	AccountId string `json:"accountId"`
+}
+
+type AdminAllowPrivateRoomsResponseObject interface {
+	VisitAdminAllowPrivateRoomsResponse(w http.ResponseWriter) error
+}
+
+type AdminAllowPrivateRooms204Response struct {
+}
+
+func (response AdminAllowPrivateRooms204Response) VisitAdminAllowPrivateRoomsResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type AdminAllowPrivateRooms401JSONResponse struct{ VisitorRequiredJSONResponse }
+
+func (response AdminAllowPrivateRooms401JSONResponse) VisitAdminAllowPrivateRoomsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminAllowPrivateRooms403JSONResponse struct{ AdminRefusedJSONResponse }
+
+func (response AdminAllowPrivateRooms403JSONResponse) VisitAdminAllowPrivateRoomsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminAllowPrivateRooms404JSONResponse Error
+
+func (response AdminAllowPrivateRooms404JSONResponse) VisitAdminAllowPrivateRoomsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminAllowPrivateRoomsdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response AdminAllowPrivateRoomsdefaultJSONResponse) VisitAdminAllowPrivateRoomsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListInvitationsRequestObject struct {
+}
+
+type AdminListInvitationsResponseObject interface {
+	VisitAdminListInvitationsResponse(w http.ResponseWriter) error
+}
+
+type AdminListInvitations200JSONResponse AdminInvitationList
+
+func (response AdminListInvitations200JSONResponse) VisitAdminListInvitationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListInvitations401JSONResponse struct{ VisitorRequiredJSONResponse }
+
+func (response AdminListInvitations401JSONResponse) VisitAdminListInvitationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListInvitations403JSONResponse struct{ AdminRefusedJSONResponse }
+
+func (response AdminListInvitations403JSONResponse) VisitAdminListInvitationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListInvitationsdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response AdminListInvitationsdefaultJSONResponse) VisitAdminListInvitationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCreateInvitationRequestObject struct {
+}
+
+type AdminCreateInvitationResponseObject interface {
+	VisitAdminCreateInvitationResponse(w http.ResponseWriter) error
+}
+
+type AdminCreateInvitation201JSONResponse AdminNewInvitation
+
+func (response AdminCreateInvitation201JSONResponse) VisitAdminCreateInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCreateInvitation401JSONResponse struct{ VisitorRequiredJSONResponse }
+
+func (response AdminCreateInvitation401JSONResponse) VisitAdminCreateInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCreateInvitation403JSONResponse struct{ AdminRefusedJSONResponse }
+
+func (response AdminCreateInvitation403JSONResponse) VisitAdminCreateInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCreateInvitationdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response AdminCreateInvitationdefaultJSONResponse) VisitAdminCreateInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRevokeInvitationRequestObject struct {
+	InvitationId string `json:"invitationId"`
+}
+
+type AdminRevokeInvitationResponseObject interface {
+	VisitAdminRevokeInvitationResponse(w http.ResponseWriter) error
+}
+
+type AdminRevokeInvitation204Response struct {
+}
+
+func (response AdminRevokeInvitation204Response) VisitAdminRevokeInvitationResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type AdminRevokeInvitation401JSONResponse struct{ VisitorRequiredJSONResponse }
+
+func (response AdminRevokeInvitation401JSONResponse) VisitAdminRevokeInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRevokeInvitation403JSONResponse struct{ AdminRefusedJSONResponse }
+
+func (response AdminRevokeInvitation403JSONResponse) VisitAdminRevokeInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRevokeInvitation404JSONResponse Error
+
+func (response AdminRevokeInvitation404JSONResponse) VisitAdminRevokeInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRevokeInvitationdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response AdminRevokeInvitationdefaultJSONResponse) VisitAdminRevokeInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminGetAccessLinkRequestObject struct {
+}
+
+type AdminGetAccessLinkResponseObject interface {
+	VisitAdminGetAccessLinkResponse(w http.ResponseWriter) error
+}
+
+type AdminGetAccessLink200JSONResponse AdminAccessLink
+
+func (response AdminGetAccessLink200JSONResponse) VisitAdminGetAccessLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminGetAccessLink401JSONResponse struct{ VisitorRequiredJSONResponse }
+
+func (response AdminGetAccessLink401JSONResponse) VisitAdminGetAccessLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminGetAccessLink403JSONResponse struct{ AdminRefusedJSONResponse }
+
+func (response AdminGetAccessLink403JSONResponse) VisitAdminGetAccessLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminGetAccessLinkdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response AdminGetAccessLinkdefaultJSONResponse) VisitAdminGetAccessLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRotateAccessLinkRequestObject struct {
+}
+
+type AdminRotateAccessLinkResponseObject interface {
+	VisitAdminRotateAccessLinkResponse(w http.ResponseWriter) error
+}
+
+type AdminRotateAccessLink200JSONResponse AdminAccessLink
+
+func (response AdminRotateAccessLink200JSONResponse) VisitAdminRotateAccessLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRotateAccessLink401JSONResponse struct{ VisitorRequiredJSONResponse }
+
+func (response AdminRotateAccessLink401JSONResponse) VisitAdminRotateAccessLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRotateAccessLink403JSONResponse struct{ AdminRefusedJSONResponse }
+
+func (response AdminRotateAccessLink403JSONResponse) VisitAdminRotateAccessLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRotateAccessLinkdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response AdminRotateAccessLinkdefaultJSONResponse) VisitAdminRotateAccessLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OverseerListPrivateRoomsRequestObject struct {
+}
+
+type OverseerListPrivateRoomsResponseObject interface {
+	VisitOverseerListPrivateRoomsResponse(w http.ResponseWriter) error
+}
+
+type OverseerListPrivateRooms200JSONResponse AdminPrivateRoomList
+
+func (response OverseerListPrivateRooms200JSONResponse) VisitOverseerListPrivateRoomsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OverseerListPrivateRooms401JSONResponse struct{ VisitorRequiredJSONResponse }
+
+func (response OverseerListPrivateRooms401JSONResponse) VisitOverseerListPrivateRoomsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OverseerListPrivateRooms403JSONResponse struct{ OverseerRefusedJSONResponse }
+
+func (response OverseerListPrivateRooms403JSONResponse) VisitOverseerListPrivateRoomsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OverseerListPrivateRoomsdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response OverseerListPrivateRoomsdefaultJSONResponse) VisitOverseerListPrivateRoomsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OverseerRemovePrivateRoomRequestObject struct {
+	Id RoomId `json:"id"`
+}
+
+type OverseerRemovePrivateRoomResponseObject interface {
+	VisitOverseerRemovePrivateRoomResponse(w http.ResponseWriter) error
+}
+
+type OverseerRemovePrivateRoom204Response struct {
+}
+
+func (response OverseerRemovePrivateRoom204Response) VisitOverseerRemovePrivateRoomResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type OverseerRemovePrivateRoom401JSONResponse struct{ VisitorRequiredJSONResponse }
+
+func (response OverseerRemovePrivateRoom401JSONResponse) VisitOverseerRemovePrivateRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OverseerRemovePrivateRoom403JSONResponse struct{ OverseerRefusedJSONResponse }
+
+func (response OverseerRemovePrivateRoom403JSONResponse) VisitOverseerRemovePrivateRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OverseerRemovePrivateRoom404JSONResponse struct{ RoomNotFoundJSONResponse }
+
+func (response OverseerRemovePrivateRoom404JSONResponse) VisitOverseerRemovePrivateRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OverseerRemovePrivateRoomdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response OverseerRemovePrivateRoomdefaultJSONResponse) VisitOverseerRemovePrivateRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OverseerTakeRoomAccessRequestObject struct {
+	Id RoomId `json:"id"`
+}
+
+type OverseerTakeRoomAccessResponseObject interface {
+	VisitOverseerTakeRoomAccessResponse(w http.ResponseWriter) error
+}
+
+type OverseerTakeRoomAccess200JSONResponse Room
+
+func (response OverseerTakeRoomAccess200JSONResponse) VisitOverseerTakeRoomAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OverseerTakeRoomAccess401JSONResponse struct{ VisitorRequiredJSONResponse }
+
+func (response OverseerTakeRoomAccess401JSONResponse) VisitOverseerTakeRoomAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OverseerTakeRoomAccess403JSONResponse struct{ OverseerRefusedJSONResponse }
+
+func (response OverseerTakeRoomAccess403JSONResponse) VisitOverseerTakeRoomAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OverseerTakeRoomAccess404JSONResponse struct{ RoomNotFoundJSONResponse }
+
+func (response OverseerTakeRoomAccess404JSONResponse) VisitOverseerTakeRoomAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OverseerTakeRoomAccessdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response OverseerTakeRoomAccessdefaultJSONResponse) VisitOverseerTakeRoomAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OverseerRemoveRoomAccessRequestObject struct {
+	Id        RoomId    `json:"id"`
+	VisitorId VisitorId `json:"visitorId"`
+}
+
+type OverseerRemoveRoomAccessResponseObject interface {
+	VisitOverseerRemoveRoomAccessResponse(w http.ResponseWriter) error
+}
+
+type OverseerRemoveRoomAccess204Response struct {
+}
+
+func (response OverseerRemoveRoomAccess204Response) VisitOverseerRemoveRoomAccessResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type OverseerRemoveRoomAccess401JSONResponse struct{ VisitorRequiredJSONResponse }
+
+func (response OverseerRemoveRoomAccess401JSONResponse) VisitOverseerRemoveRoomAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OverseerRemoveRoomAccess403JSONResponse struct{ OverseerRefusedJSONResponse }
+
+func (response OverseerRemoveRoomAccess403JSONResponse) VisitOverseerRemoveRoomAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OverseerRemoveRoomAccess404JSONResponse struct{ RoomAccessNotFoundJSONResponse }
+
+func (response OverseerRemoveRoomAccess404JSONResponse) VisitOverseerRemoveRoomAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OverseerRemoveRoomAccess409JSONResponse struct {
+	IdentityIsRoomCreatorJSONResponse
+}
+
+func (response OverseerRemoveRoomAccess409JSONResponse) VisitOverseerRemoveRoomAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OverseerRemoveRoomAccessdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response OverseerRemoveRoomAccessdefaultJSONResponse) VisitOverseerRemoveRoomAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OverseerAllowRoomAccessRequestObject struct {
+	Id        RoomId    `json:"id"`
+	VisitorId VisitorId `json:"visitorId"`
+}
+
+type OverseerAllowRoomAccessResponseObject interface {
+	VisitOverseerAllowRoomAccessResponse(w http.ResponseWriter) error
+}
+
+type OverseerAllowRoomAccess204Response struct {
+}
+
+func (response OverseerAllowRoomAccess204Response) VisitOverseerAllowRoomAccessResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type OverseerAllowRoomAccess401JSONResponse struct{ VisitorRequiredJSONResponse }
+
+func (response OverseerAllowRoomAccess401JSONResponse) VisitOverseerAllowRoomAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OverseerAllowRoomAccess403JSONResponse struct{ OverseerRefusedJSONResponse }
+
+func (response OverseerAllowRoomAccess403JSONResponse) VisitOverseerAllowRoomAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OverseerAllowRoomAccess404JSONResponse struct{ RoomNotFoundJSONResponse }
+
+func (response OverseerAllowRoomAccess404JSONResponse) VisitOverseerAllowRoomAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OverseerAllowRoomAccessdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response OverseerAllowRoomAccessdefaultJSONResponse) VisitOverseerAllowRoomAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OverseerGetRoomLinkRequestObject struct {
+	Id RoomId `json:"id"`
+}
+
+type OverseerGetRoomLinkResponseObject interface {
+	VisitOverseerGetRoomLinkResponse(w http.ResponseWriter) error
+}
+
+type OverseerGetRoomLink200JSONResponse RoomLink
+
+func (response OverseerGetRoomLink200JSONResponse) VisitOverseerGetRoomLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OverseerGetRoomLink401JSONResponse struct{ VisitorRequiredJSONResponse }
+
+func (response OverseerGetRoomLink401JSONResponse) VisitOverseerGetRoomLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OverseerGetRoomLink403JSONResponse struct{ OverseerRefusedJSONResponse }
+
+func (response OverseerGetRoomLink403JSONResponse) VisitOverseerGetRoomLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OverseerGetRoomLink404JSONResponse struct{ RoomNotFoundJSONResponse }
+
+func (response OverseerGetRoomLink404JSONResponse) VisitOverseerGetRoomLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OverseerGetRoomLinkdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response OverseerGetRoomLinkdefaultJSONResponse) VisitOverseerGetRoomLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OverseerReplaceRoomLinkRequestObject struct {
+	Id RoomId `json:"id"`
+}
+
+type OverseerReplaceRoomLinkResponseObject interface {
+	VisitOverseerReplaceRoomLinkResponse(w http.ResponseWriter) error
+}
+
+type OverseerReplaceRoomLink200JSONResponse RoomLink
+
+func (response OverseerReplaceRoomLink200JSONResponse) VisitOverseerReplaceRoomLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OverseerReplaceRoomLink401JSONResponse struct{ VisitorRequiredJSONResponse }
+
+func (response OverseerReplaceRoomLink401JSONResponse) VisitOverseerReplaceRoomLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OverseerReplaceRoomLink403JSONResponse struct{ OverseerRefusedJSONResponse }
+
+func (response OverseerReplaceRoomLink403JSONResponse) VisitOverseerReplaceRoomLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OverseerReplaceRoomLink404JSONResponse struct{ RoomNotFoundJSONResponse }
+
+func (response OverseerReplaceRoomLink404JSONResponse) VisitOverseerReplaceRoomLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OverseerReplaceRoomLinkdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response OverseerReplaceRoomLinkdefaultJSONResponse) VisitOverseerReplaceRoomLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OverseerListRemovedPrivateRoomsRequestObject struct {
+}
+
+type OverseerListRemovedPrivateRoomsResponseObject interface {
+	VisitOverseerListRemovedPrivateRoomsResponse(w http.ResponseWriter) error
+}
+
+type OverseerListRemovedPrivateRooms200JSONResponse AdminRemovedPrivateRoomList
+
+func (response OverseerListRemovedPrivateRooms200JSONResponse) VisitOverseerListRemovedPrivateRoomsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OverseerListRemovedPrivateRooms401JSONResponse struct{ VisitorRequiredJSONResponse }
+
+func (response OverseerListRemovedPrivateRooms401JSONResponse) VisitOverseerListRemovedPrivateRoomsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OverseerListRemovedPrivateRooms403JSONResponse struct{ OverseerRefusedJSONResponse }
+
+func (response OverseerListRemovedPrivateRooms403JSONResponse) VisitOverseerListRemovedPrivateRoomsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OverseerListRemovedPrivateRoomsdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response OverseerListRemovedPrivateRoomsdefaultJSONResponse) VisitOverseerListRemovedPrivateRoomsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OverseerRestorePrivateRoomRequestObject struct {
+	Id RoomId `json:"id"`
+}
+
+type OverseerRestorePrivateRoomResponseObject interface {
+	VisitOverseerRestorePrivateRoomResponse(w http.ResponseWriter) error
+}
+
+type OverseerRestorePrivateRoom204Response struct {
+}
+
+func (response OverseerRestorePrivateRoom204Response) VisitOverseerRestorePrivateRoomResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type OverseerRestorePrivateRoom401JSONResponse struct{ VisitorRequiredJSONResponse }
+
+func (response OverseerRestorePrivateRoom401JSONResponse) VisitOverseerRestorePrivateRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OverseerRestorePrivateRoom403JSONResponse struct{ OverseerRefusedJSONResponse }
+
+func (response OverseerRestorePrivateRoom403JSONResponse) VisitOverseerRestorePrivateRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OverseerRestorePrivateRoom404JSONResponse struct {
+	RemovedRoomNotFoundJSONResponse
+}
+
+func (response OverseerRestorePrivateRoom404JSONResponse) VisitOverseerRestorePrivateRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OverseerRestorePrivateRoomdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response OverseerRestorePrivateRoomdefaultJSONResponse) VisitOverseerRestorePrivateRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListRemovedRoomsRequestObject struct {
+}
+
+type AdminListRemovedRoomsResponseObject interface {
+	VisitAdminListRemovedRoomsResponse(w http.ResponseWriter) error
+}
+
+type AdminListRemovedRooms200JSONResponse AdminRemovedRoomList
+
+func (response AdminListRemovedRooms200JSONResponse) VisitAdminListRemovedRoomsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListRemovedRooms401JSONResponse struct{ VisitorRequiredJSONResponse }
+
+func (response AdminListRemovedRooms401JSONResponse) VisitAdminListRemovedRoomsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListRemovedRooms403JSONResponse struct{ AdminRefusedJSONResponse }
+
+func (response AdminListRemovedRooms403JSONResponse) VisitAdminListRemovedRoomsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListRemovedRoomsdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response AdminListRemovedRoomsdefaultJSONResponse) VisitAdminListRemovedRoomsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRestoreRoomRequestObject struct {
+	Id   RoomId `json:"id"`
+	Body *AdminRestoreRoomJSONRequestBody
+}
+
+type AdminRestoreRoomResponseObject interface {
+	VisitAdminRestoreRoomResponse(w http.ResponseWriter) error
+}
+
+type AdminRestoreRoom200JSONResponse AdminRoom
+
+func (response AdminRestoreRoom200JSONResponse) VisitAdminRestoreRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRestoreRoom400JSONResponse struct{ InvalidNameJSONResponse }
+
+func (response AdminRestoreRoom400JSONResponse) VisitAdminRestoreRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRestoreRoom401JSONResponse struct{ VisitorRequiredJSONResponse }
+
+func (response AdminRestoreRoom401JSONResponse) VisitAdminRestoreRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRestoreRoom403JSONResponse struct{ AdminRefusedJSONResponse }
+
+func (response AdminRestoreRoom403JSONResponse) VisitAdminRestoreRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRestoreRoom404JSONResponse struct {
+	RemovedRoomNotFoundJSONResponse
+}
+
+func (response AdminRestoreRoom404JSONResponse) VisitAdminRestoreRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRestoreRoom409JSONResponse Error
+
+func (response AdminRestoreRoom409JSONResponse) VisitAdminRestoreRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRestoreRoomdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response AdminRestoreRoomdefaultJSONResponse) VisitAdminRestoreRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCreateRoomRequestObject struct {
+	Body *AdminCreateRoomJSONRequestBody
+}
+
+type AdminCreateRoomResponseObject interface {
+	VisitAdminCreateRoomResponse(w http.ResponseWriter) error
+}
+
+type AdminCreateRoom201JSONResponse AdminRoom
+
+func (response AdminCreateRoom201JSONResponse) VisitAdminCreateRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCreateRoom400JSONResponse struct{ InvalidNameJSONResponse }
+
+func (response AdminCreateRoom400JSONResponse) VisitAdminCreateRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCreateRoom401JSONResponse struct{ VisitorRequiredJSONResponse }
+
+func (response AdminCreateRoom401JSONResponse) VisitAdminCreateRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCreateRoom403JSONResponse struct{ AdminRefusedJSONResponse }
+
+func (response AdminCreateRoom403JSONResponse) VisitAdminCreateRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCreateRoom409JSONResponse Error
+
+func (response AdminCreateRoom409JSONResponse) VisitAdminCreateRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCreateRoomdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response AdminCreateRoomdefaultJSONResponse) VisitAdminCreateRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRemoveRoomRequestObject struct {
+	Id RoomId `json:"id"`
+}
+
+type AdminRemoveRoomResponseObject interface {
+	VisitAdminRemoveRoomResponse(w http.ResponseWriter) error
+}
+
+type AdminRemoveRoom204Response struct {
+}
+
+func (response AdminRemoveRoom204Response) VisitAdminRemoveRoomResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type AdminRemoveRoom401JSONResponse struct{ VisitorRequiredJSONResponse }
+
+func (response AdminRemoveRoom401JSONResponse) VisitAdminRemoveRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRemoveRoom403JSONResponse struct{ AdminRefusedJSONResponse }
+
+func (response AdminRemoveRoom403JSONResponse) VisitAdminRemoveRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRemoveRoom404JSONResponse struct{ RoomNotFoundJSONResponse }
+
+func (response AdminRemoveRoom404JSONResponse) VisitAdminRemoveRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRemoveRoomdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response AdminRemoveRoomdefaultJSONResponse) VisitAdminRemoveRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRenameRoomRequestObject struct {
+	Id   RoomId `json:"id"`
+	Body *AdminRenameRoomJSONRequestBody
+}
+
+type AdminRenameRoomResponseObject interface {
+	VisitAdminRenameRoomResponse(w http.ResponseWriter) error
+}
+
+type AdminRenameRoom200JSONResponse AdminRoom
+
+func (response AdminRenameRoom200JSONResponse) VisitAdminRenameRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRenameRoom400JSONResponse struct{ InvalidNameJSONResponse }
+
+func (response AdminRenameRoom400JSONResponse) VisitAdminRenameRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRenameRoom401JSONResponse struct{ VisitorRequiredJSONResponse }
+
+func (response AdminRenameRoom401JSONResponse) VisitAdminRenameRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRenameRoom403JSONResponse struct{ AdminRefusedJSONResponse }
+
+func (response AdminRenameRoom403JSONResponse) VisitAdminRenameRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRenameRoom404JSONResponse struct{ RoomNotFoundJSONResponse }
+
+func (response AdminRenameRoom404JSONResponse) VisitAdminRenameRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRenameRoom409JSONResponse Error
+
+func (response AdminRenameRoom409JSONResponse) VisitAdminRenameRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRenameRoomdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response AdminRenameRoomdefaultJSONResponse) VisitAdminRenameRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type EnterRequestObject struct {
 	Body *EnterJSONRequestBody
 }
@@ -14053,6 +26535,243 @@ func (response SetMyColourdefaultJSONResponse) VisitSetMyColourResponse(w http.R
 	return err
 }
 
+type EnterByRoomLinkRequestObject struct {
+	Body *EnterByRoomLinkJSONRequestBody
+}
+
+type EnterByRoomLinkResponseObject interface {
+	VisitEnterByRoomLinkResponse(w http.ResponseWriter) error
+}
+
+type EnterByRoomLink201ResponseHeaders struct {
+	SetCookie string
+}
+
+type EnterByRoomLink201JSONResponse struct {
+	Body    RoomEntry
+	Headers EnterByRoomLink201ResponseHeaders
+}
+
+func (response EnterByRoomLink201JSONResponse) VisitEnterByRoomLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Set-Cookie", fmt.Sprint(response.Headers.SetCookie))
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EnterByRoomLink400JSONResponse struct{ InvalidNameJSONResponse }
+
+func (response EnterByRoomLink400JSONResponse) VisitEnterByRoomLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EnterByRoomLink403JSONResponse struct{ InvalidRoomLinkJSONResponse }
+
+func (response EnterByRoomLink403JSONResponse) VisitEnterByRoomLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EnterByRoomLink429JSONResponse struct{ EntryRateLimitedJSONResponse }
+
+func (response EnterByRoomLink429JSONResponse) VisitEnterByRoomLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EnterByRoomLinkdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response EnterByRoomLinkdefaultJSONResponse) VisitEnterByRoomLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OpenRoomLinkRequestObject struct {
+	Body *OpenRoomLinkJSONRequestBody
+}
+
+type OpenRoomLinkResponseObject interface {
+	VisitOpenRoomLinkResponse(w http.ResponseWriter) error
+}
+
+type OpenRoomLink200JSONResponse Room
+
+func (response OpenRoomLink200JSONResponse) VisitOpenRoomLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OpenRoomLink401JSONResponse struct{ VisitorRequiredJSONResponse }
+
+func (response OpenRoomLink401JSONResponse) VisitOpenRoomLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OpenRoomLink403JSONResponse Error
+
+func (response OpenRoomLink403JSONResponse) VisitOpenRoomLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OpenRoomLink429JSONResponse struct{ EntryRateLimitedJSONResponse }
+
+func (response OpenRoomLink429JSONResponse) VisitOpenRoomLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OpenRoomLinkdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response OpenRoomLinkdefaultJSONResponse) VisitOpenRoomLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewRoomLinkRequestObject struct {
+	Body *PreviewRoomLinkJSONRequestBody
+}
+
+type PreviewRoomLinkResponseObject interface {
+	VisitPreviewRoomLinkResponse(w http.ResponseWriter) error
+}
+
+type PreviewRoomLink200JSONResponse RoomLinkPreview
+
+func (response PreviewRoomLink200JSONResponse) VisitPreviewRoomLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewRoomLink403JSONResponse struct{ InvalidRoomLinkJSONResponse }
+
+func (response PreviewRoomLink403JSONResponse) VisitPreviewRoomLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewRoomLink429JSONResponse struct{ EntryRateLimitedJSONResponse }
+
+func (response PreviewRoomLink429JSONResponse) VisitPreviewRoomLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewRoomLinkdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response PreviewRoomLinkdefaultJSONResponse) VisitPreviewRoomLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListRoomsRequestObject struct {
 }
 
@@ -14094,6 +26813,699 @@ type ListRoomsdefaultJSONResponse struct {
 }
 
 func (response ListRoomsdefaultJSONResponse) VisitListRoomsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePrivateRoomRequestObject struct {
+	Body *CreatePrivateRoomJSONRequestBody
+}
+
+type CreatePrivateRoomResponseObject interface {
+	VisitCreatePrivateRoomResponse(w http.ResponseWriter) error
+}
+
+type CreatePrivateRoom201JSONResponse CreatedPrivateRoom
+
+func (response CreatePrivateRoom201JSONResponse) VisitCreatePrivateRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePrivateRoom400JSONResponse struct{ InvalidNameJSONResponse }
+
+func (response CreatePrivateRoom400JSONResponse) VisitCreatePrivateRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePrivateRoom401JSONResponse struct{ VisitorRequiredJSONResponse }
+
+func (response CreatePrivateRoom401JSONResponse) VisitCreatePrivateRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePrivateRoom403JSONResponse Error
+
+func (response CreatePrivateRoom403JSONResponse) VisitCreatePrivateRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePrivateRoom409JSONResponse Error
+
+func (response CreatePrivateRoom409JSONResponse) VisitCreatePrivateRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePrivateRoomdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response CreatePrivateRoomdefaultJSONResponse) VisitCreatePrivateRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type WipeRoomRequestObject struct {
+	Id RoomId `json:"id"`
+}
+
+type WipeRoomResponseObject interface {
+	VisitWipeRoomResponse(w http.ResponseWriter) error
+}
+
+type WipeRoom204Response struct {
+}
+
+func (response WipeRoom204Response) VisitWipeRoomResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type WipeRoom401JSONResponse struct{ VisitorRequiredJSONResponse }
+
+func (response WipeRoom401JSONResponse) VisitWipeRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type WipeRoom403JSONResponse struct{ NotRoomCreatorJSONResponse }
+
+func (response WipeRoom403JSONResponse) VisitWipeRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type WipeRoom404JSONResponse struct{ RoomNotFoundJSONResponse }
+
+func (response WipeRoom404JSONResponse) VisitWipeRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type WipeRoomdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response WipeRoomdefaultJSONResponse) VisitWipeRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRoomAccessRequestObject struct {
+	Id RoomId `json:"id"`
+}
+
+type ListRoomAccessResponseObject interface {
+	VisitListRoomAccessResponse(w http.ResponseWriter) error
+}
+
+type ListRoomAccess200JSONResponse RoomAccessList
+
+func (response ListRoomAccess200JSONResponse) VisitListRoomAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRoomAccess401JSONResponse struct{ VisitorRequiredJSONResponse }
+
+func (response ListRoomAccess401JSONResponse) VisitListRoomAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRoomAccess403JSONResponse struct{ NotRoomCreatorJSONResponse }
+
+func (response ListRoomAccess403JSONResponse) VisitListRoomAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRoomAccess404JSONResponse struct{ RoomNotFoundJSONResponse }
+
+func (response ListRoomAccess404JSONResponse) VisitListRoomAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRoomAccessdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ListRoomAccessdefaultJSONResponse) VisitListRoomAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveRoomAccessRequestObject struct {
+	Id        RoomId    `json:"id"`
+	VisitorId VisitorId `json:"visitorId"`
+}
+
+type RemoveRoomAccessResponseObject interface {
+	VisitRemoveRoomAccessResponse(w http.ResponseWriter) error
+}
+
+type RemoveRoomAccess204Response struct {
+}
+
+func (response RemoveRoomAccess204Response) VisitRemoveRoomAccessResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RemoveRoomAccess401JSONResponse struct{ VisitorRequiredJSONResponse }
+
+func (response RemoveRoomAccess401JSONResponse) VisitRemoveRoomAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveRoomAccess403JSONResponse struct{ NotRoomCreatorJSONResponse }
+
+func (response RemoveRoomAccess403JSONResponse) VisitRemoveRoomAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveRoomAccess404JSONResponse struct{ RoomAccessNotFoundJSONResponse }
+
+func (response RemoveRoomAccess404JSONResponse) VisitRemoveRoomAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveRoomAccess409JSONResponse struct {
+	IdentityIsRoomCreatorJSONResponse
+}
+
+func (response RemoveRoomAccess409JSONResponse) VisitRemoveRoomAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveRoomAccessdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response RemoveRoomAccessdefaultJSONResponse) VisitRemoveRoomAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AllowRoomAccessRequestObject struct {
+	Id        RoomId    `json:"id"`
+	VisitorId VisitorId `json:"visitorId"`
+}
+
+type AllowRoomAccessResponseObject interface {
+	VisitAllowRoomAccessResponse(w http.ResponseWriter) error
+}
+
+type AllowRoomAccess204Response struct {
+}
+
+func (response AllowRoomAccess204Response) VisitAllowRoomAccessResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type AllowRoomAccess401JSONResponse struct{ VisitorRequiredJSONResponse }
+
+func (response AllowRoomAccess401JSONResponse) VisitAllowRoomAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AllowRoomAccess403JSONResponse struct{ NotRoomCreatorJSONResponse }
+
+func (response AllowRoomAccess403JSONResponse) VisitAllowRoomAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AllowRoomAccess404JSONResponse struct{ RoomNotFoundJSONResponse }
+
+func (response AllowRoomAccess404JSONResponse) VisitAllowRoomAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AllowRoomAccessdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response AllowRoomAccessdefaultJSONResponse) VisitAllowRoomAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type KnockRequestObject struct {
+	Id   RoomId `json:"id"`
+	Body *KnockJSONRequestBody
+}
+
+type KnockResponseObject interface {
+	VisitKnockResponse(w http.ResponseWriter) error
+}
+
+type Knock204Response struct {
+}
+
+func (response Knock204Response) VisitKnockResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type Knock400JSONResponse Error
+
+func (response Knock400JSONResponse) VisitKnockResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type Knock401JSONResponse struct{ VisitorRequiredJSONResponse }
+
+func (response Knock401JSONResponse) VisitKnockResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type Knock404JSONResponse struct{ RoomNotFoundJSONResponse }
+
+func (response Knock404JSONResponse) VisitKnockResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type Knock409JSONResponse Error
+
+func (response Knock409JSONResponse) VisitKnockResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type Knock429ResponseHeaders struct {
+	RetryAfter int
+}
+
+type Knock429JSONResponse struct {
+	Body    Error
+	Headers Knock429ResponseHeaders
+}
+
+func (response Knock429JSONResponse) VisitKnockResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Retry-After", fmt.Sprint(response.Headers.RetryAfter))
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type KnockdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response KnockdefaultJSONResponse) VisitKnockResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRoomLinkRequestObject struct {
+	Id RoomId `json:"id"`
+}
+
+type GetRoomLinkResponseObject interface {
+	VisitGetRoomLinkResponse(w http.ResponseWriter) error
+}
+
+type GetRoomLink200JSONResponse RoomLink
+
+func (response GetRoomLink200JSONResponse) VisitGetRoomLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRoomLink401JSONResponse struct{ VisitorRequiredJSONResponse }
+
+func (response GetRoomLink401JSONResponse) VisitGetRoomLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRoomLink403JSONResponse struct{ NotRoomCreatorJSONResponse }
+
+func (response GetRoomLink403JSONResponse) VisitGetRoomLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRoomLink404JSONResponse struct{ RoomNotFoundJSONResponse }
+
+func (response GetRoomLink404JSONResponse) VisitGetRoomLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRoomLinkdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetRoomLinkdefaultJSONResponse) VisitGetRoomLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceRoomLinkRequestObject struct {
+	Id RoomId `json:"id"`
+}
+
+type ReplaceRoomLinkResponseObject interface {
+	VisitReplaceRoomLinkResponse(w http.ResponseWriter) error
+}
+
+type ReplaceRoomLink200JSONResponse RoomLink
+
+func (response ReplaceRoomLink200JSONResponse) VisitReplaceRoomLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceRoomLink401JSONResponse struct{ VisitorRequiredJSONResponse }
+
+func (response ReplaceRoomLink401JSONResponse) VisitReplaceRoomLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceRoomLink403JSONResponse struct{ NotRoomCreatorJSONResponse }
+
+func (response ReplaceRoomLink403JSONResponse) VisitReplaceRoomLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceRoomLink404JSONResponse struct{ RoomNotFoundJSONResponse }
+
+func (response ReplaceRoomLink404JSONResponse) VisitReplaceRoomLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceRoomLinkdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ReplaceRoomLinkdefaultJSONResponse) VisitReplaceRoomLinkResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -14314,6 +27726,407 @@ type PostMessagedefaultJSONResponse struct {
 }
 
 func (response PostMessagedefaultJSONResponse) VisitPostMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteMessageRequestObject struct {
+	Id        RoomId    `json:"id"`
+	MessageId MessageId `json:"messageId"`
+}
+
+type DeleteMessageResponseObject interface {
+	VisitDeleteMessageResponse(w http.ResponseWriter) error
+}
+
+type DeleteMessage200JSONResponse Message
+
+func (response DeleteMessage200JSONResponse) VisitDeleteMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteMessage401JSONResponse struct{ VisitorRequiredJSONResponse }
+
+func (response DeleteMessage401JSONResponse) VisitDeleteMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteMessage403JSONResponse Error
+
+func (response DeleteMessage403JSONResponse) VisitDeleteMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteMessage404JSONResponse Error
+
+func (response DeleteMessage404JSONResponse) VisitDeleteMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteMessagedefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response DeleteMessagedefaultJSONResponse) VisitDeleteMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EditMessageRequestObject struct {
+	Id        RoomId    `json:"id"`
+	MessageId MessageId `json:"messageId"`
+	Body      *EditMessageJSONRequestBody
+}
+
+type EditMessageResponseObject interface {
+	VisitEditMessageResponse(w http.ResponseWriter) error
+}
+
+type EditMessage200JSONResponse Message
+
+func (response EditMessage200JSONResponse) VisitEditMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EditMessage400JSONResponse Error
+
+func (response EditMessage400JSONResponse) VisitEditMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EditMessage401JSONResponse struct{ VisitorRequiredJSONResponse }
+
+func (response EditMessage401JSONResponse) VisitEditMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EditMessage403JSONResponse Error
+
+func (response EditMessage403JSONResponse) VisitEditMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EditMessage404JSONResponse Error
+
+func (response EditMessage404JSONResponse) VisitEditMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EditMessage409JSONResponse Error
+
+func (response EditMessage409JSONResponse) VisitEditMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EditMessagedefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response EditMessagedefaultJSONResponse) VisitEditMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveReactionRequestObject struct {
+	Id        RoomId    `json:"id"`
+	MessageId MessageId `json:"messageId"`
+	Reaction  Reaction  `json:"reaction"`
+}
+
+type RemoveReactionResponseObject interface {
+	VisitRemoveReactionResponse(w http.ResponseWriter) error
+}
+
+type RemoveReaction200JSONResponse Message
+
+func (response RemoveReaction200JSONResponse) VisitRemoveReactionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveReaction400JSONResponse Error
+
+func (response RemoveReaction400JSONResponse) VisitRemoveReactionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveReaction401JSONResponse struct{ VisitorRequiredJSONResponse }
+
+func (response RemoveReaction401JSONResponse) VisitRemoveReactionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveReaction404JSONResponse Error
+
+func (response RemoveReaction404JSONResponse) VisitRemoveReactionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveReaction429JSONResponse Error
+
+func (response RemoveReaction429JSONResponse) VisitRemoveReactionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveReactiondefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response RemoveReactiondefaultJSONResponse) VisitRemoveReactionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddReactionRequestObject struct {
+	Id        RoomId    `json:"id"`
+	MessageId MessageId `json:"messageId"`
+	Reaction  Reaction  `json:"reaction"`
+}
+
+type AddReactionResponseObject interface {
+	VisitAddReactionResponse(w http.ResponseWriter) error
+}
+
+type AddReaction200JSONResponse Message
+
+func (response AddReaction200JSONResponse) VisitAddReactionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddReaction400JSONResponse Error
+
+func (response AddReaction400JSONResponse) VisitAddReactionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddReaction401JSONResponse struct{ VisitorRequiredJSONResponse }
+
+func (response AddReaction401JSONResponse) VisitAddReactionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddReaction404JSONResponse Error
+
+func (response AddReaction404JSONResponse) VisitAddReactionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddReaction409JSONResponse Error
+
+func (response AddReaction409JSONResponse) VisitAddReactionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddReaction429JSONResponse Error
+
+func (response AddReaction429JSONResponse) VisitAddReactionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddReactiondefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response AddReactiondefaultJSONResponse) VisitAddReactionResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -14594,6 +28407,9 @@ func (response GetReadinessdefaultJSONResponse) VisitGetReadinessResponse(w http
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// OpenAccessLink Gain server access with the access link.
+	// (POST /api/access-link/open)
+	OpenAccessLink(ctx context.Context, request OpenAccessLinkRequestObject) (OpenAccessLinkResponseObject, error)
 	// BeginAuthentication Begin discoverable passkey sign-in.
 	// (POST /api/accounts/authentication/begin)
 	BeginAuthentication(ctx context.Context, request BeginAuthenticationRequestObject) (BeginAuthenticationResponseObject, error)
@@ -14681,6 +28497,75 @@ type StrictServerInterface interface {
 	// ResendSignInRequest Resend a pending link notification.
 	// (POST /api/accounts/signin-requests/{requestId}/resend)
 	ResendSignInRequest(ctx context.Context, request ResendSignInRequestRequestObject) (ResendSignInRequestResponseObject, error)
+	// AdminListAccounts List accounts.
+	// (GET /api/admin/accounts)
+	AdminListAccounts(ctx context.Context, request AdminListAccountsRequestObject) (AdminListAccountsResponseObject, error)
+	// AdminDisableAccount Disable an account, permanently.
+	// (POST /api/admin/accounts/{accountId}/disable)
+	AdminDisableAccount(ctx context.Context, request AdminDisableAccountRequestObject) (AdminDisableAccountResponseObject, error)
+	// AdminDisallowPrivateRooms Stop an account creating private rooms.
+	// (DELETE /api/admin/accounts/{accountId}/private-rooms)
+	AdminDisallowPrivateRooms(ctx context.Context, request AdminDisallowPrivateRoomsRequestObject) (AdminDisallowPrivateRoomsResponseObject, error)
+	// AdminAllowPrivateRooms Allow an account to create private rooms.
+	// (PUT /api/admin/accounts/{accountId}/private-rooms)
+	AdminAllowPrivateRooms(ctx context.Context, request AdminAllowPrivateRoomsRequestObject) (AdminAllowPrivateRoomsResponseObject, error)
+	// AdminListInvitations List account invitations.
+	// (GET /api/admin/invitations)
+	AdminListInvitations(ctx context.Context, request AdminListInvitationsRequestObject) (AdminListInvitationsResponseObject, error)
+	// AdminCreateInvitation Create an account invitation.
+	// (POST /api/admin/invitations)
+	AdminCreateInvitation(ctx context.Context, request AdminCreateInvitationRequestObject) (AdminCreateInvitationResponseObject, error)
+	// AdminRevokeInvitation Revoke an account invitation.
+	// (DELETE /api/admin/invitations/{invitationId})
+	AdminRevokeInvitation(ctx context.Context, request AdminRevokeInvitationRequestObject) (AdminRevokeInvitationResponseObject, error)
+	// AdminGetAccessLink Read the access link.
+	// (GET /api/admin/link)
+	AdminGetAccessLink(ctx context.Context, request AdminGetAccessLinkRequestObject) (AdminGetAccessLinkResponseObject, error)
+	// AdminRotateAccessLink Replace the access link.
+	// (POST /api/admin/link/rotate)
+	AdminRotateAccessLink(ctx context.Context, request AdminRotateAccessLinkRequestObject) (AdminRotateAccessLinkResponseObject, error)
+	// OverseerListPrivateRooms List every private room.
+	// (GET /api/admin/private-rooms)
+	OverseerListPrivateRooms(ctx context.Context, request OverseerListPrivateRoomsRequestObject) (OverseerListPrivateRoomsResponseObject, error)
+	// OverseerRemovePrivateRoom Remove a private room, restorably.
+	// (DELETE /api/admin/private-rooms/{id})
+	OverseerRemovePrivateRoom(ctx context.Context, request OverseerRemovePrivateRoomRequestObject) (OverseerRemovePrivateRoomResponseObject, error)
+	// OverseerTakeRoomAccess Take room access to any private room.
+	// (POST /api/admin/private-rooms/{id}/access)
+	OverseerTakeRoomAccess(ctx context.Context, request OverseerTakeRoomAccessRequestObject) (OverseerTakeRoomAccessResponseObject, error)
+	// OverseerRemoveRoomAccess Remove one identity's room access to any private room.
+	// (DELETE /api/admin/private-rooms/{id}/access/{visitorId})
+	OverseerRemoveRoomAccess(ctx context.Context, request OverseerRemoveRoomAccessRequestObject) (OverseerRemoveRoomAccessResponseObject, error)
+	// OverseerAllowRoomAccess Allow a blocked identity into any private room again.
+	// (DELETE /api/admin/private-rooms/{id}/blocked/{visitorId})
+	OverseerAllowRoomAccess(ctx context.Context, request OverseerAllowRoomAccessRequestObject) (OverseerAllowRoomAccessResponseObject, error)
+	// OverseerGetRoomLink Read any private room's room link.
+	// (GET /api/admin/private-rooms/{id}/link)
+	OverseerGetRoomLink(ctx context.Context, request OverseerGetRoomLinkRequestObject) (OverseerGetRoomLinkResponseObject, error)
+	// OverseerReplaceRoomLink Replace any private room's room link.
+	// (POST /api/admin/private-rooms/{id}/link)
+	OverseerReplaceRoomLink(ctx context.Context, request OverseerReplaceRoomLinkRequestObject) (OverseerReplaceRoomLinkResponseObject, error)
+	// OverseerListRemovedPrivateRooms List removed private rooms.
+	// (GET /api/admin/removed-private-rooms)
+	OverseerListRemovedPrivateRooms(ctx context.Context, request OverseerListRemovedPrivateRoomsRequestObject) (OverseerListRemovedPrivateRoomsResponseObject, error)
+	// OverseerRestorePrivateRoom Restore a removed private room.
+	// (POST /api/admin/removed-private-rooms/{id}/restore)
+	OverseerRestorePrivateRoom(ctx context.Context, request OverseerRestorePrivateRoomRequestObject) (OverseerRestorePrivateRoomResponseObject, error)
+	// AdminListRemovedRooms List removed ordinary rooms.
+	// (GET /api/admin/removed-rooms)
+	AdminListRemovedRooms(ctx context.Context, request AdminListRemovedRoomsRequestObject) (AdminListRemovedRoomsResponseObject, error)
+	// AdminRestoreRoom Restore a removed ordinary room.
+	// (POST /api/admin/removed-rooms/{id}/restore)
+	AdminRestoreRoom(ctx context.Context, request AdminRestoreRoomRequestObject) (AdminRestoreRoomResponseObject, error)
+	// AdminCreateRoom Create an ordinary room.
+	// (POST /api/admin/rooms)
+	AdminCreateRoom(ctx context.Context, request AdminCreateRoomRequestObject) (AdminCreateRoomResponseObject, error)
+	// AdminRemoveRoom Remove an ordinary room, restorably.
+	// (DELETE /api/admin/rooms/{id})
+	AdminRemoveRoom(ctx context.Context, request AdminRemoveRoomRequestObject) (AdminRemoveRoomResponseObject, error)
+	// AdminRenameRoom Rename an ordinary room.
+	// (PATCH /api/admin/rooms/{id})
+	AdminRenameRoom(ctx context.Context, request AdminRenameRoomRequestObject) (AdminRenameRoomResponseObject, error)
 	// Enter Enter with the access link's secret and a name.
 	// (POST /api/enter)
 	Enter(ctx context.Context, request EnterRequestObject) (EnterResponseObject, error)
@@ -14693,15 +28578,60 @@ type StrictServerInterface interface {
 	// SetMyColour Save the current visitor's colour.
 	// (PUT /api/me/colour)
 	SetMyColour(ctx context.Context, request SetMyColourRequestObject) (SetMyColourResponseObject, error)
-	// ListRooms List every room with its occupancy.
+	// EnterByRoomLink Enter as a room guest with a room link's secret and a name.
+	// (POST /api/room-links/enter)
+	EnterByRoomLink(ctx context.Context, request EnterByRoomLinkRequestObject) (EnterByRoomLinkResponseObject, error)
+	// OpenRoomLink Gain room access with a room link.
+	// (POST /api/room-links/open)
+	OpenRoomLink(ctx context.Context, request OpenRoomLinkRequestObject) (OpenRoomLinkResponseObject, error)
+	// PreviewRoomLink Read the name of a room link's private room.
+	// (POST /api/room-links/preview)
+	PreviewRoomLink(ctx context.Context, request PreviewRoomLinkRequestObject) (PreviewRoomLinkResponseObject, error)
+	// ListRooms List the rooms open to the caller, with their occupancy.
 	// (GET /api/rooms)
 	ListRooms(ctx context.Context, request ListRoomsRequestObject) (ListRoomsResponseObject, error)
+	// CreatePrivateRoom Create a private room.
+	// (POST /api/rooms)
+	CreatePrivateRoom(ctx context.Context, request CreatePrivateRoomRequestObject) (CreatePrivateRoomResponseObject, error)
+	// WipeRoom Wipe a private room.
+	// (DELETE /api/rooms/{id})
+	WipeRoom(ctx context.Context, request WipeRoomRequestObject) (WipeRoomResponseObject, error)
+	// ListRoomAccess List who has room access to a private room, and who is blocked.
+	// (GET /api/rooms/{id}/access)
+	ListRoomAccess(ctx context.Context, request ListRoomAccessRequestObject) (ListRoomAccessResponseObject, error)
+	// RemoveRoomAccess Remove one identity's room access and block it.
+	// (DELETE /api/rooms/{id}/access/{visitorId})
+	RemoveRoomAccess(ctx context.Context, request RemoveRoomAccessRequestObject) (RemoveRoomAccessResponseObject, error)
+	// AllowRoomAccess Allow a blocked identity into a private room again.
+	// (DELETE /api/rooms/{id}/blocked/{visitorId})
+	AllowRoomAccess(ctx context.Context, request AllowRoomAccessRequestObject) (AllowRoomAccessResponseObject, error)
+	// Knock Call someone into this room's voice.
+	// (POST /api/rooms/{id}/knock)
+	Knock(ctx context.Context, request KnockRequestObject) (KnockResponseObject, error)
+	// GetRoomLink Read a private room's room link.
+	// (GET /api/rooms/{id}/link)
+	GetRoomLink(ctx context.Context, request GetRoomLinkRequestObject) (GetRoomLinkResponseObject, error)
+	// ReplaceRoomLink Replace a private room's room link.
+	// (POST /api/rooms/{id}/link)
+	ReplaceRoomLink(ctx context.Context, request ReplaceRoomLinkRequestObject) (ReplaceRoomLinkResponseObject, error)
 	// ListMessages Read a page of a room's chat.
 	// (GET /api/rooms/{id}/messages)
 	ListMessages(ctx context.Context, request ListMessagesRequestObject) (ListMessagesResponseObject, error)
 	// PostMessage Post a message in a room's chat.
 	// (POST /api/rooms/{id}/messages)
 	PostMessage(ctx context.Context, request PostMessageRequestObject) (PostMessageResponseObject, error)
+	// DeleteMessage Delete your message.
+	// (DELETE /api/rooms/{id}/messages/{messageId})
+	DeleteMessage(ctx context.Context, request DeleteMessageRequestObject) (DeleteMessageResponseObject, error)
+	// EditMessage Change the text of your message.
+	// (PATCH /api/rooms/{id}/messages/{messageId})
+	EditMessage(ctx context.Context, request EditMessageRequestObject) (EditMessageResponseObject, error)
+	// RemoveReaction Take back your reaction.
+	// (DELETE /api/rooms/{id}/messages/{messageId}/reactions/{reaction})
+	RemoveReaction(ctx context.Context, request RemoveReactionRequestObject) (RemoveReactionResponseObject, error)
+	// AddReaction Give a reaction to a message.
+	// (PUT /api/rooms/{id}/messages/{messageId}/reactions/{reaction})
+	AddReaction(ctx context.Context, request AddReactionRequestObject) (AddReactionResponseObject, error)
 	// JoinVoice Join a room's voice.
 	// (POST /api/rooms/{id}/voice)
 	JoinVoice(ctx context.Context, request JoinVoiceRequestObject) (JoinVoiceResponseObject, error)
@@ -14753,6 +28683,37 @@ type strictHandler struct {
 	ssi         StrictServerInterface
 	middlewares []StrictMiddlewareFunc
 	options     StrictHTTPServerOptions
+}
+
+// OpenAccessLink operation middleware
+func (sh *strictHandler) OpenAccessLink(w http.ResponseWriter, r *http.Request) {
+	var request OpenAccessLinkRequestObject
+
+	var body OpenAccessLinkJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.OpenAccessLink(ctx, request.(OpenAccessLinkRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "OpenAccessLink")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(OpenAccessLinkResponseObject); ok {
+		if err := validResponse.VisitOpenAccessLinkResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
 }
 
 // BeginAuthentication operation middleware
@@ -15624,6 +29585,612 @@ func (sh *strictHandler) ResendSignInRequest(w http.ResponseWriter, r *http.Requ
 	}
 }
 
+// AdminListAccounts operation middleware
+func (sh *strictHandler) AdminListAccounts(w http.ResponseWriter, r *http.Request) {
+	var request AdminListAccountsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminListAccounts(ctx, request.(AdminListAccountsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminListAccounts")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminListAccountsResponseObject); ok {
+		if err := validResponse.VisitAdminListAccountsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminDisableAccount operation middleware
+func (sh *strictHandler) AdminDisableAccount(w http.ResponseWriter, r *http.Request, accountId string) {
+	var request AdminDisableAccountRequestObject
+
+	request.AccountId = accountId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminDisableAccount(ctx, request.(AdminDisableAccountRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminDisableAccount")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminDisableAccountResponseObject); ok {
+		if err := validResponse.VisitAdminDisableAccountResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminDisallowPrivateRooms operation middleware
+func (sh *strictHandler) AdminDisallowPrivateRooms(w http.ResponseWriter, r *http.Request, accountId string) {
+	var request AdminDisallowPrivateRoomsRequestObject
+
+	request.AccountId = accountId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminDisallowPrivateRooms(ctx, request.(AdminDisallowPrivateRoomsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminDisallowPrivateRooms")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminDisallowPrivateRoomsResponseObject); ok {
+		if err := validResponse.VisitAdminDisallowPrivateRoomsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminAllowPrivateRooms operation middleware
+func (sh *strictHandler) AdminAllowPrivateRooms(w http.ResponseWriter, r *http.Request, accountId string) {
+	var request AdminAllowPrivateRoomsRequestObject
+
+	request.AccountId = accountId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminAllowPrivateRooms(ctx, request.(AdminAllowPrivateRoomsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminAllowPrivateRooms")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminAllowPrivateRoomsResponseObject); ok {
+		if err := validResponse.VisitAdminAllowPrivateRoomsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminListInvitations operation middleware
+func (sh *strictHandler) AdminListInvitations(w http.ResponseWriter, r *http.Request) {
+	var request AdminListInvitationsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminListInvitations(ctx, request.(AdminListInvitationsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminListInvitations")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminListInvitationsResponseObject); ok {
+		if err := validResponse.VisitAdminListInvitationsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminCreateInvitation operation middleware
+func (sh *strictHandler) AdminCreateInvitation(w http.ResponseWriter, r *http.Request) {
+	var request AdminCreateInvitationRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminCreateInvitation(ctx, request.(AdminCreateInvitationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminCreateInvitation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminCreateInvitationResponseObject); ok {
+		if err := validResponse.VisitAdminCreateInvitationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminRevokeInvitation operation middleware
+func (sh *strictHandler) AdminRevokeInvitation(w http.ResponseWriter, r *http.Request, invitationId string) {
+	var request AdminRevokeInvitationRequestObject
+
+	request.InvitationId = invitationId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminRevokeInvitation(ctx, request.(AdminRevokeInvitationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminRevokeInvitation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminRevokeInvitationResponseObject); ok {
+		if err := validResponse.VisitAdminRevokeInvitationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminGetAccessLink operation middleware
+func (sh *strictHandler) AdminGetAccessLink(w http.ResponseWriter, r *http.Request) {
+	var request AdminGetAccessLinkRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminGetAccessLink(ctx, request.(AdminGetAccessLinkRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminGetAccessLink")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminGetAccessLinkResponseObject); ok {
+		if err := validResponse.VisitAdminGetAccessLinkResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminRotateAccessLink operation middleware
+func (sh *strictHandler) AdminRotateAccessLink(w http.ResponseWriter, r *http.Request) {
+	var request AdminRotateAccessLinkRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminRotateAccessLink(ctx, request.(AdminRotateAccessLinkRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminRotateAccessLink")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminRotateAccessLinkResponseObject); ok {
+		if err := validResponse.VisitAdminRotateAccessLinkResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// OverseerListPrivateRooms operation middleware
+func (sh *strictHandler) OverseerListPrivateRooms(w http.ResponseWriter, r *http.Request) {
+	var request OverseerListPrivateRoomsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.OverseerListPrivateRooms(ctx, request.(OverseerListPrivateRoomsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "OverseerListPrivateRooms")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(OverseerListPrivateRoomsResponseObject); ok {
+		if err := validResponse.VisitOverseerListPrivateRoomsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// OverseerRemovePrivateRoom operation middleware
+func (sh *strictHandler) OverseerRemovePrivateRoom(w http.ResponseWriter, r *http.Request, id RoomId) {
+	var request OverseerRemovePrivateRoomRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.OverseerRemovePrivateRoom(ctx, request.(OverseerRemovePrivateRoomRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "OverseerRemovePrivateRoom")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(OverseerRemovePrivateRoomResponseObject); ok {
+		if err := validResponse.VisitOverseerRemovePrivateRoomResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// OverseerTakeRoomAccess operation middleware
+func (sh *strictHandler) OverseerTakeRoomAccess(w http.ResponseWriter, r *http.Request, id RoomId) {
+	var request OverseerTakeRoomAccessRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.OverseerTakeRoomAccess(ctx, request.(OverseerTakeRoomAccessRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "OverseerTakeRoomAccess")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(OverseerTakeRoomAccessResponseObject); ok {
+		if err := validResponse.VisitOverseerTakeRoomAccessResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// OverseerRemoveRoomAccess operation middleware
+func (sh *strictHandler) OverseerRemoveRoomAccess(w http.ResponseWriter, r *http.Request, id RoomId, visitorId VisitorId) {
+	var request OverseerRemoveRoomAccessRequestObject
+
+	request.Id = id
+	request.VisitorId = visitorId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.OverseerRemoveRoomAccess(ctx, request.(OverseerRemoveRoomAccessRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "OverseerRemoveRoomAccess")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(OverseerRemoveRoomAccessResponseObject); ok {
+		if err := validResponse.VisitOverseerRemoveRoomAccessResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// OverseerAllowRoomAccess operation middleware
+func (sh *strictHandler) OverseerAllowRoomAccess(w http.ResponseWriter, r *http.Request, id RoomId, visitorId VisitorId) {
+	var request OverseerAllowRoomAccessRequestObject
+
+	request.Id = id
+	request.VisitorId = visitorId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.OverseerAllowRoomAccess(ctx, request.(OverseerAllowRoomAccessRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "OverseerAllowRoomAccess")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(OverseerAllowRoomAccessResponseObject); ok {
+		if err := validResponse.VisitOverseerAllowRoomAccessResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// OverseerGetRoomLink operation middleware
+func (sh *strictHandler) OverseerGetRoomLink(w http.ResponseWriter, r *http.Request, id RoomId) {
+	var request OverseerGetRoomLinkRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.OverseerGetRoomLink(ctx, request.(OverseerGetRoomLinkRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "OverseerGetRoomLink")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(OverseerGetRoomLinkResponseObject); ok {
+		if err := validResponse.VisitOverseerGetRoomLinkResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// OverseerReplaceRoomLink operation middleware
+func (sh *strictHandler) OverseerReplaceRoomLink(w http.ResponseWriter, r *http.Request, id RoomId) {
+	var request OverseerReplaceRoomLinkRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.OverseerReplaceRoomLink(ctx, request.(OverseerReplaceRoomLinkRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "OverseerReplaceRoomLink")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(OverseerReplaceRoomLinkResponseObject); ok {
+		if err := validResponse.VisitOverseerReplaceRoomLinkResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// OverseerListRemovedPrivateRooms operation middleware
+func (sh *strictHandler) OverseerListRemovedPrivateRooms(w http.ResponseWriter, r *http.Request) {
+	var request OverseerListRemovedPrivateRoomsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.OverseerListRemovedPrivateRooms(ctx, request.(OverseerListRemovedPrivateRoomsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "OverseerListRemovedPrivateRooms")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(OverseerListRemovedPrivateRoomsResponseObject); ok {
+		if err := validResponse.VisitOverseerListRemovedPrivateRoomsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// OverseerRestorePrivateRoom operation middleware
+func (sh *strictHandler) OverseerRestorePrivateRoom(w http.ResponseWriter, r *http.Request, id RoomId) {
+	var request OverseerRestorePrivateRoomRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.OverseerRestorePrivateRoom(ctx, request.(OverseerRestorePrivateRoomRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "OverseerRestorePrivateRoom")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(OverseerRestorePrivateRoomResponseObject); ok {
+		if err := validResponse.VisitOverseerRestorePrivateRoomResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminListRemovedRooms operation middleware
+func (sh *strictHandler) AdminListRemovedRooms(w http.ResponseWriter, r *http.Request) {
+	var request AdminListRemovedRoomsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminListRemovedRooms(ctx, request.(AdminListRemovedRoomsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminListRemovedRooms")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminListRemovedRoomsResponseObject); ok {
+		if err := validResponse.VisitAdminListRemovedRoomsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminRestoreRoom operation middleware
+func (sh *strictHandler) AdminRestoreRoom(w http.ResponseWriter, r *http.Request, id RoomId) {
+	var request AdminRestoreRoomRequestObject
+
+	request.Id = id
+
+	var body AdminRestoreRoomJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		if !errors.Is(err, io.EOF) {
+			sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+			return
+		}
+	} else {
+		request.Body = &body
+	}
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminRestoreRoom(ctx, request.(AdminRestoreRoomRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminRestoreRoom")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminRestoreRoomResponseObject); ok {
+		if err := validResponse.VisitAdminRestoreRoomResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminCreateRoom operation middleware
+func (sh *strictHandler) AdminCreateRoom(w http.ResponseWriter, r *http.Request) {
+	var request AdminCreateRoomRequestObject
+
+	var body AdminCreateRoomJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminCreateRoom(ctx, request.(AdminCreateRoomRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminCreateRoom")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminCreateRoomResponseObject); ok {
+		if err := validResponse.VisitAdminCreateRoomResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminRemoveRoom operation middleware
+func (sh *strictHandler) AdminRemoveRoom(w http.ResponseWriter, r *http.Request, id RoomId) {
+	var request AdminRemoveRoomRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminRemoveRoom(ctx, request.(AdminRemoveRoomRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminRemoveRoom")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminRemoveRoomResponseObject); ok {
+		if err := validResponse.VisitAdminRemoveRoomResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminRenameRoom operation middleware
+func (sh *strictHandler) AdminRenameRoom(w http.ResponseWriter, r *http.Request, id RoomId) {
+	var request AdminRenameRoomRequestObject
+
+	request.Id = id
+
+	var body AdminRenameRoomJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminRenameRoom(ctx, request.(AdminRenameRoomRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminRenameRoom")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminRenameRoomResponseObject); ok {
+		if err := validResponse.VisitAdminRenameRoomResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // Enter operation middleware
 func (sh *strictHandler) Enter(w http.ResponseWriter, r *http.Request) {
 	var request EnterRequestObject
@@ -15741,6 +30308,99 @@ func (sh *strictHandler) SetMyColour(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// EnterByRoomLink operation middleware
+func (sh *strictHandler) EnterByRoomLink(w http.ResponseWriter, r *http.Request) {
+	var request EnterByRoomLinkRequestObject
+
+	var body EnterByRoomLinkJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.EnterByRoomLink(ctx, request.(EnterByRoomLinkRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "EnterByRoomLink")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(EnterByRoomLinkResponseObject); ok {
+		if err := validResponse.VisitEnterByRoomLinkResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// OpenRoomLink operation middleware
+func (sh *strictHandler) OpenRoomLink(w http.ResponseWriter, r *http.Request) {
+	var request OpenRoomLinkRequestObject
+
+	var body OpenRoomLinkJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.OpenRoomLink(ctx, request.(OpenRoomLinkRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "OpenRoomLink")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(OpenRoomLinkResponseObject); ok {
+		if err := validResponse.VisitOpenRoomLinkResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PreviewRoomLink operation middleware
+func (sh *strictHandler) PreviewRoomLink(w http.ResponseWriter, r *http.Request) {
+	var request PreviewRoomLinkRequestObject
+
+	var body PreviewRoomLinkJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PreviewRoomLink(ctx, request.(PreviewRoomLinkRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PreviewRoomLink")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PreviewRoomLinkResponseObject); ok {
+		if err := validResponse.VisitPreviewRoomLinkResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListRooms operation middleware
 func (sh *strictHandler) ListRooms(w http.ResponseWriter, r *http.Request) {
 	var request ListRoomsRequestObject
@@ -15758,6 +30418,228 @@ func (sh *strictHandler) ListRooms(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListRoomsResponseObject); ok {
 		if err := validResponse.VisitListRoomsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreatePrivateRoom operation middleware
+func (sh *strictHandler) CreatePrivateRoom(w http.ResponseWriter, r *http.Request) {
+	var request CreatePrivateRoomRequestObject
+
+	var body CreatePrivateRoomJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreatePrivateRoom(ctx, request.(CreatePrivateRoomRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreatePrivateRoom")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreatePrivateRoomResponseObject); ok {
+		if err := validResponse.VisitCreatePrivateRoomResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// WipeRoom operation middleware
+func (sh *strictHandler) WipeRoom(w http.ResponseWriter, r *http.Request, id RoomId) {
+	var request WipeRoomRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.WipeRoom(ctx, request.(WipeRoomRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "WipeRoom")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(WipeRoomResponseObject); ok {
+		if err := validResponse.VisitWipeRoomResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListRoomAccess operation middleware
+func (sh *strictHandler) ListRoomAccess(w http.ResponseWriter, r *http.Request, id RoomId) {
+	var request ListRoomAccessRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListRoomAccess(ctx, request.(ListRoomAccessRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRoomAccess")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListRoomAccessResponseObject); ok {
+		if err := validResponse.VisitListRoomAccessResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RemoveRoomAccess operation middleware
+func (sh *strictHandler) RemoveRoomAccess(w http.ResponseWriter, r *http.Request, id RoomId, visitorId VisitorId) {
+	var request RemoveRoomAccessRequestObject
+
+	request.Id = id
+	request.VisitorId = visitorId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RemoveRoomAccess(ctx, request.(RemoveRoomAccessRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemoveRoomAccess")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RemoveRoomAccessResponseObject); ok {
+		if err := validResponse.VisitRemoveRoomAccessResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AllowRoomAccess operation middleware
+func (sh *strictHandler) AllowRoomAccess(w http.ResponseWriter, r *http.Request, id RoomId, visitorId VisitorId) {
+	var request AllowRoomAccessRequestObject
+
+	request.Id = id
+	request.VisitorId = visitorId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AllowRoomAccess(ctx, request.(AllowRoomAccessRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AllowRoomAccess")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AllowRoomAccessResponseObject); ok {
+		if err := validResponse.VisitAllowRoomAccessResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// Knock operation middleware
+func (sh *strictHandler) Knock(w http.ResponseWriter, r *http.Request, id RoomId) {
+	var request KnockRequestObject
+
+	request.Id = id
+
+	var body KnockJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.Knock(ctx, request.(KnockRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "Knock")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(KnockResponseObject); ok {
+		if err := validResponse.VisitKnockResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetRoomLink operation middleware
+func (sh *strictHandler) GetRoomLink(w http.ResponseWriter, r *http.Request, id RoomId) {
+	var request GetRoomLinkRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetRoomLink(ctx, request.(GetRoomLinkRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetRoomLink")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetRoomLinkResponseObject); ok {
+		if err := validResponse.VisitGetRoomLinkResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReplaceRoomLink operation middleware
+func (sh *strictHandler) ReplaceRoomLink(w http.ResponseWriter, r *http.Request, id RoomId) {
+	var request ReplaceRoomLinkRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ReplaceRoomLink(ctx, request.(ReplaceRoomLinkRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReplaceRoomLink")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReplaceRoomLinkResponseObject); ok {
+		if err := validResponse.VisitReplaceRoomLinkResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -15818,6 +30700,123 @@ func (sh *strictHandler) PostMessage(w http.ResponseWriter, r *http.Request, id 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PostMessageResponseObject); ok {
 		if err := validResponse.VisitPostMessageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteMessage operation middleware
+func (sh *strictHandler) DeleteMessage(w http.ResponseWriter, r *http.Request, id RoomId, messageId MessageId) {
+	var request DeleteMessageRequestObject
+
+	request.Id = id
+	request.MessageId = messageId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteMessage(ctx, request.(DeleteMessageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteMessage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteMessageResponseObject); ok {
+		if err := validResponse.VisitDeleteMessageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// EditMessage operation middleware
+func (sh *strictHandler) EditMessage(w http.ResponseWriter, r *http.Request, id RoomId, messageId MessageId) {
+	var request EditMessageRequestObject
+
+	request.Id = id
+	request.MessageId = messageId
+
+	var body EditMessageJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.EditMessage(ctx, request.(EditMessageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "EditMessage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(EditMessageResponseObject); ok {
+		if err := validResponse.VisitEditMessageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RemoveReaction operation middleware
+func (sh *strictHandler) RemoveReaction(w http.ResponseWriter, r *http.Request, id RoomId, messageId MessageId, reaction Reaction) {
+	var request RemoveReactionRequestObject
+
+	request.Id = id
+	request.MessageId = messageId
+	request.Reaction = reaction
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RemoveReaction(ctx, request.(RemoveReactionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemoveReaction")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RemoveReactionResponseObject); ok {
+		if err := validResponse.VisitRemoveReactionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AddReaction operation middleware
+func (sh *strictHandler) AddReaction(w http.ResponseWriter, r *http.Request, id RoomId, messageId MessageId, reaction Reaction) {
+	var request AddReactionRequestObject
+
+	request.Id = id
+	request.MessageId = messageId
+	request.Reaction = reaction
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AddReaction(ctx, request.(AddReactionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AddReaction")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AddReactionResponseObject); ok {
+		if err := validResponse.VisitAddReactionResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -15945,291 +30944,485 @@ func (sh *strictHandler) GetReadiness(w http.ResponseWriter, r *http.Request) {
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
+	"xR423y8OAHUT//8DAA==",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

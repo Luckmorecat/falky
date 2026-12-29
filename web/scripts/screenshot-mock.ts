@@ -8,7 +8,7 @@ import { chromiumOptions } from '../smoke/browser';
 import { launchMock } from '../smoke/launcher';
 import { setLanguage, t } from '../src/strings';
 
-const presets = ['room', 'chat', 'unread', 'voice', 'screen-share', 'settings', 'profile', 'entry', 'welcome', 'invitation', 'recovery', 'recovery-kit', 'account', 'device-qr', 'device-code', 'device-issuer', 'device-link', 'device-revoked', 'device-approved', 'device-scanner'] as const;
+const presets = ['room', 'chat', 'unread', 'voice', 'screen-share', 'settings', 'profile', 'entry', 'welcome', 'invitation', 'recovery', 'recovery-kit', 'account', 'device-qr', 'device-code', 'device-issuer', 'device-link', 'device-revoked', 'device-approved', 'device-scanner', 'admin', 'admin-verify'] as const;
 const { values } = parseArgs({ options: {
   preset: { type: 'string' }, scenario: { type: 'string' }, output: { type: 'string' },
   viewport: { type: 'string', default: '1440x1000' }, theme: { type: 'string', default: 'dark' },
@@ -30,7 +30,8 @@ async function main() {
 
 Each capture owns and closes a fresh mock server and browser. Unread enables the
 live background and injects one message to show Beacon. Screen-share uses
-remote-share; entry uses entry; other presets use populated. --scenario alone
+remote-share; entry uses entry; admin and admin-verify use admin, the latter
+after its proof expires; other presets use populated. --scenario alone
 captures its starting screen. Real hardware rendering depends on host support.
 Install once: pnpm exec playwright install chromium
 Existing browser: PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/path/to/chromium`);
@@ -39,7 +40,8 @@ Existing browser: PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/path/to/chromium`);
   const preset = values.preset ?? (values.scenario === 'entry' ? 'entry' : 'room');
   const devicePreset = preset.startsWith('device-');
   const authPreset = devicePreset || ['welcome', 'invitation', 'recovery', 'recovery-kit', 'account'].includes(preset);
-  const scenario = values.scenario ?? (authPreset ? 'signed-out' : undefined) ?? (preset === 'entry' ? 'entry' : preset === 'screen-share' ? 'remote-share' : 'populated');
+  const adminPreset = preset === 'admin' || preset === 'admin-verify';
+  const scenario = values.scenario ?? (authPreset ? 'signed-out' : undefined) ?? (adminPreset ? 'admin' : undefined) ?? (preset === 'entry' ? 'entry' : preset === 'screen-share' ? 'remote-share' : 'populated');
   if (!presets.includes(preset as typeof presets[number])) throw new Error(`Unknown preset: ${preset}`);
   if (!scenarios.includes(scenario as typeof scenarios[number])) throw new Error(`Unknown scenario: ${scenario}`);
   if ((preset === 'entry') !== (scenario === 'entry')) throw new Error('The entry scenario requires the entry preset, and vice versa.');
@@ -148,8 +150,9 @@ Existing browser: PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/path/to/chromium`);
             await virtualAuthenticator(page, 'usb', authenticator!.client);
             await authenticator!.client.send('WebAuthn.setAutomaticPresenceSimulation', { authenticatorId: authenticator!.authenticatorId, enabled: false });
             const label = values.lang === 'uk' ? 'Ноутбук · запасний ключ для подорожей і щоденного доступу' : 'Laptop · backup passkey for travel and everyday access';
-            await page.getByRole('textbox', { name: t.account.keyLabel, exact: true }).fill(label);
             await page.getByRole('button', { name: t.account.addKey, exact: true }).click();
+            await page.getByRole('textbox', { name: t.account.keyLabel, exact: true }).fill(label);
+            await page.getByRole('button', { name: t.account.createKey, exact: true }).click();
             await expect(page.getByRole('button', { name: `${t.account.removeKey}: ${label}`, exact: true })).toBeVisible();
             }
           }
@@ -174,7 +177,7 @@ Existing browser: PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/path/to/chromium`);
       if (preset === 'chat') {
         // The chat button is hidden on wide screens; the app's shortcut works in both layouts.
         await page.keyboard.press('Slash');
-        await expect(page.locator('.chat-btn')).toHaveAttribute('aria-expanded', 'true');
+        await expect(page.locator('.dock-chat')).toHaveAttribute('aria-expanded', 'true');
       }
       if (preset === 'voice' || preset === 'screen-share') {
         await page.getByRole('button', { name: t.join, exact: true }).click();
@@ -185,13 +188,18 @@ Existing browser: PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/path/to/chromium`);
         await page.locator('.share video').waitFor({ state: 'visible' });
         await page.waitForFunction(() => [...document.querySelectorAll('video')].some((video) => video.readyState >= 2 && video.videoWidth > 0));
       }
-      if (preset === 'settings' || preset === 'profile') {
+      if (preset === 'settings' || preset === 'profile' || adminPreset) {
+        if (preset === 'admin-verify' && !(await page.request.post(`${app.url}/__mock/action`, { data: { type: 'expire-proof' } })).ok()) throw new Error('Mock proof expiry failed');
         await page.getByRole('button', { name: t.settings, exact: true }).click();
         await expect(page.getByRole('dialog', { name: t.settings, exact: true })).toBeVisible();
         if (preset === 'profile') {
           await page.getByRole('tab', { name: t.sectionProfile, exact: true }).click();
           await expect(page.locator('.colors input:checked')).toHaveCount(1);
           await expect(page.locator('.profile-card .orb canvas')).toBeVisible();
+        }
+        if (adminPreset) {
+          await page.getByRole('tab', { name: t.admin.tab, exact: true }).click();
+          await expect(page.getByRole('button', { name: preset === 'admin' ? t.admin.createInvitation : t.admin.verify, exact: true })).toBeVisible();
         }
       }
     }

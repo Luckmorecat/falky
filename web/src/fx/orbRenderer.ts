@@ -175,9 +175,20 @@ void main() {
 const SOURCES: Record<OrbLook, string> = { flat: FLAT, volume: VOLUME };
 const UNIFORMS = ['uBase', 'uBright', 'uDeep', 'uCore', 'uSeed', 'uAngle', 'uFlow', 'uLevel', 'uPixel'];
 
-export function hexToRgb(hex: string): [number, number, number] {
-  const n = parseInt(hex.slice(1), 16);
-  return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255];
+const encode = (c: number) => Math.min(1, Math.max(0, c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055));
+
+/** An `oklch(L C H)` colour as sRGB parts of one, the way the shaders take it. */
+export function oklchToRgb(colour: string): [number, number, number] {
+  const [L, C, H] = colour.slice(6, -1).split(' ').map(Number) as [number, number, number];
+  const a = C * Math.cos(H * Math.PI / 180), b = C * Math.sin(H * Math.PI / 180);
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s = (L - 0.0894841775 * a - 1.2914855480 * b) ** 3;
+  return [
+    encode(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s),
+    encode(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),
+    encode(-0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s),
+  ];
 }
 
 /** Whether an orb is due for drawing, given how loud it is and when it last was. */
@@ -202,8 +213,9 @@ let unavailable = false;
 let lost = false;
 let look: OrbLook = 'flat';
 
-function compile(gl: WebGLRenderingContext, type: number, source: string): WebGLShader {
-  const shader = gl.createShader(type)!;
+function compile(gl: WebGLRenderingContext, type: number, source: string): WebGLShader | null {
+  const shader = gl.createShader(type);
+  if (!shader) return null;
   gl.shaderSource(shader, source);
   gl.compileShader(shader);
   return shader;
@@ -213,9 +225,13 @@ function programFor(p: Painter, wanted: OrbLook): Program | null {
   const known = p.programs[wanted];
   if (known !== undefined) return known;
   const { gl } = p;
-  const program = gl.createProgram()!;
-  gl.attachShader(program, compile(gl, gl.VERTEX_SHADER, VERTEX));
-  gl.attachShader(program, compile(gl, gl.FRAGMENT_SHADER, SOURCES[wanted]));
+  const program = gl.createProgram();
+  if (!program) return null;
+  const vertex = compile(gl, gl.VERTEX_SHADER, VERTEX);
+  const fragment = compile(gl, gl.FRAGMENT_SHADER, SOURCES[wanted]);
+  if (!vertex || !fragment) return null;
+  gl.attachShader(program, vertex);
+  gl.attachShader(program, fragment);
   gl.bindAttribLocation(program, 0, 'aPos');
   gl.linkProgram(program);
   const built = gl.getProgramParameter(program, gl.LINK_STATUS)
@@ -229,7 +245,9 @@ function programFor(p: Painter, wanted: OrbLook): Program | null {
 function setUp(canvas: HTMLCanvasElement, gl: WebGLRenderingContext): Painter | null {
   const p: Painter = { gl, canvas, programs: {} };
   if (!programFor(p, 'flat')) return null;
-  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  const vertices = gl.createBuffer();
+  if (!vertices) return null;
+  gl.bindBuffer(gl.ARRAY_BUFFER, vertices);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0);
   gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
@@ -244,36 +262,40 @@ function getPainter(): Painter | null {
   painter = gl && setUp(canvas, gl);
   unavailable = !painter;
   if (gl) {
-    // A lost context keeps the last pictures on screen until it comes back.
     canvas.addEventListener('webglcontextlost', (e) => {
       e.preventDefault();
       lost = true;
       painter = null;
+      for (const orb of orbs) orb.root.classList.add('flat');
     });
     canvas.addEventListener('webglcontextrestored', () => {
       lost = false;
       painter = setUp(canvas, gl);
-      for (const orb of orbs) orb.stale = true;
+      unavailable = !painter;
+      if (painter) refreshOrbLook(painter);
     });
   }
   return painter;
 }
 
 /** The look this machine can show: the wanted one, unless its shader did not build here. */
-function shownLook(): OrbLook {
-  const p = getPainter();
-  return look === 'volume' && p && !programFor(p, 'volume') ? 'flat' : look;
+function shownLook(p: Painter | null): OrbLook {
+  return look === 'volume' && p && programFor(p, 'volume') ? 'volume' : 'flat';
+}
+
+function refreshOrbLook(p: Painter | null): void {
+  const shown = shownLook(p);
+  for (const orb of orbs) {
+    orb.root.classList.toggle('volume', shown === 'volume');
+    orb.stale = true;
+  }
 }
 
 /** Changes how every orb is lit, at once; the new canvas size follows by itself. */
 export function setOrbLook(next: OrbLook): void {
   if (next === look) return;
   look = next;
-  const shown = shownLook();
-  for (const orb of orbs) {
-    orb.root.classList.toggle('volume', shown === 'volume');
-    orb.stale = true;
-  }
+  refreshOrbLook(getPainter());
 }
 
 export interface OrbOptions {
@@ -282,6 +304,8 @@ export interface OrbOptions {
   canvas: HTMLCanvasElement;
   seed: number;
   colors: readonly [string, string, string, string];
+  /** The same palette for a light page; `colors` serves both when absent. */
+  colorsLight?: readonly [string, string, string, string];
   level?: () => number;
   /** Drawn once and left alone, for small marks. */
   still?: boolean;
@@ -290,6 +314,7 @@ export interface OrbOptions {
 interface LiveOrb extends OrbOptions {
   ctx: CanvasRenderingContext2D | null;
   rgb: [number, number, number][];
+  rgbLight: [number, number, number][];
   size: number;
   lvl: number;
   drawnLvl: number;
@@ -307,27 +332,39 @@ function draw(orb: LiveOrb, p: Painter, { uniforms: u }: Program, pad: number, t
   const { gl } = p;
   if (!orb.ctx || !orb.size) return;
   gl.viewport(0, 0, orb.size, orb.size);
-  gl.uniform3fv(u.uBase!, orb.rgb[0]!);
-  gl.uniform3fv(u.uBright!, orb.rgb[1]!);
-  gl.uniform3fv(u.uDeep!, orb.rgb[2]!);
-  gl.uniform3fv(u.uCore!, orb.rgb[3]!);
+  const rgb = pageLight ? orb.rgbLight : orb.rgb;
+  gl.uniform3fv(u.uBase!, rgb[0]!);
+  gl.uniform3fv(u.uBright!, rgb[1]!);
+  gl.uniform3fv(u.uDeep!, rgb[2]!);
+  gl.uniform3fv(u.uCore!, rgb[3]!);
   gl.uniform1f(u.uSeed!, (orb.seed % 997) / 13);
   gl.uniform1f(u.uAngle!, orb.angle);
   gl.uniform1f(u.uFlow!, orb.flow);
   gl.uniform1f(u.uLevel!, orb.lvl);
   gl.uniform1f(u.uPixel!, (2 * pad) / orb.size);
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  // The context can be lost before the browser dispatches its loss event.
+  if (gl.isContextLost()) return;
   orb.ctx.clearRect(0, 0, orb.size, orb.size);
   orb.ctx.drawImage(p.canvas, 0, CANVAS_SIZE - orb.size, orb.size, orb.size, 0, 0, orb.size, orb.size);
   orb.lastDraw = time;
   orb.drawnLvl = orb.lvl;
+  if (orb.stale) orb.root.classList.remove('flat');
   orb.stale = false;
 }
 
+/** Whether the page is light right now; a change repaints every orb in its colours for it. */
+let pageLight = false;
+
 function tick(time: number, dt: number): void {
-  const p = painter ?? getPainter();
+  const light = document.documentElement.dataset.theme === 'light';
+  if (light !== pageLight) {
+    pageLight = light;
+    for (const orb of orbs) orb.stale = true;
+  }
+  const p = getPainter();
   const reduced = effectsReduced();
-  const shown = shownLook();
+  const shown = shownLook(p);
   const program = p && programFor(p, shown);
   const pad = shown === 'volume' ? VOLUME_PAD : 1;
   if (p && program) p.gl.useProgram(program.program);
@@ -363,7 +400,8 @@ export function addOrb(options: OrbOptions): () => void {
   const orb: LiveOrb = {
     ...options,
     ctx: options.canvas.getContext('2d'),
-    rgb: options.colors.map(hexToRgb),
+    rgb: options.colors.map(oklchToRgb),
+    rgbLight: (options.colorsLight ?? options.colors).map(oklchToRgb),
     size: 0,
     lvl: 0,
     drawnLvl: 0,
@@ -374,13 +412,23 @@ export function addOrb(options: OrbOptions): () => void {
     stale: true,
     speaking: false,
   };
-  options.root.classList.toggle('flat', !getPainter());
-  options.root.classList.toggle('volume', !!getPainter() && shownLook() === 'volume');
+  const p = getPainter();
+  options.root.classList.toggle('flat', !p || !orb.ctx);
+  options.root.classList.toggle('volume', shownLook(p) === 'volume');
   const resized = new ResizeObserver(([entry]) => {
-    const size = Math.min(MAX_SIZE[shownLook()], Math.round((entry?.contentRect.width ?? 0) * devicePixelRatio));
+    const limit = MAX_SIZE[options.root.classList.contains('volume') ? 'volume' : 'flat'];
+    const size = Math.min(limit, Math.round((entry?.contentRect.width ?? 0) * devicePixelRatio));
     if (size === orb.size) return;
     orb.size = options.canvas.width = options.canvas.height = size;
     orb.stale = true;
+    // Resizing clears the canvas after this frame was drawn; paint it again now, or it shows empty for a frame.
+    const p = getPainter();
+    const shown = shownLook(p);
+    const program = p && programFor(p, shown);
+    if (p && program) {
+      p.gl.useProgram(program.program);
+      draw(orb, p, program, shown === 'volume' ? VOLUME_PAD : 1, performance.now() / 1000);
+    }
   });
   resized.observe(options.canvas);
   orbs.add(orb);

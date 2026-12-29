@@ -1,19 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
-import { dismissNotice, setChatOpen } from '../app/controller';
-import { shortcuts } from '../app/shortcuts';
+import { answerKnock, dismissKnock, voice } from '../app/controller';
+import { dismissRoomLink, retryRoomLink } from '../app/roomAccess';
 import { useApp } from '../app/store';
 import { t } from '../strings';
-import { IconButton } from './IconButton';
+import { Button } from './Button';
 import { Chat } from './Chat';
+import { ChatTicker } from './ChatTicker';
 import { Dock } from './Dock';
 import { Icon } from './Icon';
 import { NameConflict } from './Screens';
+import { RoomGoneNotice } from './PrivateRoom';
 import { Rooms } from './Rooms';
 import { Stage } from './Stage';
 import { useShortcuts } from './useShortcuts';
-import { useDrawerLayout } from './useDrawerLayout';
+import { useTalk } from './useTalk';
 import { LiveBackground, type LiveBackgroundHandle } from './LiveBackground';
-import './Notices.css';
+import { Toast, TopNoticeSlot } from './Toast';
 import './Main.css';
 
 function Clock({ joinedAt }: { joinedAt: number }) {
@@ -32,19 +34,21 @@ function Clock({ joinedAt }: { joinedAt: number }) {
 
 export function Main() {
   useShortcuts();
+  const holdToTalk = useTalk();
   const background = useRef<LiveBackgroundHandle>(null);
-  const chatButton = useRef<HTMLButtonElement>(null);
   const unreadCounter = useRef<HTMLSpanElement>(null);
-  const drawer = useDrawerLayout();
   const room = useApp((s) => s.rooms.find((r) => r.id === s.viewedRoomId) ?? null);
   const voiceState = useApp((s) => s.voice);
   const voiceRoomName = useApp((s) => s.rooms.find((r) => r.id === s.voice.roomId)?.name);
   const chatOpen = useApp((s) => s.chatOpen);
   const roomsOpen = useApp((s) => s.roomsOpen);
-  const unread = useApp((s) => (s.viewedRoomId ? (s.chats[s.viewedRoomId]?.unread ?? 0) : 0));
   const live = useApp((s) => s.live);
-  const notice = useApp((s) => s.notice);
+  const knockCall = useApp((s) => s.knock);
+  const rooms = useApp((s) => s.rooms);
   const nameTaken = useApp((s) => s.visitor?.nameTaken);
+  const roomGuest = useApp((s) => !!s.visitor?.roomGuest);
+  const roomGone = useApp((s) => s.roomGone);
+  const roomLinkProblem = useApp((s) => s.roomLinkProblem);
 
   useEffect(() => {
     document.body.classList.toggle('chat-open', chatOpen);
@@ -53,54 +57,63 @@ export function Main() {
 
   const inThisRoom = !!room && voiceState.roomId === room.id && voiceState.status !== 'idle';
   const inVoiceElsewhere = !!voiceRoomName && voiceState.status !== 'idle' && !inThisRoom;
-  const banner = live === 'reconnecting' ? t.reconnecting : voiceState.status === 'reconnecting' ? t.voiceReconnecting : null;
+  const joining = voiceState.status === 'joining' && voiceState.roomId === null;
+  const banner = joining ? t.joining
+    : live === 'reconnecting' ? t.reconnecting
+    : voiceState.status === 'reconnecting' ? t.voiceReconnecting : null;
 
   return (
     <div className="screen room-screen">
       <span className="build-version">{import.meta.env.VITE_BUILD_VERSION}</span>
-      <LiveBackground ref={background} unreadTarget={drawer ? chatButton : unreadCounter} />
-      <div className="topbar"><span className="mark">falky</span></div>
+      <LiveBackground ref={background} unreadTarget={unreadCounter} />
 
       <div className="main">
         <Rooms
           room={room}
-          status={!room ? <span>{t.noRoomsBody}</span>
+          status={!room ? (roomGuest ? null : <span>{t.noRoomsBody}</span>)
             : inThisRoom && voiceState.joinedAt ? <Clock joinedAt={voiceState.joinedAt} />
               : inVoiceElsewhere ? <span>{t.inOtherRoom(voiceRoomName)}</span>
                 : <span>{room.occupancy.length ? t.notInVoice : t.nobodyInVoice}</span>}
         />
-        {room ? <Stage room={room} background={background} /> : <div className="stage" />}
+        {room ? <Stage room={room} background={background} /> : <div className="stage">{roomGuest && <RoomGoneNotice gone={roomGone} />}</div>}
         <div className="dock-space" />
-        <Dock room={room} />
+        <Dock room={room} unreadRef={unreadCounter} holdToTalk={holdToTalk} />
       </div>
 
-      <IconButton
-        ref={chatButton}
-        className="chat-btn"
-        aria-label={chatOpen ? t.closeChat : unread ? `${t.chat}: ${unread}` : t.chat}
-        aria-expanded={chatOpen}
-        data-tip={chatOpen ? t.closeChat : `${t.focusChat} (${shortcuts.chat.label} · ${shortcuts.chatEnter.label})`}
-        data-tip-side="bottom"
-        onClick={() => setChatOpen(!chatOpen)}
-      >
-        <span className="swap"><Icon name="chat" className="a" /><Icon name="x" className="b" /></span>
-        {unread > 0 && <span className="badge">{unread > 99 ? '99+' : unread}</span>}
-      </IconButton>
-      <Chat room={room} unreadCounterRef={unreadCounter} />
+      <Chat room={room} />
+      {room && <ChatTicker room={room} />}
 
-      <div className="float-top" aria-live="polite">
+      <TopNoticeSlot position="banner">
         {banner && <div className="banner"><span className="pulse" />{banner}</div>}
-        {notice && (
-          <div className="toast" key={notice.id} role="status">
-            <div>
-              <strong>{notice.title}</strong>
-              {notice.body && <p>{notice.body}</p>}
-            </div>
-            <IconButton size="small" aria-label={t.close} onClick={dismissNotice}><Icon name="x" /></IconButton>
-          </div>
-        )}
+      </TopNoticeSlot>
+      <Toast
+        open={voiceState.audioBlocked && !!voiceState.roomId && voiceState.status !== 'reconnecting'}
+        position="before"
+        className="audio-blocked"
+        title={t.audioPlaybackBlocked}
+        action={<Button data-enable-voice-audio data-cue="none" onClick={() => voice.retryAudio()}>{t.enableAudio}</Button>}
+      />
+      <Toast
+        open={!!roomLinkProblem}
+        title={t.privateRooms.linkFailed}
+        body={roomLinkProblem ? t.errors[roomLinkProblem] : undefined}
+        action={<Button onClick={retryRoomLink}>{t.retry}</Button>}
+        onDismiss={dismissRoomLink}
+      />
+      {knockCall && (
+        <Toast
+          key={knockCall.id}
+          open
+          role="alert"
+          className="knock-toast"
+          title={t.knockFrom(knockCall.fromName, rooms.find((r) => r.id === knockCall.roomId)?.name ?? '')}
+          action={<Button variant="join" data-cue="none" onClick={() => answerKnock(knockCall.id)}><Icon name="mic" /><span className="tx">{t.join}</span></Button>}
+          onDismiss={() => dismissKnock(knockCall.id)}
+        />
+      )}
+      <TopNoticeSlot position="form">
         {nameTaken && <NameConflict />}
-      </div>
+      </TopNoticeSlot>
     </div>
   );
 }

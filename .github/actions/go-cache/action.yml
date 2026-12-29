@@ -1,0 +1,31 @@
+name: Go caches
+description: Restore and save the Go module and build caches for server/. Go must already be on PATH.
+
+runs:
+  using: composite
+  steps:
+    - name: Locate Go caches
+      id: locate
+      shell: bash
+      working-directory: server
+      run: |
+        {
+          echo "version=$(go env GOVERSION)"
+          echo "modules=$(go env GOMODCACHE)"
+          echo "build=$(go env GOCACHE)"
+        } >> "$GITHUB_OUTPUT"
+    - name: Cache Go modules
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.locate.outputs.modules }}
+        key: go-mod-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.locate.outputs.version }}-${{ hashFiles('server/go.mod', 'server/go.sum') }}
+        restore-keys: |
+          go-mod-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.locate.outputs.version }}-
+    - name: Cache Go build outputs
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.locate.outputs.build }}
+        key: go-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.locate.outputs.version }}-${{ hashFiles('server/go.mod', 'server/go.sum') }}-${{ github.sha }}
+        restore-keys: |
+          go-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.locate.outputs.version }}-${{ hashFiles('server/go.mod', 'server/go.sum') }}-
+          go-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.locate.outputs.version }}-

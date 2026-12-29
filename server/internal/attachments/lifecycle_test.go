@@ -2,6 +2,7 @@ package attachments_test
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"io"
 	"io/fs"
@@ -392,5 +393,60 @@ func TestCloseCancelsProcessingAndStopsAdmission(t *testing.T) {
 	}
 	if physicalBytes(t, f.root) != 0 {
 		t.Fatal("shutdown left source bytes")
+	}
+}
+
+func TestWipingARoomWaitsForItsRunningUploadAndLeavesOtherRooms(t *testing.T) {
+	f := setup(t)
+	other, err := rooms.New(f.db).Create(t.Context(), "Games")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.store.Upload(t.Context(), "bob", other.ID, "kept.bin", strings.NewReader("kept")); err != nil {
+		t.Fatal(err)
+	}
+	draft := f.upload(t, "alice", "ready")
+	finishes := 0
+	pass := func(context.Context, *sql.Tx) error { return nil }
+	finish := func(context.Context, *sql.Tx) error { finishes++; return nil }
+
+	refused := errors.New("not being wiped")
+	if err := f.store.WipeRoom(t.Context(), f.room.ID, func(context.Context, *sql.Tx) error { return refused }, finish); !errors.Is(err, refused) || finishes != 0 {
+		t.Fatalf("WipeRoom with a refusing guard = %v, finishes %d", err, finishes)
+	}
+	if c, err := f.store.Open(t.Context(), "alice", draft.ID); err != nil {
+		t.Fatalf("a refused wipe removed the draft: %v", err)
+	} else {
+		_ = c.File.Close()
+	}
+
+	reading := make(chan struct{})
+	release := make(chan struct{})
+	finished := make(chan error, 1)
+	input := readerFunc(func([]byte) (int, error) { close(reading); <-release; return 0, io.EOF })
+	go func() {
+		_, err := f.store.Upload(t.Context(), "alice", f.room.ID, "running.bin", input)
+		finished <- err
+	}()
+	<-reading
+	if err := f.store.WipeRoom(t.Context(), f.room.ID, pass, finish); !errors.Is(err, attachments.ErrWipePending) || finishes != 0 {
+		t.Fatalf("WipeRoom during an upload = %v, finishes %d; want it pending", err, finishes)
+	}
+	if _, err := f.store.Open(t.Context(), "alice", draft.ID); err == nil {
+		t.Error("the room's draft is still readable while its wipe is pending")
+	}
+	close(release)
+	if err := <-finished; err != nil {
+		t.Fatal(err)
+	}
+	if err := f.store.WipeRoom(t.Context(), f.room.ID, pass, finish); err != nil || finishes != 1 {
+		t.Fatalf("WipeRoom after the upload = %v, finishes %d; want it finished once", err, finishes)
+	}
+	var left int
+	if err := f.db.Read().QueryRowContext(t.Context(), "SELECT count(*) FROM attachments WHERE room_id=?", f.room.ID).Scan(&left); err != nil || left != 0 {
+		t.Errorf("attachment rows of the wiped room = %d, %v; want none", left, err)
+	}
+	if n := physicalBytes(t, f.root); n != int64(len("kept")) {
+		t.Errorf("bytes on disk after the wipe = %d, want only the other room's file", n)
 	}
 }

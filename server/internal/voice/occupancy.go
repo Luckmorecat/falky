@@ -40,6 +40,14 @@ func (s *Service) Occupancy(roomID string) []Occupant {
 	return s.occupancyLocked(roomID)
 }
 
+// OccupiedRooms returns the rooms whose voice has someone in it, as the view
+// has it, in order.
+func (s *Service) OccupiedRooms() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Sorted(maps.Keys(s.view))
+}
+
 func (s *Service) occupancyLocked(roomID string) []Occupant {
 	var occupancy []Occupant
 	for _, v := range s.view[roomID] {

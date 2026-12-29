@@ -23,10 +23,16 @@ type Event struct {
 	// request instead; private events are never ordinary broadcasts.
 	SessionID string
 	RequestID string
+	// VisitorID targets every ordinary connection of one identity instead,
+	// across its sessions; no one else gets it.
+	VisitorID string
 	// RoomID, when set, is the room the event is about: only connections
 	// whose subscriber may receive events about that room get it. When
 	// empty, every ordinary connection gets it. Private scopes take precedence.
 	RoomID string
+	// AboutIdentityID, when set, is the identity the event is about: only that
+	// identity's connections and those whose subscriber may see it get it.
+	AboutIdentityID string
 	// Data is the encoded event, sent as one text message.
 	Data []byte
 }
@@ -56,6 +62,10 @@ type Subscriber struct {
 	// MayReceive reports whether events about the room roomID may reach the
 	// visitor. It is asked again for each such event; nil allows every room.
 	MayReceive func(ctx context.Context, roomID string) bool
+	// MaySee reports whether events about the identity identityID may reach
+	// the subscriber's identity. It is asked again for each such event; nil
+	// allows every identity.
+	MaySee func(ctx context.Context, identityID string) bool
 }
 
 func (s Subscriber) isCandidate() bool { return s.RequestID != "" }
@@ -196,6 +206,9 @@ func eventMatches(e Event, sub Subscriber) bool {
 	}
 	if e.RequestID != "" {
 		return false
+	}
+	if e.VisitorID != "" {
+		return e.VisitorID == sub.VisitorID
 	}
 	return e.SessionID == "" || e.SessionID == sub.Session.ID
 }
@@ -446,6 +459,9 @@ func (h *Hub) send(ctx context.Context, c *conn, ws *websocket.Conn) {
 			return
 		}
 		if e.RoomID != "" && c.sub.MayReceive != nil && !c.sub.MayReceive(ctx, e.RoomID) {
+			continue
+		}
+		if e.AboutIdentityID != "" && e.AboutIdentityID != c.sub.VisitorID && c.sub.MaySee != nil && !c.sub.MaySee(ctx, e.AboutIdentityID) {
 			continue
 		}
 		wctx, cancel := context.WithTimeout(ctx, writeTimeout)

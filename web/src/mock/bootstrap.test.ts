@@ -30,3 +30,18 @@ it('scopes prefs before app load and observes a reset independently of revoked o
   expect(bodies.at(-1)).toEqual({ scenario: 'quiet' });
   expect(prefs.settings()).toMatchObject({ theme: 'dark', language: 'system' });
 });
+
+it('opens the room-link scenario with its room link, and keeps a link the page already has', async () => {
+  const state = { instanceId: 'room-test', generation: 1, revision: 1, scenario: 'room-link', visitor: null, voiceConnections: {}, accessLink: '/#k=mock-access-link', rooms: [], peers: {}, faults: faultDefaults, scenarios: ['room-link'],
+    privateRooms: [{ roomId: 'book', creatorId: 'sam', secret: 'mock-room-link', link: 'http://localhost/#room=mock-room-link', access: ['sam'] }] };
+  vi.stubGlobal('fetch', async () => Response.json(state));
+  let url = 'http://localhost/?scenario=room-link';
+  const navigation = { href: () => url, replaceURL: (next: string) => { url = next; }, reload: vi.fn() };
+  await bootstrap(navigation);
+  expect(new URL(url).hash).toBe('#room=mock-room-link');
+  dispatchEvent(new Event('pagehide'));
+  url = 'http://localhost/?scenario=entry#room=other';
+  await bootstrap(navigation);
+  expect(new URL(url).hash).toBe('#room=other');
+  dispatchEvent(new Event('pagehide'));
+});

@@ -1,4 +1,5 @@
 import type { CameraSettings } from './camera';
+import type { ReactionId } from './reactions';
 import type { ShareSettings } from './share';
 import type { ShareStatsTrack } from './shareStats';
 import type { MicTestMute } from './micTestMute';
@@ -15,6 +16,8 @@ export interface VoicePerson {
   sharing: boolean;
   /** The shared screen's track once it can be shown; it arrives after `sharing`. */
   shareTrackId: string;
+  /** Their screen share carries sound that this client can hear. */
+  shareAudio: boolean;
   camera: boolean;
   /** Their camera's track once it can be shown; it arrives after `camera`. */
   cameraTrackId: string;
@@ -34,14 +37,18 @@ export interface VoiceSnapshot {
   deafened: boolean;
   /** In voice without a microphone: refused, or none exists. */
   listenOnly: boolean;
+  /** Native playback needs a gesture before the current call can be heard. */
+  audioBlocked: boolean;
   sharing: boolean;
   camera: boolean;
+  /** The call is acquiring or replacing its local camera track. */
+  cameraStarting?: boolean;
   quality: 'good' | 'poor' | 'lost' | 'unknown';
 }
 
 export const idleVoice: VoiceSnapshot = {
   status: 'idle', roomId: null, joiningRoomId: null, joinedAt: 0, people: [], speakers: [],
-  muted: false, deafened: false, listenOnly: false, sharing: false, camera: false, quality: 'unknown',
+  muted: false, deafened: false, listenOnly: false, audioBlocked: false, sharing: false, camera: false, quality: 'unknown',
 };
 
 export type VoiceProblem =
@@ -60,9 +67,11 @@ export interface VoiceHost {
   micProcessing(): { echoCancellation: boolean; noiseSuppression: boolean; autoGainControl: boolean };
   micGain(): number;
   joinMuted(): boolean;
+  pushToTalk(): boolean;
   shareSettings(): ShareSettings;
   cameraSettings(): CameraSettings;
   volumeOf(connectionId: string): number;
+  shareVolumeOf(connectionId: string): number;
 }
 
 /** Only the presentation and diagnostics surface used by Stage. */
@@ -74,8 +83,10 @@ export interface ShareTrack extends ShareStatsTrack {
 export interface VoiceClient {
   readonly snapshot: VoiceSnapshot;
   join(roomId: string): Promise<void>;
+  cancelJoin(): void;
   leave(): Promise<void>;
   end(): void;
+  setMuted(muted: boolean): Promise<void>;
   toggleMute(): Promise<void>;
   toggleDeafen(): Promise<void>;
   toggleShare(): Promise<void>;
@@ -85,10 +96,13 @@ export interface VoiceClient {
   setCamera(deviceId: string): Promise<void>;
   cameraTrack(connectionId: string): ShareTrack | null;
   level(connectionId: string): number;
+  retryAudio(): void;
   applyVolumes(): void;
   setMic(deviceId: string): Promise<void>;
   setSpeaker(deviceId: string): Promise<void>;
   applyMicProcessing(): Promise<void>;
   applyMicGain(): void;
   suspendMicForTest(): MicTestMute;
+  /** Sends a reaction to everyone in voice and shows it on this client's own orb. */
+  react(id: ReactionId): void;
 }

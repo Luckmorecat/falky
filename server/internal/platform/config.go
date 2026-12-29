@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Config is the server's configuration, read from the environment.
@@ -38,6 +39,8 @@ type Config struct {
 	PublicOrigin string
 	// LogLevel is the minimum level written to the log.
 	LogLevel slog.Level
+	// GeoIPURL is the private GeoIP service origin. An empty value disables lookups.
+	GeoIPURL string
 	// LiveKitURL is where clients reach LiveKit, as ws://host or
 	// wss://host[:port]; it is handed to them with each voice token.
 	LiveKitURL string
@@ -49,6 +52,15 @@ type Config struct {
 	LiveKitAPIKey, LiveKitAPISecret string
 	// VoiceRoomCap is the most participants a room's voice admits.
 	VoiceRoomCap int
+	// PrivateRoomIdle is how long a private room may go unused before it is
+	// wiped.
+	PrivateRoomIdle time.Duration
+	// RoomRestore is the restore period: how long a removed room can be
+	// restored before it is wiped.
+	RoomRestore time.Duration
+	// PrivateRoomAttachmentBytes is each private room's own posted-file
+	// quota. Its files still count toward AttachmentPostedBytes.
+	PrivateRoomAttachmentBytes int64
 }
 
 // Environment variables read by LoadConfig.
@@ -63,12 +75,17 @@ const (
 	EnvAdminSocket           = "FALKY_ADMIN_SOCKET"
 	EnvPublicOrigin          = "FALKY_PUBLIC_ORIGIN"
 	EnvLogLevel              = "FALKY_LOG_LEVEL"
+	EnvGeoIPURL              = "FALKY_GEOIP_URL"
 
 	EnvLiveKitURL       = "FALKY_LIVEKIT_URL"
 	EnvLiveKitAPIURL    = "FALKY_LIVEKIT_API_URL"
 	EnvLiveKitAPIKey    = "FALKY_LIVEKIT_API_KEY"
 	EnvLiveKitAPISecret = "FALKY_LIVEKIT_API_SECRET"
 	EnvVoiceRoomCap     = "FALKY_VOICE_ROOM_CAP"
+
+	EnvPrivateRoomIdleDays        = "FALKY_PRIVATE_ROOM_IDLE_DAYS"
+	EnvRoomRestoreDays            = "FALKY_ROOM_RESTORE_DAYS"
+	EnvPrivateRoomAttachmentBytes = "FALKY_PRIVATE_ROOM_ATTACHMENT_BYTES"
 )
 
 // maxSocketPath is the longest Unix socket path Linux accepts.
@@ -77,6 +94,20 @@ const maxSocketPath = 107
 // defaultVoiceRoomCap is the most participants a room's voice admits unless
 // configured otherwise.
 const defaultVoiceRoomCap = 8
+
+// defaultPrivateRoomIdleDays and maxPrivateRoomIdleDays bound how many days a
+// private room may go unused before it is wiped.
+const (
+	defaultPrivateRoomIdleDays = 30
+	maxPrivateRoomIdleDays     = 36500
+)
+
+// defaultRoomRestoreDays and maxRoomRestoreDays bound how many days a removed
+// room can be restored for.
+const (
+	defaultRoomRestoreDays = 7
+	maxRoomRestoreDays     = 36500
+)
 
 // LoadConfig reads the configuration through getenv, using defaults for unset
 // or empty variables. Both listeners default to loopback, and the public
@@ -96,6 +127,10 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		LiveKitAPISecret:      getenv(EnvLiveKitAPISecret),
 		VoiceRoomCap:          defaultVoiceRoomCap,
 		AttachmentPostedBytes: 5_000_000_000,
+		PrivateRoomIdle:       defaultPrivateRoomIdleDays * 24 * time.Hour,
+		RoomRestore:           defaultRoomRestoreDays * 24 * time.Hour,
+
+		PrivateRoomAttachmentBytes: 500_000_000,
 	}
 	cfg.AttachmentRoot = valueOr(getenv(EnvAttachmentRoot), filepath.Join(filepath.Dir(cfg.DBPath), "attachments"))
 	if v := getenv(EnvAttachmentPostedBytes); v != "" {
@@ -105,6 +140,13 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		}
 		cfg.AttachmentPostedBytes = quota
 	}
+	if v := getenv(EnvPrivateRoomAttachmentBytes); v != "" {
+		quota, err := strconv.ParseInt(v, 10, 64)
+		if err != nil || quota <= 0 {
+			return Config{}, fmt.Errorf("%s must be a positive whole number of bytes", EnvPrivateRoomAttachmentBytes)
+		}
+		cfg.PrivateRoomAttachmentBytes = quota
+	}
 	if err := cfg.LogLevel.UnmarshalText([]byte(valueOr(getenv(EnvLogLevel), "info"))); err != nil {
 		return Config{}, fmt.Errorf("%s: %w", EnvLogLevel, err)
 	}
@@ -113,6 +155,12 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		return Config{}, fmt.Errorf("%s: %w", EnvPublicOrigin, err)
 	}
 	cfg.PublicOrigin = origin
+	if v := getenv(EnvGeoIPURL); v != "" {
+		cfg.GeoIPURL, err = parseRootURL(v, "https", "http", true)
+		if err != nil {
+			return Config{}, fmt.Errorf("%s: %w", EnvGeoIPURL, err)
+		}
+	}
 	// The origin's scheme is https or http, so this is wss or ws.
 	cfg.LiveKitURL, err = parseRootURL(valueOr(getenv(EnvLiveKitURL), "ws"+strings.TrimPrefix(origin, "http")), "wss", "ws", false)
 	if err != nil {
@@ -127,6 +175,20 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		if err != nil || cfg.VoiceRoomCap < 1 {
 			return Config{}, fmt.Errorf("%s: %q is not a positive whole number", EnvVoiceRoomCap, v)
 		}
+	}
+	if v := getenv(EnvPrivateRoomIdleDays); v != "" {
+		days, err := strconv.Atoi(v)
+		if err != nil || days < 1 || days > maxPrivateRoomIdleDays {
+			return Config{}, fmt.Errorf("%s: %q is not a whole number of days from 1 to %d", EnvPrivateRoomIdleDays, v, maxPrivateRoomIdleDays)
+		}
+		cfg.PrivateRoomIdle = time.Duration(days) * 24 * time.Hour
+	}
+	if v := getenv(EnvRoomRestoreDays); v != "" {
+		days, err := strconv.Atoi(v)
+		if err != nil || days < 1 || days > maxRoomRestoreDays {
+			return Config{}, fmt.Errorf("%s: %q is not a whole number of days from 1 to %d", EnvRoomRestoreDays, v, maxRoomRestoreDays)
+		}
+		cfg.RoomRestore = time.Duration(days) * 24 * time.Hour
 	}
 	if strings.HasPrefix(cfg.AdminSocket, "@") {
 		// Go would bind a Linux abstract socket, which has no file

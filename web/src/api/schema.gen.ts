@@ -588,6 +588,439 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/rooms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create an ordinary room.
+         * @description Creates an ordinary room as `falky room create` does; connected visitors the room is open to receive it as `room.changed`. A removed room's name is free to use. Requires an admin account with a recent passkey proof.
+         */
+        post: operations["adminCreateRoom"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/rooms/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The room's ID. */
+                id: components["parameters"]["RoomId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove an ordinary room, restorably.
+         * @description Removes an ordinary room as `falky room remove` does. At once it is gone for everyone: it leaves every room list, its ID answers as a room that does not exist, its voice ends, and every identity with server access is sent `room.access.ended` with reason `room_removed`. Its messages and attachments are kept, and its name is free for another room at once. Any admin can restore it until the operator's restore period ends; then it is wiped for good. The last ordinary room may be removed too. A private room answers as a room that does not exist. Requires an admin account with a recent passkey proof.
+         */
+        delete: operations["adminRemoveRoom"];
+        options?: never;
+        head?: never;
+        /**
+         * Rename an ordinary room.
+         * @description Renames an ordinary room as `falky room rename` does; connected visitors the room is open to receive the new name as `room.changed`. A room may change the case of its own name, and a private room or a removed room answers as a room that does not exist. Requires an admin account with a recent passkey proof.
+         */
+        patch: operations["adminRenameRoom"];
+        trace?: never;
+    };
+    "/api/admin/removed-rooms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List removed ordinary rooms.
+         * @description Lists the removed ordinary rooms that can still be restored, as `falky room list-removed` lists them, most recently removed first, each with when it was removed and when it will be wiped, together with the restore period's length in days. Removed private rooms are not listed here. Requires an admin account with a recent passkey proof.
+         */
+        get: operations["adminListRemovedRooms"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/removed-rooms/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The room's ID. */
+                id: components["parameters"]["RoomId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore a removed ordinary room.
+         * @description Restores a removed ordinary room as `falky room restore` does, under the same ID with its messages and attachments. Connected visitors the room is open to are sent `room.access.gained` with the room. It keeps its name unless the body gives a new one; a name another ordinary room has taken meanwhile is refused with `name_taken`, and restoring under another name then succeeds. A room that is not removed, a private room, and a room whose restore period has ended answer `room_not_found`. Requires an admin account with a recent passkey proof.
+         */
+        post: operations["adminRestoreRoom"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the access link.
+         * @description Returns the current access link guests enter through, as `falky link show` prints it. Requires an admin account with a recent passkey proof.
+         */
+        get: operations["adminGetAccessLink"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/link/rotate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replace the access link.
+         * @description Replaces the access link as `falky link rotate` does: guests lose the server access the old link gave them. A guest without room access is sent `access.revoked`, its live-update connections close with code 4001, its voice ends and its cookie is refused from now on. A guest with room access carries on as a room guest of its private rooms: its live-update connections close with the retryable code 1001 for it to reconnect, and only its voice in ordinary rooms ends. Room guests and accounts keep their sessions, live updates and voice. Requires an admin account with a recent passkey proof.
+         */
+        post: operations["adminRotateAccessLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List account invitations.
+         * @description Lists every account invitation by reference, oldest first, without its bearer link, which is shown only once when created. A redeemed invitation names the account registered with it and the address it registered from, with the approximate location saved then. Requires an admin account with a recent passkey proof.
+         */
+        get: operations["adminListInvitations"];
+        put?: never;
+        /**
+         * Create an account invitation.
+         * @description Creates a seven-day single-use account invitation as `falky invitation create` does. The response is the only time its link is shown. Requires an admin account with a recent passkey proof.
+         */
+        post: operations["adminCreateInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/invitations/{invitationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The invitation's reference. */
+                invitationId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke an account invitation.
+         * @description Revokes a pending invitation as `falky invitation revoke` does; its link no longer registers an account. Requires an admin account with a recent passkey proof.
+         */
+        delete: operations["adminRevokeInvitation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List accounts.
+         * @description Lists every account, oldest first, with whether it is disabled, whether it is an admin, whether it is an overseer and whether it may create private rooms. Requires an admin account with a recent passkey proof.
+         */
+        get: operations["adminListAccounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/accounts/{accountId}/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The account's ID. */
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Disable an account, permanently.
+         * @description Disables an account as `falky account disable` does: its sessions, live-update connections, voice and pending recovery end, and it can never sign in again. An admin or overseer account, the caller's own included, is refused and nothing changes. Requires an admin account with a recent passkey proof.
+         */
+        post: operations["adminDisableAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/accounts/{accountId}/private-rooms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The account's ID. */
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Allow an account to create private rooms.
+         * @description Marks an account as allowed to create private rooms, as `falky account allow-private-rooms` does; it applies from the account's next request. Allowing a marked account changes nothing, and a disabled account keeps the mark without being able to use it. Requires an admin account with a recent passkey proof.
+         */
+        put: operations["adminAllowPrivateRooms"];
+        post?: never;
+        /**
+         * Stop an account creating private rooms.
+         * @description Clears the mark that lets an account create private rooms, as `falky account disallow-private-rooms` does; it applies from the account's next request. The private rooms it already created carry on until they are wiped. Disallowing an unmarked account changes nothing. Requires an admin account with a recent passkey proof.
+         */
+        delete: operations["adminDisallowPrivateRooms"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/private-rooms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List every private room.
+         * @description Lists every private room that is neither removed nor being wiped, in the order they were created: its name, room creator, last use and wipe date, as `falky room list-private` shows them, and the identities with room access to it and the blocked identities, as `falky room access` shows them. Nothing is said about what is inside a room: reading its messages and attachments, joining its voice and receiving its events need room access, as for anyone (see `POST /api/admin/private-rooms/{id}/access`). Requires an overseer account with a recent passkey proof.
+         */
+        get: operations["overseerListPrivateRooms"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/private-rooms/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The room's ID. */
+                id: components["parameters"]["RoomId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a private room, restorably.
+         * @description Removes a private room as `falky room remove` does. At once it is gone for everyone: every identity with room access, its room creator included, is sent `room.access.ended` with reason `room_removed` and loses it from their room list, its ID answers as a room that does not exist, its room link admits no one and its voice ends. Its messages, attachments, room access, room link, blocked identities and room guests are kept, and it no longer counts toward its room creator's five private rooms. Only an overseer can restore it, until the operator's restore period ends; then it is wiped for good. An ordinary room answers as a room that does not exist. Requires an overseer account with a recent passkey proof.
+         */
+        delete: operations["overseerRemovePrivateRoom"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/private-rooms/{id}/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The room's ID. */
+                id: components["parameters"]["RoomId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read any private room's room link.
+         * @description Returns the current room link of any private room, as `GET /api/rooms/{id}/link` returns it to its room creator and as `falky room link` prints it. A removed room and an ordinary room answer as a room that does not exist. Requires an overseer account with a recent passkey proof.
+         */
+        get: operations["overseerGetRoomLink"];
+        put?: never;
+        /**
+         * Replace any private room's room link.
+         * @description Gives any private room a new room link, with the same effects as its room creator replacing it (`POST /api/rooms/{id}/link`) and as `falky room replace-link`: the old link answers `invalid_link`, room guests lose their room access and are sent `room.access.ended` with reason `link_replaced`, and their voice in the room ends. Blocked identities stay blocked. A removed room and an ordinary room answer as a room that does not exist. Requires an overseer account with a recent passkey proof.
+         */
+        post: operations["overseerReplaceRoomLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/private-rooms/{id}/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The room's ID. */
+                id: components["parameters"]["RoomId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take room access to any private room.
+         * @description Gives the calling overseer room access to any private room and returns the room as the overseer now sees it. From then on the room is in the overseer's room list, the overseer appears in its room access list like anyone with room access, and can read its messages and attachments and join its voice. When the room access is new, the overseer's live connections receive `room.access.gained`; taking it again changes nothing. A block never binds an overseer: taking room access also ends the overseer's own block in the room. The operator has no command for this, as the operator is not an identity. A removed room and an ordinary room answer as a room that does not exist. Requires an overseer account with a recent passkey proof.
+         */
+        post: operations["overseerTakeRoomAccess"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/private-rooms/{id}/access/{visitorId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The room's ID. */
+                id: components["parameters"]["RoomId"];
+                /** @description The permanent ID of an identity, as room access lists show it. */
+                visitorId: components["parameters"]["VisitorId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove one identity's room access to any private room.
+         * @description Removes one identity's room access to any private room and blocks it, with the same effects as its room creator doing so (`DELETE /api/rooms/{id}/access/{visitorId}`) and as `falky room remove-access`. Requires an overseer account with a recent passkey proof.
+         */
+        delete: operations["overseerRemoveRoomAccess"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/private-rooms/{id}/blocked/{visitorId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The room's ID. */
+                id: components["parameters"]["RoomId"];
+                /** @description The permanent ID of an identity, as room access lists show it. */
+                visitorId: components["parameters"]["VisitorId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Allow a blocked identity into any private room again.
+         * @description Ends one identity's block in any private room, with the same effects as its room creator doing so (`DELETE /api/rooms/{id}/blocked/{visitorId}`) and as `falky room allow-access`; allowing an identity that is not blocked changes nothing. Requires an overseer account with a recent passkey proof.
+         */
+        delete: operations["overseerAllowRoomAccess"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/removed-private-rooms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List removed private rooms.
+         * @description Lists the removed private rooms that can still be restored, most recently removed first, each with its room creator, when it was removed and when it will be wiped, together with the restore period's length in days. `falky room list-removed` lists them together with removed ordinary rooms. Requires an overseer account with a recent passkey proof.
+         */
+        get: operations["overseerListRemovedPrivateRooms"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/removed-private-rooms/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The room's ID. */
+                id: components["parameters"]["RoomId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore a removed private room.
+         * @description Restores a removed private room as `falky room restore` does, with everything it had: its messages and attachments, the same room link, the same room access, room guests included, and the same blocked identities. Each identity with room access to it is sent `room.access.gained`. Restoring counts as using the room, so its idle wipe starts over, and it may take its room creator past five private rooms. Only an overseer may; its room creator cannot. A room that is not removed, an ordinary room, and a room whose restore period has ended answer `room_not_found`. Requires an overseer account with a recent passkey proof.
+         */
+        post: operations["overseerRestorePrivateRoom"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/rooms/{id}/attachments": {
         parameters: {
             query?: never;
@@ -689,7 +1122,7 @@ export interface paths {
         put?: never;
         /**
          * Enter with the access link's secret and a name.
-         * @description Exchanges the secret from the access link (the `k` value in its URL fragment) and a name for a new guest, and sets the visitor cookie. Account names remain reserved even while offline or disabled and cannot be claimed by guests. The guest's name is reserved against other guests for 60 seconds; opening live updates (`GET /api/live`) holds it while connected. Account registration or rename may claim a guest's name, assigning that guest a replacement and refreshing connected clients. Attempts are limited per client IP, whether they succeed or not.
+         * @description Exchanges the secret from the access link (the `k` value in its URL fragment) and a name for a new guest, and sets the visitor cookie. Account names remain reserved even while offline or disabled and cannot be claimed by guests. The guest's name is reserved against other guests for 60 seconds; opening live updates (`GET /api/live`) holds it while connected. Account registration or rename may claim a guest's name, assigning that guest a replacement and refreshing connected clients. A room guest holding the name receives another name instead of keeping the guest from it. Attempts are limited per client IP, whether they succeed or not.
          */
         post: operations["enter"];
         delete?: never;
@@ -732,7 +1165,7 @@ export interface paths {
         get?: never;
         /**
          * Save the current visitor's colour.
-         * @description Saves only the cookie owner. Any palette is allowed, including duplicates. Every accepted save advances the persistent revision, including an unchanged palette, and broadcasts visitor.colour.changed to all live connections.
+         * @description Saves only the cookie owner. Any palette is allowed, including duplicates. Every accepted save advances the persistent revision, including an unchanged palette, and sends visitor.colour.changed to the live connections of every identity that can see the caller, the caller's own included.
          */
         put: operations["setMyColour"];
         post?: never;
@@ -770,12 +1203,219 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List every room with its occupancy.
-         * @description Returns every room, in the order they were created, each with the participants in its voice. The operator creates and renames rooms.
+         * List the rooms open to the caller, with their occupancy.
+         * @description Returns the rooms open to the caller, in the order they were created, each with the participants in its voice: every ordinary room when the caller has server access, and the private rooms the caller has room access to. A room guest gets only their private rooms. Removed rooms are not listed, not even to a private room's room creator. Ordinary rooms look as they always have; a private room carries `private`, `wipesAt` and `isCreator`. The operator or an admin creates, renames, removes and restores ordinary rooms.
          */
         get: operations["listRooms"];
         put?: never;
+        /**
+         * Create a private room.
+         * @description Creates a private room whose room creator is the calling account and returns it with its room link. Only accounts the operator or an admin allows may (`mayCreatePrivateRooms` on `GET /api/me`), and a room creator has at most five private rooms at a time. The room creator has room access from the start; their live connections receive `room.access.gained`. Private room names follow the name rules but need not be unique, among private rooms or with ordinary rooms.
+         */
+        post: operations["createPrivateRoom"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rooms/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The room's ID. */
+                id: components["parameters"]["RoomId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
         post?: never;
+        /**
+         * Wipe a private room.
+         * @description Wipes a private room for good: the room, its messages and their reactions, its attachments and their files, room access, blocked identities, the room link and voice grants are removed, and its voice ends. Each identity that had room access receives `room.access.ended` with reason `wiped`. A room guest left with no room access and with no messages or attachments anywhere is removed with its sessions: its live connections receive that event and then close with code 4001, and its cookie is refused from then on. Afterwards the room's ID answers as a room that does not exist and its room link answers `invalid_link`. Only the room creator may; a room the caller may not see, a removed room included, answers as a room that does not exist. The operator can wipe private rooms too, and the server wipes a private room that stays unused for the operator's idle period. Unlike removing a room, wiping cannot be undone.
+         */
+        delete: operations["wipeRoom"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rooms/{id}/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The room's ID. */
+                id: components["parameters"]["RoomId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read a private room's room link.
+         * @description Returns the current room link of a private room to its room creator. Anyone else who may see the room is refused; a room the caller may not see answers as a room that does not exist. An overseer reads any private room's link through `GET /api/admin/private-rooms/{id}/link`.
+         */
+        get: operations["getRoomLink"];
+        put?: never;
+        /**
+         * Replace a private room's room link.
+         * @description Gives a private room a new room link and returns it; the old one answers `invalid_link` from then on. Room guests lose their room access to the room: their live connections receive `room.access.ended` and stop receiving the room's events at once, and they leave its voice no later than the next maintenance pass. Accounts and guests with server access keep theirs, and blocked identities stay blocked. Only the room creator may; a room the caller may not see answers as a room that does not exist. An overseer replaces any private room's link through `POST /api/admin/private-rooms/{id}/link`.
+         */
+        post: operations["replaceRoomLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rooms/{id}/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The room's ID. */
+                id: components["parameters"]["RoomId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List who has room access to a private room, and who is blocked.
+         * @description Returns to its room creator the identities with room access to a private room and the blocked identities, as `falky room access` prints them. Anyone else who may see the room is refused; a room the caller may not see answers as a room that does not exist. An overseer sees every private room's lists through `GET /api/admin/private-rooms`.
+         */
+        get: operations["listRoomAccess"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rooms/{id}/access/{visitorId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The room's ID. */
+                id: components["parameters"]["RoomId"];
+                /** @description The permanent ID of an identity, as room access lists show it. */
+                visitorId: components["parameters"]["VisitorId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove one identity's room access and block it.
+         * @description Ends one identity's room access to a private room at once, as `falky room remove-access` does: its live connections receive `room.access.ended` with reason `access_removed` and stop receiving the room's events, the room leaves its room list, and its voice in the room ends. The identity is also blocked: opening the room link again answers `room_access_blocked` until it is allowed again. A room guest whose last room access this was keeps its identity. Removing a blocked identity again changes nothing. The room creator's own room access cannot be removed. An overseer's room access can be, but the overseer may take it again. Only the room creator may; a room the caller may not see answers as a room that does not exist. An overseer removes room access in any private room through `DELETE /api/admin/private-rooms/{id}/access/{visitorId}`.
+         */
+        delete: operations["removeRoomAccess"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rooms/{id}/blocked/{visitorId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The room's ID. */
+                id: components["parameters"]["RoomId"];
+                /** @description The permanent ID of an identity, as room access lists show it. */
+                visitorId: components["parameters"]["VisitorId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Allow a blocked identity into a private room again.
+         * @description Ends one identity's block in a private room, as `falky room allow-access` does, so opening the room link gives it room access again. It does not itself give room access back. Allowing an identity that is not blocked changes nothing. Only the room creator may; a room the caller may not see answers as a room that does not exist. An overseer allows identities into any private room through `DELETE /api/admin/private-rooms/{id}/blocked/{visitorId}`.
+         */
+        delete: operations["allowRoomAccess"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/room-links/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read the name of a room link's private room.
+         * @description Exchanges the secret from a room link (the `room` value in its URL fragment) for the private room's name, and nothing else, so the entry screen can show it. Attempts are limited per client IP together with the other entry operations, whether they succeed or not.
+         */
+        post: operations["previewRoomLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/room-links/enter": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enter as a room guest with a room link's secret and a name.
+         * @description Exchanges a room link's secret and a name for a new room guest: an identity with a guest session and room access to that private room alone, which sees nothing else of the server. Sets the visitor cookie. The secret is checked first. A name that another identity holds or an account reserves is not refused: the room guest enters under another name, which the body reports. Attempts are limited per client IP together with the other entry operations.
+         */
+        post: operations["enterByRoomLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/room-links/open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Gain room access with a room link.
+         * @description Gives the caller, of any kind, room access to the room link's private room and returns the room. Room access is remembered, so opening a link again changes nothing. When the room access is new, the caller's live connections receive `room.access.gained`. An identity whose room access was removed is blocked and refused until it is allowed again; entering as a new room guest (`POST /api/room-links/enter`) is not affected by blocks. Attempts are limited per client IP together with the entry operations.
+         */
+        post: operations["openRoomLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/access-link/open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Gain server access with the access link.
+         * @description A room guest who opens the access link becomes an ordinary guest with the same identity, name, messages and room access, and now sees the ordinary rooms. If their name clashes at that moment, they receive another name rather than being refused. Their live connections close with the retryable code 1001 so clients refresh `GET /api/me` and the room list. For an identity that has server access already, nothing changes. Attempts are limited per client IP together with the entry operations.
+         */
+        post: operations["openAccessLink"];
         delete?: never;
         options?: never;
         head?: never;
@@ -809,6 +1449,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/rooms/{id}/messages/{messageId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The room's ID. */
+                id: components["parameters"]["RoomId"];
+                /** @description The message's ID. */
+                messageId: components["parameters"]["MessageId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete your message.
+         * @description Clears its text and reactions and hides its attachments; the ID stays so history and replies keep their place. Only the author can delete; deleting again changes nothing.
+         */
+        delete: operations["deleteMessage"];
+        options?: never;
+        head?: never;
+        /**
+         * Change the text of your message.
+         * @description Replaces the text under the message rules of posting and sets editedAt. Only the author can edit; the same text changes nothing.
+         */
+        patch: operations["editMessage"];
+        trace?: never;
+    };
+    "/api/rooms/{id}/messages/{messageId}/reactions/{reaction}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The room's ID. */
+                id: components["parameters"]["RoomId"];
+                /** @description The message's ID. */
+                messageId: components["parameters"]["MessageId"];
+                /** @description The reaction to give or take back. */
+                reaction: components["parameters"]["Reaction"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Give a reaction to a message.
+         * @description Idempotent; giving one you already gave changes nothing. Changes are limited per identity.
+         */
+        put: operations["addReaction"];
+        post?: never;
+        /**
+         * Take back your reaction.
+         * @description Idempotent; taking back one you did not give changes nothing.
+         */
+        delete: operations["removeReaction"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/rooms/{id}/voice": {
         parameters: {
             query?: never;
@@ -836,6 +1536,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/rooms/{id}/knock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The room's ID. */
+                id: components["parameters"]["RoomId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Call someone into this room's voice.
+         * @description Asks another identity to join the room's voice that the caller is in. Every open live connection of that identity receives a private `knock` event; no one else does. The answer is the same whether or not they are connected, already in this voice, or known at all, so a knock reveals neither connection status nor a roster. Nothing is stored. A caller may knock the same identity once per 30 seconds and anyone at most five times in a minute.
+         */
+        post: operations["knock"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/live": {
         parameters: {
             query?: never;
@@ -845,7 +1568,7 @@ export interface paths {
         };
         /**
          * Open the live-update WebSocket.
-         * @description Upgrades to a WebSocket over which the server sends live updates, each an `Event` as one JSON text message. The connection carries events from the server only: messages from the client are ignored, though one over 32 KiB closes the connection with close code 1009. The upgrade's `Origin` must be the server's public origin. The server pings every 20 seconds and closes a connection that does not answer within 10 seconds. Each connection has a bounded queue of events waiting to be sent; a client that lets it fill up is disconnected with close code 4000. Replacing the guest access link sends `access.revoked` and closes only old guest connections with code 4001; account connections survive. Logout closes only that browser session; recovery closes old account sessions while preserving its new session; disablement closes that account's sessions. Revoked sessions close promptly with code 4001; established expired connections close at the next maintenance pass (normally within 30 seconds). Requests and reconnects reject expired sessions immediately using their original authoritative database deadline, without restart extension. Closed sessions cannot reconnect without current authorization. Account revocation does not send the guest-link replacement event. Name changes, including displaced guests, use retryable close 1001 so clients refresh their identity through GET /api/me. Shutdown also closes with code 1001. Events are not replayed: after a retryable disconnection a client reconnects first and then catches up through the other operations, reading each room's messages with `after` set to the last message ID it saw and the room list again. Events that arrive while it catches up may repeat what it reads; it keeps one message per message ID. It also refreshes every previously visible attachment through GET /api/attachments/{id}: catching up only new messages cannot recover missed attachments.expired events.
+         * @description Upgrades to a WebSocket over which the server sends live updates, each an `Event` as one JSON text message. The connection carries events from the server only: messages from the client are ignored, though one over 32 KiB closes the connection with close code 1009. The upgrade's `Origin` must be the server's public origin. The server pings every 20 seconds and closes a connection that does not answer within 10 seconds. Each connection has a bounded queue of events waiting to be sent; a client that lets it fill up is disconnected with close code 4000. Replacing the guest access link sends `access.revoked` and closes only old guest connections with code 4001; account connections survive. Guests with room access carry on as room guests: their connections close with the retryable code 1001 instead, and room guests' connections are not affected. Logout closes only that browser session; recovery closes old account sessions while preserving its new session; disablement closes that account's sessions. Revoked sessions close promptly with code 4001; established expired connections close at the next maintenance pass (normally within 30 seconds). Requests and reconnects reject expired sessions immediately using their original authoritative database deadline, without restart extension. Closed sessions cannot reconnect without current authorization. Account revocation does not send the guest-link replacement event. Name changes, including displaced guests, use retryable close 1001 so clients refresh their identity through GET /api/me. Shutdown also closes with code 1001. Events are not replayed: after a retryable disconnection a client reconnects first and then catches up through the other operations, reading each room's messages with `after` set to the last message ID it saw and the room list again. Events that arrive while it catches up may repeat what it reads; it keeps one message per message ID. It also refreshes every previously visible attachment through GET /api/attachments/{id}: catching up only new messages cannot recover missed attachments.expired events.
          *
          *     A visitor is connected while they have at least one of these connections open. A connected guest holds their name against other guests; account registration or rename may claim it and assign the guest a replacement. Account names stay reserved even while offline or disabled and cannot be taken by another visitor.
          */
@@ -958,6 +1681,14 @@ export interface components {
              */
             requesterIp?: string;
             /**
+             * @description Approximate location derived from the candidate's IP, when available to the approver reviewing a pending request.
+             * @example {
+             *       "countryCode": "UA",
+             *       "city": "Kyiv"
+             *     }
+             */
+            requesterLocation?: components["schemas"]["SignInLocation"];
+            /**
              * @description Untrusted display text, at most 256 Unicode code points.
              * @example Browser
              */
@@ -986,6 +1717,25 @@ export interface components {
              * @example 2026-11-10T12:05:00Z
              */
             consumedAt?: string | null;
+        };
+        /**
+         * @description Approximate IP location. Either field can be absent.
+         * @example {
+         *       "countryCode": "UA",
+         *       "city": "Kyiv"
+         *     }
+         */
+        SignInLocation: {
+            /**
+             * @description Two-letter country code.
+             * @example UA
+             */
+            countryCode?: string;
+            /**
+             * @description English city name from the GeoIP dataset.
+             * @example Kyiv
+             */
+            city?: string;
         };
         /** @description Link state visible only to its exact issuing session. */
         SignInLink: {
@@ -1104,6 +1854,466 @@ export interface components {
              */
             replace: boolean;
         };
+        /** @description The name to give a room. */
+        AdminRoomName: {
+            name: components["schemas"]["Name"];
+        };
+        /** @description A room as it is after a change. */
+        AdminRoom: {
+            /**
+             * @description The room's ID, a ULID; it never changes.
+             * @example 01JBX7A2K9D4F6H8M0P3R5T7VW
+             */
+            id: string;
+            /**
+             * @description The room's name.
+             * @example Lounge
+             */
+            name: string;
+        };
+        /** @description The access link guests enter through. */
+        AdminAccessLink: {
+            /**
+             * @description The whole link, its secret included.
+             * @example https://falky.example/#k=secret
+             */
+            link: string;
+        };
+        /** @description An account invitation by reference. It never carries the bearer link. */
+        AdminInvitation: {
+            /**
+             * @description The invitation's reference.
+             * @example 01JBX9D5P3G7J9L1Q4S6U8W0ZA
+             */
+            id: string;
+            /**
+             * Format: date-time
+             * @description When it was created.
+             * @example 2026-11-09T12:00:00Z
+             */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description When it stops registering accounts, seven days after creation.
+             * @example 2026-11-16T12:00:00Z
+             */
+            expiresAt: string;
+            /**
+             * @description Whether an account was registered with it.
+             * @example false
+             */
+            redeemed: boolean;
+            /**
+             * @description Whether it was revoked.
+             * @example false
+             */
+            revoked: boolean;
+            /**
+             * @description Who registered with it; present once it is redeemed.
+             * @example {
+             *       "at": "2026-11-10T09:30:00Z",
+             *       "accountId": "01JBX6Z8Q3M5W2K7R9T4V1C0DE",
+             *       "accountName": "Alice",
+             *       "ip": "203.0.113.42",
+             *       "location": {
+             *         "countryCode": "UA",
+             *         "city": "Kyiv"
+             *       }
+             *     }
+             */
+            redemption?: components["schemas"]["AdminInvitationRedemption"];
+        };
+        /** @description The registration that redeemed an account invitation. */
+        AdminInvitationRedemption: {
+            /**
+             * Format: date-time
+             * @description When the account was registered.
+             * @example 2026-11-10T09:30:00Z
+             */
+            at: string;
+            /**
+             * @description The registered account's ID. Absent for an invitation redeemed before the server recorded its account, when the two could not be matched afterwards.
+             * @example 01JBX6Z8Q3M5W2K7R9T4V1C0DE
+             */
+            accountId?: string;
+            /**
+             * @description The registered account's current name; present with `accountId`.
+             * @example Alice
+             */
+            accountName?: string;
+            /**
+             * @description Full client IP the trusted reverse proxy reported at registration. Absent for older redemptions or when unavailable.
+             * @example 203.0.113.42
+             */
+            ip?: string;
+            /**
+             * @description Approximate location derived from `ip` and saved when the account was registered. Absent when no lookup answered then.
+             * @example {
+             *       "countryCode": "UA",
+             *       "city": "Kyiv"
+             *     }
+             */
+            location?: components["schemas"]["SignInLocation"];
+        };
+        /** @description Every account invitation. */
+        AdminInvitationList: {
+            /**
+             * @description The invitations, oldest first.
+             * @example [
+             *       {
+             *         "id": "01JBX9D5P3G7J9L1Q4S6U8W0ZA",
+             *         "createdAt": "2026-11-09T12:00:00Z",
+             *         "expiresAt": "2026-11-16T12:00:00Z",
+             *         "redeemed": false,
+             *         "revoked": false
+             *       }
+             *     ]
+             */
+            invitations: components["schemas"]["AdminInvitation"][];
+        };
+        /** @description A new account invitation with its single-use link, shown only this once. */
+        AdminNewInvitation: {
+            /**
+             * @description The invitation's reference.
+             * @example 01JBX9D5P3G7J9L1Q4S6U8W0ZA
+             */
+            id: string;
+            /**
+             * @description The single-use link that registers one account.
+             * @example https://falky.example/#invite=token
+             */
+            link: string;
+            /**
+             * Format: date-time
+             * @description When it was created.
+             * @example 2026-11-09T12:00:00Z
+             */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description When it stops registering accounts.
+             * @example 2026-11-16T12:00:00Z
+             */
+            expiresAt: string;
+        };
+        /** @description An account as admins see it. */
+        AdminAccount: {
+            /**
+             * @description The account's ID, the same as its visitor ID.
+             * @example 01JBX6Z8Q3M5W2K7R9T4V1C0DE
+             */
+            id: string;
+            /**
+             * @description The account's name.
+             * @example Alice
+             */
+            name: string;
+            /**
+             * @description Whether the account is disabled, which is permanent.
+             * @example false
+             */
+            disabled: boolean;
+            /**
+             * @description Whether the account is an admin, so that it may use the admin API and cannot be disabled from the app. True for an overseer too, who can do everything an admin can.
+             * @example false
+             */
+            admin: boolean;
+            /**
+             * @description True when the account is an overseer, and then `admin` is true too; false or absent otherwise.
+             * @example false
+             */
+            overseer?: boolean;
+            /**
+             * @description Whether the account is marked as allowed to create private rooms. A disabled account may keep the mark but cannot use it.
+             * @example false
+             */
+            privateRooms: boolean;
+        };
+        /** @description Every account. */
+        AdminAccountList: {
+            /**
+             * @description The accounts, oldest first.
+             * @example [
+             *       {
+             *         "id": "01JBX6Z8Q3M5W2K7R9T4V1C0DE",
+             *         "name": "Alice",
+             *         "disabled": false,
+             *         "admin": true,
+             *         "overseer": false,
+             *         "privateRooms": false
+             *       }
+             *     ]
+             */
+            accounts: components["schemas"]["AdminAccount"][];
+        };
+        /** @description How to restore a removed ordinary room. */
+        AdminRestoreRoom: {
+            /**
+             * @description The name to restore the room under instead of its own, by the rules of `Name`. Left out, the room keeps its own; given, even empty, it must be a valid name.
+             * @example Old games
+             */
+            name?: components["schemas"]["Name"];
+        };
+        /** @description A removed ordinary room that can still be restored. */
+        AdminRemovedRoom: {
+            /**
+             * @description The room's ID, which it keeps when restored.
+             * @example 01JBX7A2K9D4F6H8M0P3R5T7VW
+             */
+            id: string;
+            /**
+             * @description The name the room had when it was removed. Another ordinary room may have taken it since.
+             * @example Games
+             */
+            name: string;
+            /**
+             * Format: date-time
+             * @description When the room was removed.
+             * @example 2026-12-10T18:30:05Z
+             */
+            removedAt: string;
+            /**
+             * Format: date-time
+             * @description When the room will be wiped for good unless it is restored first.
+             * @example 2026-12-17T18:30:05Z
+             */
+            wipesAt: string;
+        };
+        /** @description The removed ordinary rooms, and how long a removed room can be restored for. */
+        AdminRemovedRoomList: {
+            /**
+             * @description How many days a room can be restored for after it is removed, the operator's restore period. A room removed now is wiped this many days from now unless it is restored first.
+             * @example 7
+             */
+            restoreDays: number;
+            /**
+             * @description The rooms, most recently removed first.
+             * @example [
+             *       {
+             *         "id": "01JBX7A2K9D4F6H8M0P3R5T7VW",
+             *         "name": "Games",
+             *         "removedAt": "2026-12-10T18:30:05Z",
+             *         "wipesAt": "2026-12-17T18:30:05Z"
+             *       }
+             *     ]
+             */
+            rooms: components["schemas"]["AdminRemovedRoom"][];
+        };
+        /** @description A private room's room creator, an account. */
+        RoomCreator: {
+            /**
+             * @description The account's permanent ID.
+             * @example 01JBX6Z8Q3M5W2K7R9T4V1C0DE
+             */
+            visitorId: string;
+            /**
+             * @description The account's name now.
+             * @example Alice
+             */
+            name: string;
+        };
+        /** @description A private room as overseers see it: who created it, when it was last used and is wiped, and who has or is refused room access. Nothing of what is inside it. */
+        AdminPrivateRoom: {
+            /**
+             * @description The room's ID.
+             * @example 01JBX7A2K9D4F6H8M0P3R5T7VW
+             */
+            id: string;
+            /**
+             * @description The private room's name.
+             * @example Book club
+             */
+            name: string;
+            creator: components["schemas"]["RoomCreator"];
+            /**
+             * Format: date-time
+             * @description When the room was last used, by a message posted in it or someone in its voice.
+             * @example 2026-12-04T18:30:05Z
+             */
+            lastUsedAt: string;
+            /**
+             * Format: date-time
+             * @description When it will be wiped if it stays unused.
+             * @example 2027-01-03T18:30:05Z
+             */
+            wipesAt: string;
+            /**
+             * @description The identities with room access, in the order they gained it.
+             * @example [
+             *       {
+             *         "visitorId": "01JBX6Z8Q3M5W2K7R9T4V1C0DE",
+             *         "name": "Alice",
+             *         "kind": "account",
+             *         "grantedAt": "2026-11-04T18:30:05Z",
+             *         "roomCreator": true
+             *       }
+             *     ]
+             */
+            access: components["schemas"]["RoomAccessHolder"][];
+            /**
+             * @description The blocked identities, in the order they were blocked.
+             * @example []
+             */
+            blocked: components["schemas"]["BlockedIdentity"][];
+        };
+        /** @description Every private room that is neither removed nor being wiped. */
+        AdminPrivateRoomList: {
+            /**
+             * @description The private rooms, in the order they were created.
+             * @example [
+             *       {
+             *         "id": "01JBX7A2K9D4F6H8M0P3R5T7VW",
+             *         "name": "Book club",
+             *         "creator": {
+             *           "visitorId": "01JBX6Z8Q3M5W2K7R9T4V1C0DE",
+             *           "name": "Alice"
+             *         },
+             *         "lastUsedAt": "2026-12-04T18:30:05Z",
+             *         "wipesAt": "2027-01-03T18:30:05Z",
+             *         "access": [
+             *           {
+             *             "visitorId": "01JBX6Z8Q3M5W2K7R9T4V1C0DE",
+             *             "name": "Alice",
+             *             "kind": "account",
+             *             "grantedAt": "2026-11-04T18:30:05Z",
+             *             "roomCreator": true
+             *           }
+             *         ],
+             *         "blocked": []
+             *       }
+             *     ]
+             */
+            rooms: components["schemas"]["AdminPrivateRoom"][];
+        };
+        /** @description A removed private room that an overseer can still restore. */
+        AdminRemovedPrivateRoom: {
+            /**
+             * @description The room's ID, which it keeps when restored.
+             * @example 01JBX7A2K9D4F6H8M0P3R5T7VW
+             */
+            id: string;
+            /**
+             * @description The private room's name.
+             * @example Book club
+             */
+            name: string;
+            creator: components["schemas"]["RoomCreator"];
+            /**
+             * Format: date-time
+             * @description When the room was removed.
+             * @example 2026-12-10T18:30:05Z
+             */
+            removedAt: string;
+            /**
+             * Format: date-time
+             * @description When the room will be wiped for good unless it is restored first.
+             * @example 2026-12-17T18:30:05Z
+             */
+            wipesAt: string;
+        };
+        /** @description The removed private rooms, and how long a removed room can be restored for. */
+        AdminRemovedPrivateRoomList: {
+            /**
+             * @description How many days a room can be restored for after it is removed, the operator's restore period. A room removed now is wiped this many days from now unless it is restored first.
+             * @example 7
+             */
+            restoreDays: number;
+            /**
+             * @description The rooms, most recently removed first.
+             * @example [
+             *       {
+             *         "id": "01JBX7A2K9D4F6H8M0P3R5T7VW",
+             *         "name": "Book club",
+             *         "creator": {
+             *           "visitorId": "01JBX6Z8Q3M5W2K7R9T4V1C0DE",
+             *           "name": "Alice"
+             *         },
+             *         "removedAt": "2026-12-10T18:30:05Z",
+             *         "wipesAt": "2026-12-17T18:30:05Z"
+             *       }
+             *     ]
+             */
+            rooms: components["schemas"]["AdminRemovedPrivateRoom"][];
+        };
+        /**
+         * @description What kind of identity it is: `account`, a passkey account; `guest`, a guest with server access; `room_guest`, a room guest, which sees only the private rooms it has room access to.
+         * @example account
+         * @enum {string}
+         */
+        IdentityKind: "account" | "guest" | "room_guest";
+        /** @description An identity with room access to a private room. */
+        RoomAccessHolder: {
+            /**
+             * @description The identity's permanent ID.
+             * @example 01JBX6Z8Q3M5W2K7R9T4V1C0DE
+             */
+            visitorId: string;
+            /**
+             * @description The identity's name now.
+             * @example Bob
+             */
+            name: string;
+            kind: components["schemas"]["IdentityKind"];
+            /**
+             * Format: date-time
+             * @description When it gained room access.
+             * @example 2026-11-04T18:30:05Z
+             */
+            grantedAt: string;
+            /**
+             * @description Whether it is the room's room creator, whose room access cannot be removed.
+             * @example false
+             */
+            roomCreator: boolean;
+        };
+        /** @description An identity whose room access to a private room was removed, and which the room link no longer admits until it is allowed again. */
+        BlockedIdentity: {
+            /**
+             * @description The identity's permanent ID.
+             * @example 01JBX6Z8Q3M5W2K7R9T4V1C0DE
+             */
+            visitorId: string;
+            /**
+             * @description The identity's name now.
+             * @example Bob
+             */
+            name: string;
+            kind: components["schemas"]["IdentityKind"];
+            /**
+             * Format: date-time
+             * @description When its room access was removed.
+             * @example 2026-12-10T18:30:05Z
+             */
+            blockedAt: string;
+        };
+        /** @description Who has room access to a private room, and who is blocked. */
+        RoomAccessList: {
+            /**
+             * @description The identities with room access, in the order they gained it.
+             * @example [
+             *       {
+             *         "visitorId": "01JBX6Z8Q3M5W2K7R9T4V1C0DE",
+             *         "name": "Alice",
+             *         "kind": "account",
+             *         "grantedAt": "2026-11-04T18:30:05Z",
+             *         "roomCreator": true
+             *       }
+             *     ]
+             */
+            access: components["schemas"]["RoomAccessHolder"][];
+            /**
+             * @description The blocked identities, in the order they were blocked.
+             * @example [
+             *       {
+             *         "visitorId": "01JBX6Z9R4N6X3L8S0U5W2D1EF",
+             *         "name": "Bob",
+             *         "kind": "guest",
+             *         "blockedAt": "2026-12-10T18:30:05Z"
+             *       }
+             *     ]
+             */
+            blocked: components["schemas"]["BlockedIdentity"][];
+        };
         /**
          * @description An empty operation input or successful result.
          * @example {}
@@ -1118,7 +2328,7 @@ export interface components {
          */
         RegistrationBegin: {
             /**
-             * @description Single-use seven-day operator invitation bearer.
+             * @description Single-use seven-day invitation bearer, issued by the operator or an admin.
              * @example opaque-value
              */
             invitation: string;
@@ -1220,6 +2430,8 @@ export interface components {
          *         }
          *       },
          *       "kind": "account",
+         *       "admin": false,
+         *       "overseer": false,
          *       "expiresAt": "2027-02-07T12:00:00Z"
          *     }
          */
@@ -1231,6 +2443,16 @@ export interface components {
              * @enum {string}
              */
             kind: "guest" | "account";
+            /**
+             * @description Whether this session's own account may use the admin API, read on every request; always false for a guest. True for an overseer too, who can do everything an admin can. No response outside the admin API says whether another identity is an admin or an overseer.
+             * @example false
+             */
+            admin: boolean;
+            /**
+             * @description True when this session's own account is an overseer and may use the overseer operations, read on every request, and then `admin` is true too; false or absent otherwise, always for a guest.
+             * @example false
+             */
+            overseer?: boolean;
             /**
              * Format: date-time
              * @description Absolute server-side expiry for guest and account sessions; ordinary activity does not extend it.
@@ -1270,6 +2492,8 @@ export interface components {
          *           }
          *         },
          *         "kind": "account",
+         *         "admin": false,
+         *         "overseer": false,
          *         "expiresAt": "2027-02-07T12:00:00Z"
          *       },
          *       "recoveryCodes": [
@@ -1518,7 +2742,7 @@ export interface components {
         /** @description The body of every error response. */
         Error: {
             /**
-             * @description Device approval also uses `invalid_proof` (generic authorization failure), `account_switch_required`, `already_signed_in`, `pending_request_cap` and `signin_conflict` (409 conflicts). Stable, machine-readable error code: `not_found` (no such route), `invalid_request` (the request does not match the contract), `internal` (the server failed), `visitor_required` (no valid visitor cookie), `invalid_link` (wrong access link secret), `invalid_name` (a name breaks the name rules), `name_taken` (another visitor holds the name), `rate_limited` (too many requests), `room_not_found` (no such room), `invalid_message` (a message body breaks the message rules), `request_key_reused` (a request key was already used for another message), `origin_forbidden` (a request from a forbidden origin), `room_full` (a room's voice admits no more participants) or `voice_unavailable` (the server cannot reach LiveKit). Attachment operations also use `attachment_not_found`, `attachment_expired`, `invalid_attachments`, `attachment_too_large`, `invalid_image`, `image_dimensions`, `attachment_busy`, `attachment_capacity`, `attachment_processing`, `attachment_unavailable` and `upload_timeout`; each operation documents their status and meaning.
+             * @description Device approval also uses `invalid_proof` (generic authorization failure), `account_switch_required`, `already_signed_in`, `pending_request_cap` and `signin_conflict` (409 conflicts). Stable, machine-readable error code: `not_found` (no such route), `invalid_request` (the request does not match the contract), `internal` (the server failed), `visitor_required` (no valid visitor cookie), `invalid_link` (wrong access link or room link secret), `private_rooms_not_allowed` (the caller may not create private rooms), `private_room_limit` (the room creator has five private rooms), `not_room_creator` (only the room creator may), `invalid_name` (a name breaks the name rules), `name_taken` (another visitor holds the name), `rate_limited` (too many requests), `room_not_found` (no such room), `invalid_message` (a message body breaks the message rules), `request_key_reused` (a request key was already used for another message), `origin_forbidden` (a request from a forbidden origin), `room_full` (a room's voice admits no more participants) or `voice_unavailable` (the server cannot reach LiveKit). Attachment operations also use `attachment_not_found`, `attachment_expired`, `invalid_attachments`, `attachment_too_large`, `invalid_image`, `image_dimensions`, `attachment_busy`, `attachment_capacity`, `attachment_processing`, `attachment_unavailable` and `upload_timeout`; each operation documents their status and meaning. Admin operations also use `admin_required`, `recent_proof_required`, `invitation_not_found`, `account_not_found` and `account_is_admin`; overseer operations also use `overseer_required` (an admin that is not an overseer). Room access management uses `room_access_not_found` (the identity has no room access and is not blocked) and `identity_is_room_creator` (the room creator's room access cannot be removed), and opening a room link uses `room_access_blocked` (the caller's room access was removed).
              * @example not_found
              */
             code: string;
@@ -1561,11 +2785,21 @@ export interface components {
              */
             name: string;
             /**
-             * @description Whether another connected guest holds this guest's name. Temporary guest entry reservations do not count. Live updates and voice stay closed to that guest until they rename; reading and posting remain available. Account names are reserved offline and report false. Account name claims give displaced guests replacement names and refresh their clients instead of setting an account's nameTaken.
+             * @description Whether another connected guest holds this guest's name. Temporary guest entry reservations do not count. Live updates and voice stay closed to that guest until they rename; reading and posting remain available. Account names are reserved offline and report false. Account name claims give displaced guests replacement names and refresh their clients instead of setting an account's nameTaken. A room guest reports false: on a clash they receive another name when they connect instead.
              * @example false
              */
             nameTaken: boolean;
             colour: components["schemas"]["VisitorColour"];
+            /**
+             * @description Whether this identity is a room guest: it has no server access and sees only the private rooms it has room access to. Opening the access link (`POST /api/access-link/open`) gives it server access.
+             * @example false
+             */
+            roomGuest?: boolean;
+            /**
+             * @description Whether this identity is an account the operator or an admin allows to create private rooms.
+             * @example false
+             */
+            mayCreatePrivateRooms?: boolean;
         };
         /**
          * @description One of the shared sixteen visitor palettes.
@@ -1667,7 +2901,7 @@ export interface components {
              */
             id: string;
             /**
-             * @description The room's name. No two rooms have names that are the same when compared as visitor names are.
+             * @description The room's name. No two ordinary rooms have names that are the same when compared as visitor names are; a private room's name need not be unique.
              * @example Lounge
              */
             name: string;
@@ -1682,6 +2916,22 @@ export interface components {
              *     ]
              */
             occupancy: components["schemas"]["Participant"][];
+            /**
+             * @description Set to true on a private room; absent on an ordinary room.
+             * @example true
+             */
+            private?: boolean;
+            /**
+             * Format: date-time
+             * @description On a private room, when it will be wiped if it stays unused. A message posted in it or someone in its voice moves this later.
+             * @example 2026-12-04T18:30:05Z
+             */
+            wipesAt?: string;
+            /**
+             * @description On a private room, whether the caller is its room creator.
+             * @example true
+             */
+            isCreator?: boolean;
         };
         /** @description One independent voice connection; an identity may have several. */
         Participant: {
@@ -1757,6 +3007,69 @@ export interface components {
              * @example []
              */
             attachments: components["schemas"]["Attachment"][];
+            /**
+             * @example {
+             *       "id": "01JBX8C4N2F6H8K0P3R5T7W9YZ",
+             *       "authorName": "Bob",
+             *       "excerpt": "Anyone up for a game?",
+             *       "deleted": false
+             *     }
+             */
+            replyTo?: components["schemas"]["MessageReply"];
+            /**
+             * Format: date-time
+             * @description When the author last changed the text, in UTC; absent when never.
+             * @example 2026-11-04T18:31:10.004Z
+             */
+            editedAt?: string;
+            /**
+             * @description The author deleted the message. Its ID stays, but body is empty and attachments, reactions and replyTo are not shown.
+             * @example false
+             */
+            deleted: boolean;
+            /**
+             * @description Each reaction someone gave, in the order of `MessageReaction`, with who gave it; empty when none.
+             * @example []
+             */
+            reactions: components["schemas"]["ReactionGroup"][];
+        };
+        /** @description The earlier message of the room a message answers, as it reads now. */
+        MessageReply: {
+            /** @example 01JBX8C4N2F6H8K0P3R5T7W9YZ */
+            id: string;
+            /** @example Bob */
+            authorName: string;
+            /**
+             * @description The start of its text on one line, at most 120 characters; empty when deleted or attachments only.
+             * @example Anyone up for a game?
+             */
+            excerpt: string;
+            /** @example false */
+            deleted: boolean;
+        };
+        /**
+         * @description A reaction from the fixed list, the same as in a room's voice.
+         * @example fire
+         * @enum {string}
+         */
+        MessageReaction: "up" | "heart" | "laugh" | "wow" | "fire" | "clap";
+        /** @description One reaction on a message and the identities who gave it, earliest first. */
+        ReactionGroup: {
+            reaction: components["schemas"]["MessageReaction"];
+            /**
+             * @example [
+             *       "01JBX6Z8Q3M5W2K7R9T4V1C0DE"
+             *     ]
+             */
+            visitorIds: string[];
+        };
+        /** @description The new text of a message. */
+        EditMessageRequest: {
+            /**
+             * @description At most 4000 characters, kept untrimmed; may be empty only when the message has attachments.
+             * @example Anyone up for a game tonight?
+             */
+            body: string;
         };
         /** @description A page of a room's chat. */
         MessageList: {
@@ -1770,7 +3083,9 @@ export interface components {
              *         "authorName": "Bob",
              *         "body": "Anyone up for a game?",
              *         "createdAt": "2026-11-04T18:30:05.123Z",
-             *         "attachments": []
+             *         "attachments": [],
+             *         "deleted": false,
+             *         "reactions": []
              *       }
              *     ]
              */
@@ -1795,9 +3110,14 @@ export interface components {
              *     ]
              */
             attachmentIds?: string[];
+            /**
+             * @description The ID of an earlier message of this room that this one answers. A retry must name the same one.
+             * @example 01JBX8C4N2F6H8K0P3R5T7W9YZ
+             */
+            replyTo?: string;
         };
         /**
-         * @description A live update, as sent over `GET /api/live`. `type` says what happened and which schema `payload` has: `message.created` carries a `Message`, `room.changed` a `RoomChange`, `occupancy.changed` an `OccupancyChange`, `visitor.colour.changed` a `VisitorColour`, `access.revoked` an `AccessRevoked`, `attachments.expired` an `AttachmentsExpired`. Private `account.signin.requested` reaches only the exact issuing session; `account.signin.state_changed` reaches only its bound candidate. Both carry a sanitized `SignInRequest` with durable version. Issuer reconnect snapshots repeat its links requests in stable creation/identifier order. Clients ignore event types they do not know.
+         * @description A live update, as sent over `GET /api/live`. `type` says what happened and which schema `payload` has: `message.created` and `message.updated` carry a `Message`, `room.changed` a `RoomChange`, `occupancy.changed` an `OccupancyChange`, `visitor.colour.changed` a `VisitorColour`, `access.revoked` an `AccessRevoked`, `attachments.expired` an `AttachmentsExpired`, `room.access.gained` a `Room`, `room.access.ended` a `RoomAccessEnded`. Events about a private room reach only identities with room access to it, and a room guest receives no event about an ordinary room. `room.access.gained` and `room.access.ended` also tell the identities with server access that an ordinary room was restored or removed. Private `account.signin.requested` reaches only the exact issuing session; `account.signin.state_changed` reaches only its bound candidate. Both carry a sanitized `SignInRequest` with durable version. Issuer reconnect snapshots repeat its links requests in stable creation/identifier order. Private `knock` reaches only the connections of the knocked identity and carries a `Knock`. Clients ignore event types they do not know.
          * @example {
          *       "v": 1,
          *       "type": "message.created",
@@ -1810,7 +3130,9 @@ export interface components {
          *         "authorName": "Bob",
          *         "body": "Anyone up for a game?",
          *         "createdAt": "2026-11-04T18:30:05.123Z",
-         *         "attachments": []
+         *         "attachments": [],
+         *         "deleted": false,
+         *         "reactions": []
          *       },
          *       "timestamp": "2026-11-04T18:30:05.140Z"
          *     }
@@ -1834,7 +3156,7 @@ export interface components {
              */
             roomId?: string;
             /** @description What happened, in the schema `type` names. */
-            payload: components["schemas"]["Message"] | components["schemas"]["RoomChange"] | components["schemas"]["OccupancyChange"] | components["schemas"]["AccessRevoked"] | components["schemas"]["VisitorColour"] | components["schemas"]["AttachmentsExpired"] | components["schemas"]["SignInRequest"];
+            payload: components["schemas"]["Message"] | components["schemas"]["RoomChange"] | components["schemas"]["OccupancyChange"] | components["schemas"]["AccessRevoked"] | components["schemas"]["VisitorColour"] | components["schemas"]["AttachmentsExpired"] | components["schemas"]["SignInRequest"] | components["schemas"]["Knock"] | components["schemas"]["Room"] | components["schemas"]["RoomAccessEnded"];
             /**
              * Format: date-time
              * @description When the server published the event, in UTC.
@@ -1843,11 +3165,34 @@ export interface components {
             timestamp: string;
         };
         /**
-         * @description What an event reports: `message.created`, a message was posted (its payload is the `Message`); `room.changed`, a room was created or renamed (its payload is the `RoomChange`); `occupancy.changed`, someone joined or left a room's voice, or a participant's new name reached it (its payload is the `OccupancyChange`); `access.revoked`, the guest link was replaced (its payload is the `AccessRevoked`), and the server closes the connection next; `visitor.colour.changed`, an explicit saved colour change (its payload is the `VisitorColour`) to all visitors; `attachments.expired`, posted files expired in this room (its payload is `AttachmentsExpired`); private `account.signin.requested` and `account.signin.state_changed` carry `SignInRequest`. Private drafts are never broadcast.
+         * @description What an event reports: `message.created`, a message was posted (its payload is the `Message`); `message.updated`, a message was edited, deleted or its reactions changed (its payload is the whole `Message` as it now reads); `room.changed`, a room was created or renamed (its payload is the `RoomChange`); `occupancy.changed`, someone joined or left a room's voice, or a participant's new name reached it (its payload is the `OccupancyChange`); both reach only identities the room is open to. `access.revoked`, the guest link was replaced (its payload is the `AccessRevoked`), and the server closes the connection next; `visitor.colour.changed`, an explicit saved colour change (its payload is the `VisitorColour`) to the identities that can see that identity: those with server access see each other, and a room guest and another identity see each other while both have room access to the same private room; private `room.access.gained`, this identity gained room access to a private room, or a removed room it may see was restored (its payload is the `Room` as this identity sees it); private `room.access.ended`, this identity can no longer see a room: its room access ended, or the room was removed (its payload is the `RoomAccessEnded`); `attachments.expired`, posted files expired in this room (its payload is `AttachmentsExpired`); private `account.signin.requested` and `account.signin.state_changed` carry `SignInRequest`. Private `knock` reaches only the knocked identity's connections and carries a `Knock`. Private drafts are never broadcast.
          * @example message.created
          * @enum {string}
          */
-        EventType: "message.created" | "room.changed" | "occupancy.changed" | "access.revoked" | "visitor.colour.changed" | "attachments.expired" | "account.signin.requested" | "account.signin.state_changed";
+        EventType: "message.created" | "room.changed" | "occupancy.changed" | "access.revoked" | "visitor.colour.changed" | "attachments.expired" | "account.signin.requested" | "account.signin.state_changed" | "knock" | "message.updated" | "room.access.gained" | "room.access.ended";
+        /** @description Whom to call into the room's voice. */
+        KnockRequest: {
+            /**
+             * @description The permanent identity ID to call, as messages and occupancy show it.
+             * @example 01JBX6Z8Q3M5W2K7R9T4V1C0DE
+             */
+            visitorId: string;
+        };
+        /** @description Someone in a room's voice calls this identity to join it. */
+        Knock: {
+            /**
+             * @description The room whose voice to join.
+             * @example 01JBX7A2K9D4F6H8M0P3R5T7VW
+             */
+            roomId: string;
+            /** @description Who knocked, under their current name. */
+            from: {
+                /** @example 01JBX6Z8Q3M5W2K7R9T4V1C0DE */
+                visitorId: string;
+                /** @example Alex */
+                name: string;
+            };
+        };
         /** @description A room as it is after being created or renamed. */
         RoomChange: {
             /**
@@ -1860,6 +3205,17 @@ export interface components {
              * @example Lounge
              */
             name: string;
+            /**
+             * @description Set to true for a private room; absent for an ordinary room.
+             * @example true
+             */
+            private?: boolean;
+            /**
+             * Format: date-time
+             * @description For a private room, when it will be wiped if it stays unused.
+             * @example 2026-12-04T18:30:05Z
+             */
+            wipesAt?: string;
         };
         /** @description A room's occupancy as it is after someone joined or left its voice: the whole list, so the latest event of a room is all a client keeps. */
         OccupancyChange: {
@@ -1888,6 +3244,75 @@ export interface components {
              * @enum {string}
              */
             reason: "link_replaced";
+        };
+        /** @description This identity can no longer see a room: its room access to a private room ended, or the room, private or ordinary, was removed. The room leaves its room list, its voice in the room ends, and none of the room's events reach it any more. Sent to each identity that loses the room, one by one: for a removed ordinary room, to every identity with server access. */
+        RoomAccessEnded: {
+            /**
+             * @description The room's ID.
+             * @example 01JBX7A2K9D4F6H8M0P3R5T7VW
+             */
+            roomId: string;
+            /**
+             * @description `link_replaced`: the room creator or an overseer replaced the room link, which ends room guests' room access; `wiped`: the room was wiped and is gone; `access_removed`: the room creator or an overseer removed this identity's room access, and it is blocked from opening the room link again; `room_removed`: an admin removed the ordinary room, or an overseer removed the private room, which may be restored later.
+             * @example link_replaced
+             * @enum {string}
+             */
+            reason: "link_replaced" | "wiped" | "access_removed" | "room_removed";
+        };
+        /** @description The name of the private room to create. */
+        CreatePrivateRoomRequest: {
+            name: components["schemas"]["Name"];
+        };
+        /** @description A new private room and its room link. */
+        CreatedPrivateRoom: {
+            room: components["schemas"]["Room"];
+            link: components["schemas"]["RoomLink"];
+        };
+        /** @description A private room's room link, which admits whoever opens it. */
+        RoomLink: {
+            /**
+             * @description The room link: the server's public origin with the secret in the URL fragment as `room`, which browsers never send to a server.
+             * @example https://falky.example/#room=6GQ3VQKXHVY4HRSMBJ2TQ5W7DA
+             */
+            url: string;
+        };
+        /** @description A room link's secret. */
+        RoomLinkSecret: {
+            /**
+             * @description The `room` value from the room link's URL fragment.
+             * @example 6GQ3VQKXHVY4HRSMBJ2TQ5W7DA
+             */
+            secret: string;
+        };
+        /** @description What a room link shows before entering. */
+        RoomLinkPreview: {
+            /**
+             * @description The private room's name.
+             * @example Book club
+             */
+            name: string;
+        };
+        /** @description A room link's secret and the name to enter under. */
+        RoomLinkEntry: {
+            /**
+             * @description The `room` value from the room link's URL fragment.
+             * @example 6GQ3VQKXHVY4HRSMBJ2TQ5W7DA
+             */
+            secret: string;
+            name: components["schemas"]["Name"];
+        };
+        /** @description A new room guest and the private room it entered. */
+        RoomEntry: {
+            visitor: components["schemas"]["Visitor"];
+            room: components["schemas"]["Room"];
+        };
+        /** @description The access link's secret. */
+        AccessLinkSecret: {
+            /**
+             * @description The `k` value from the access link's URL fragment.
+             * @example 6GQ3VQKXHVY4HRSMBJ2TQ5W7DA
+             */
+            secret: string;
         };
         /** @description A LiveKit `WebhookEvent` in protobuf's JSON form. The server reads `event`, `room.name` and the `participant`'s `sid` and `identity`, and ignores everything else. */
         LiveKitEvent: {
@@ -1947,8 +3372,80 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description No room has this ID (`room_not_found`). */
+        /** @description No room has this ID (`room_not_found`). A private room the caller has no room access to, a removed room (even to the room creator, who keeps room access to it), and for a room guest every ordinary room, answer the same. */
         RoomNotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description No removed room that can still be restored has this ID (`room_not_found`). A room that is not removed, a removed room of the other kind, and a removed room whose restore period has ended or that is being wiped answer the same. */
+        RemovedRoomNotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description Only the private room's room creator may do this (`not_room_creator`); an ordinary room has no room creator. */
+        NotRoomCreator: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The secret is no private room's room link (`invalid_link`): wrong, replaced, or its room was removed or wiped. Nothing changes and no cookie is set. */
+        InvalidRoomLink: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description Too many entry attempts from this client IP (`rate_limited`); try again later. */
+        EntryRateLimited: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The session is a guest's or an account's that is neither an admin nor an overseer (`admin_required`), or the admin's session has not verified a passkey in the last five minutes (`recent_proof_required`); the admin check comes first. A change from another origin is `origin_forbidden`. */
+        AdminRefused: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The session is a guest's or an account's that is neither an admin nor an overseer (`admin_required`); or an admin's that is not an overseer (`overseer_required`); or the overseer's session has not verified a passkey in the last five minutes (`recent_proof_required`). The checks run in that order, so only an overseer is ever asked for a proof. A change from another origin is `origin_forbidden`. */
+        OverseerRefused: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description No room has this ID (`room_not_found`), answered as `RoomNotFound` describes; or the identity has no room access to the room and is not blocked in it (`room_access_not_found`). */
+        RoomAccessNotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The identity is the room's room creator, whose room access cannot be removed (`identity_is_room_creator`). Nothing changes. */
+        IdentityIsRoomCreator: {
             headers: {
                 [name: string]: unknown;
             };
@@ -1971,6 +3468,12 @@ export interface components {
         AttachmentId: string;
         /** @description The room's ID. */
         RoomId: string;
+        /** @description The permanent ID of an identity, as room access lists show it. */
+        VisitorId: string;
+        /** @description The message's ID. */
+        MessageId: string;
+        /** @description The reaction to give or take back. */
+        Reaction: components["schemas"]["MessageReaction"];
     };
     requestBodies: never;
     headers: never;
@@ -2630,6 +4133,8 @@ export interface operations {
                      *           }
                      *         },
                      *         "kind": "account",
+                     *         "admin": false,
+                     *         "overseer": false,
                      *         "expiresAt": "2027-02-07T12:00:00Z"
                      *       },
                      *       "recoveryCodes": [
@@ -2727,6 +4232,8 @@ export interface operations {
                      *           }
                      *         },
                      *         "kind": "account",
+                     *         "admin": false,
+                     *         "overseer": false,
                      *         "expiresAt": "2027-02-07T12:00:00Z"
                      *       },
                      *       "recoveryCodes": []
@@ -2821,6 +4328,8 @@ export interface operations {
                      *         }
                      *       },
                      *       "kind": "account",
+                     *       "admin": false,
+                     *       "overseer": false,
                      *       "expiresAt": "2027-02-07T12:00:00Z"
                      *     }
                      */
@@ -3002,6 +4511,8 @@ export interface operations {
                      *           }
                      *         },
                      *         "kind": "account",
+                     *         "admin": false,
+                     *         "overseer": false,
                      *         "expiresAt": "2027-02-07T12:00:00Z"
                      *       },
                      *       "recoveryCodes": [
@@ -3109,6 +4620,8 @@ export interface operations {
                      *         }
                      *       },
                      *       "kind": "account",
+                     *       "admin": false,
+                     *       "overseer": false,
                      *       "expiresAt": "2027-02-07T12:00:00Z"
                      *     }
                      */
@@ -3166,6 +4679,664 @@ export interface operations {
                     "application/json": components["schemas"]["AccountEmpty"];
                 };
             };
+            default: components["responses"]["Error"];
+        };
+    };
+    adminCreateRoom: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The new room's name. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminRoomName"];
+            };
+        };
+        responses: {
+            /** @description The room was created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminRoom"];
+                };
+            };
+            400: components["responses"]["InvalidName"];
+            401: components["responses"]["VisitorRequired"];
+            403: components["responses"]["AdminRefused"];
+            /** @description Another ordinary room has this name (`name_taken`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    adminRemoveRoom: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The room's ID. */
+                id: components["parameters"]["RoomId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The room is removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["VisitorRequired"];
+            403: components["responses"]["AdminRefused"];
+            404: components["responses"]["RoomNotFound"];
+            default: components["responses"]["Error"];
+        };
+    };
+    adminRenameRoom: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The room's ID. */
+                id: components["parameters"]["RoomId"];
+            };
+            cookie?: never;
+        };
+        /** @description The room's new name. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminRoomName"];
+            };
+        };
+        responses: {
+            /** @description The room was renamed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminRoom"];
+                };
+            };
+            400: components["responses"]["InvalidName"];
+            401: components["responses"]["VisitorRequired"];
+            403: components["responses"]["AdminRefused"];
+            404: components["responses"]["RoomNotFound"];
+            /** @description Another ordinary room has this name (`name_taken`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    adminListRemovedRooms: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The removed ordinary rooms. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminRemovedRoomList"];
+                };
+            };
+            401: components["responses"]["VisitorRequired"];
+            403: components["responses"]["AdminRefused"];
+            default: components["responses"]["Error"];
+        };
+    };
+    adminRestoreRoom: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The room's ID. */
+                id: components["parameters"]["RoomId"];
+            };
+            cookie?: never;
+        };
+        /** @description Optional: the name to restore the room under instead of its own. */
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AdminRestoreRoom"];
+            };
+        };
+        responses: {
+            /** @description The room was restored; the body is the room as it now is. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminRoom"];
+                };
+            };
+            400: components["responses"]["InvalidName"];
+            401: components["responses"]["VisitorRequired"];
+            403: components["responses"]["AdminRefused"];
+            404: components["responses"]["RemovedRoomNotFound"];
+            /** @description Another ordinary room has the name to restore under (`name_taken`); restore under another name. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    adminGetAccessLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The current access link. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminAccessLink"];
+                };
+            };
+            401: components["responses"]["VisitorRequired"];
+            403: components["responses"]["AdminRefused"];
+            default: components["responses"]["Error"];
+        };
+    };
+    adminRotateAccessLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The link was replaced; the body is the new link. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminAccessLink"];
+                };
+            };
+            401: components["responses"]["VisitorRequired"];
+            403: components["responses"]["AdminRefused"];
+            default: components["responses"]["Error"];
+        };
+    };
+    adminListInvitations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every invitation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminInvitationList"];
+                };
+            };
+            401: components["responses"]["VisitorRequired"];
+            403: components["responses"]["AdminRefused"];
+            default: components["responses"]["Error"];
+        };
+    };
+    adminCreateInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The invitation, with its link. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminNewInvitation"];
+                };
+            };
+            401: components["responses"]["VisitorRequired"];
+            403: components["responses"]["AdminRefused"];
+            default: components["responses"]["Error"];
+        };
+    };
+    adminRevokeInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The invitation's reference. */
+                invitationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The invitation was revoked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["VisitorRequired"];
+            403: components["responses"]["AdminRefused"];
+            /** @description No pending invitation has this reference; it is unknown, redeemed or already revoked (`invitation_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    adminListAccounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every account. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminAccountList"];
+                };
+            };
+            401: components["responses"]["VisitorRequired"];
+            403: components["responses"]["AdminRefused"];
+            default: components["responses"]["Error"];
+        };
+    };
+    adminDisableAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The account's ID. */
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The account is disabled. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["VisitorRequired"];
+            403: components["responses"]["AdminRefused"];
+            /** @description No account has this ID (`account_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The account is an admin or an overseer, and neither can be disabled from the app (`account_is_admin`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    adminAllowPrivateRooms: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The account's ID. */
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The account is allowed to create private rooms. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["VisitorRequired"];
+            403: components["responses"]["AdminRefused"];
+            /** @description No account has this ID (`account_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    adminDisallowPrivateRooms: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The account's ID. */
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The account can no longer create private rooms. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["VisitorRequired"];
+            403: components["responses"]["AdminRefused"];
+            /** @description No account has this ID (`account_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    overseerListPrivateRooms: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every private room. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminPrivateRoomList"];
+                };
+            };
+            401: components["responses"]["VisitorRequired"];
+            403: components["responses"]["OverseerRefused"];
+            default: components["responses"]["Error"];
+        };
+    };
+    overseerRemovePrivateRoom: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The room's ID. */
+                id: components["parameters"]["RoomId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The private room is removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["VisitorRequired"];
+            403: components["responses"]["OverseerRefused"];
+            404: components["responses"]["RoomNotFound"];
+            default: components["responses"]["Error"];
+        };
+    };
+    overseerGetRoomLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The room's ID. */
+                id: components["parameters"]["RoomId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The current room link. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomLink"];
+                };
+            };
+            401: components["responses"]["VisitorRequired"];
+            403: components["responses"]["OverseerRefused"];
+            404: components["responses"]["RoomNotFound"];
+            default: components["responses"]["Error"];
+        };
+    };
+    overseerReplaceRoomLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The room's ID. */
+                id: components["parameters"]["RoomId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The new room link. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomLink"];
+                };
+            };
+            401: components["responses"]["VisitorRequired"];
+            403: components["responses"]["OverseerRefused"];
+            404: components["responses"]["RoomNotFound"];
+            default: components["responses"]["Error"];
+        };
+    };
+    overseerTakeRoomAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The room's ID. */
+                id: components["parameters"]["RoomId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The private room, which the overseer now has room access to. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Room"];
+                };
+            };
+            401: components["responses"]["VisitorRequired"];
+            403: components["responses"]["OverseerRefused"];
+            404: components["responses"]["RoomNotFound"];
+            default: components["responses"]["Error"];
+        };
+    };
+    overseerRemoveRoomAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The room's ID. */
+                id: components["parameters"]["RoomId"];
+                /** @description The permanent ID of an identity, as room access lists show it. */
+                visitorId: components["parameters"]["VisitorId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The identity's room access ended, and it is blocked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["VisitorRequired"];
+            403: components["responses"]["OverseerRefused"];
+            404: components["responses"]["RoomAccessNotFound"];
+            409: components["responses"]["IdentityIsRoomCreator"];
+            default: components["responses"]["Error"];
+        };
+    };
+    overseerAllowRoomAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The room's ID. */
+                id: components["parameters"]["RoomId"];
+                /** @description The permanent ID of an identity, as room access lists show it. */
+                visitorId: components["parameters"]["VisitorId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The identity is no longer blocked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["VisitorRequired"];
+            403: components["responses"]["OverseerRefused"];
+            404: components["responses"]["RoomNotFound"];
+            default: components["responses"]["Error"];
+        };
+    };
+    overseerListRemovedPrivateRooms: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The removed private rooms. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminRemovedPrivateRoomList"];
+                };
+            };
+            401: components["responses"]["VisitorRequired"];
+            403: components["responses"]["OverseerRefused"];
+            default: components["responses"]["Error"];
+        };
+    };
+    overseerRestorePrivateRoom: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The room's ID. */
+                id: components["parameters"]["RoomId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The private room is restored. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["VisitorRequired"];
+            403: components["responses"]["OverseerRefused"];
+            404: components["responses"]["RemovedRoomNotFound"];
             default: components["responses"]["Error"];
         };
     };
@@ -3613,7 +5784,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Every room. */
+            /** @description The rooms open to the caller. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -3623,6 +5794,346 @@ export interface operations {
                 };
             };
             401: components["responses"]["VisitorRequired"];
+            default: components["responses"]["Error"];
+        };
+    };
+    createPrivateRoom: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The private room's name. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePrivateRoomRequest"];
+            };
+        };
+        responses: {
+            /** @description Created; the body is the private room and its room link. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedPrivateRoom"];
+                };
+            };
+            400: components["responses"]["InvalidName"];
+            401: components["responses"]["VisitorRequired"];
+            /** @description The caller is not an account the operator or an admin allows to create private rooms (`private_rooms_not_allowed`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The caller has five private rooms already (`private_room_limit`); another can be created once one is wiped or removed. Removed rooms do not count. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    wipeRoom: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The room's ID. */
+                id: components["parameters"]["RoomId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The room is wiped. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["VisitorRequired"];
+            403: components["responses"]["NotRoomCreator"];
+            404: components["responses"]["RoomNotFound"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getRoomLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The room's ID. */
+                id: components["parameters"]["RoomId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The current room link. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomLink"];
+                };
+            };
+            401: components["responses"]["VisitorRequired"];
+            403: components["responses"]["NotRoomCreator"];
+            404: components["responses"]["RoomNotFound"];
+            default: components["responses"]["Error"];
+        };
+    };
+    replaceRoomLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The room's ID. */
+                id: components["parameters"]["RoomId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The new room link. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomLink"];
+                };
+            };
+            401: components["responses"]["VisitorRequired"];
+            403: components["responses"]["NotRoomCreator"];
+            404: components["responses"]["RoomNotFound"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listRoomAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The room's ID. */
+                id: components["parameters"]["RoomId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Who has room access, and who is blocked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomAccessList"];
+                };
+            };
+            401: components["responses"]["VisitorRequired"];
+            403: components["responses"]["NotRoomCreator"];
+            404: components["responses"]["RoomNotFound"];
+            default: components["responses"]["Error"];
+        };
+    };
+    removeRoomAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The room's ID. */
+                id: components["parameters"]["RoomId"];
+                /** @description The permanent ID of an identity, as room access lists show it. */
+                visitorId: components["parameters"]["VisitorId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The identity's room access ended, and it is blocked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["VisitorRequired"];
+            403: components["responses"]["NotRoomCreator"];
+            404: components["responses"]["RoomAccessNotFound"];
+            409: components["responses"]["IdentityIsRoomCreator"];
+            default: components["responses"]["Error"];
+        };
+    };
+    allowRoomAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The room's ID. */
+                id: components["parameters"]["RoomId"];
+                /** @description The permanent ID of an identity, as room access lists show it. */
+                visitorId: components["parameters"]["VisitorId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The identity is no longer blocked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["VisitorRequired"];
+            403: components["responses"]["NotRoomCreator"];
+            404: components["responses"]["RoomNotFound"];
+            default: components["responses"]["Error"];
+        };
+    };
+    previewRoomLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The room link's secret. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoomLinkSecret"];
+            };
+        };
+        responses: {
+            /** @description The private room's name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomLinkPreview"];
+                };
+            };
+            403: components["responses"]["InvalidRoomLink"];
+            429: components["responses"]["EntryRateLimited"];
+            default: components["responses"]["Error"];
+        };
+    };
+    enterByRoomLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The room link's secret and the name to enter under. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoomLinkEntry"];
+            };
+        };
+        responses: {
+            /** @description Entered; the body is the new room guest and the private room. */
+            201: {
+                headers: {
+                    /** @description The visitor cookie `falky_visitor`, as `POST /api/enter` sets it. A room guest's cookie stays valid when the access link is replaced. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomEntry"];
+                };
+            };
+            400: components["responses"]["InvalidName"];
+            403: components["responses"]["InvalidRoomLink"];
+            429: components["responses"]["EntryRateLimited"];
+            default: components["responses"]["Error"];
+        };
+    };
+    openRoomLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The room link's secret. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoomLinkSecret"];
+            };
+        };
+        responses: {
+            /** @description The private room, which the caller now has room access to. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Room"];
+                };
+            };
+            401: components["responses"]["VisitorRequired"];
+            /** @description The secret is no private room's room link (`invalid_link`), as for `POST /api/room-links/preview`; or the caller is blocked in the room (`room_access_blocked`): someone removed its room access, so it no longer has access to that room. Nothing changes. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["EntryRateLimited"];
+            default: components["responses"]["Error"];
+        };
+    };
+    openAccessLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The access link's secret. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccessLinkSecret"];
+            };
+        };
+        responses: {
+            /** @description The caller, now with server access. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Visitor"];
+                };
+            };
+            401: components["responses"]["VisitorRequired"];
+            /** @description The secret is not the current access link's (`invalid_link`). Nothing changes. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["EntryRateLimited"];
             default: components["responses"]["Error"];
         };
     };
@@ -3703,7 +6214,7 @@ export interface operations {
                     "application/json": components["schemas"]["Message"];
                 };
             };
-            /** @description The message body breaks the message rules (`invalid_message`): longer than 4000 characters, or empty/white space without attachments. Duplicate, foreign, expired, cancelled or consumed drafts are invalid_attachments. A missing body counts as empty. A request key that breaks its rules, or a body that is not JSON of the request's shape, is `invalid_request`. */
+            /** @description The message body breaks the message rules (`invalid_message`): longer than 4000 characters, or empty/white space without attachments. Duplicate, foreign, expired, cancelled or consumed drafts are invalid_attachments. A missing body counts as empty. A request key that breaks its rules, or a body that is not JSON of the request's shape, is `invalid_request`. A replyTo that is not a message of this room, or was deleted, is `invalid_reply`. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -3734,6 +6245,240 @@ export interface operations {
             };
             /** @description Attachment quota or cleanup capacity is unavailable (attachment_capacity). */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The room's ID. */
+                id: components["parameters"]["RoomId"];
+                /** @description The message's ID. */
+                messageId: components["parameters"]["MessageId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The message as it now reads; it was also sent as `message.updated` if anything changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+            401: components["responses"]["VisitorRequired"];
+            /** @description Only the author can delete it (`not_author`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such room, or no such message in it (`room_not_found`, `message_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    editMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The room's ID. */
+                id: components["parameters"]["RoomId"];
+                /** @description The message's ID. */
+                messageId: components["parameters"]["MessageId"];
+            };
+            cookie?: never;
+        };
+        /** @description The new text. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditMessageRequest"];
+            };
+        };
+        responses: {
+            /** @description The message as it now reads; it was also sent as `message.updated` if anything changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+            /** @description The text breaks the message rules (`invalid_message`), or the body is not of the request's shape (`invalid_request`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["VisitorRequired"];
+            /** @description Only the author can edit it (`not_author`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such room, or no such message in it (`room_not_found`, `message_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The message was deleted (`message_deleted`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    addReaction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The room's ID. */
+                id: components["parameters"]["RoomId"];
+                /** @description The message's ID. */
+                messageId: components["parameters"]["MessageId"];
+                /** @description The reaction to give or take back. */
+                reaction: components["parameters"]["Reaction"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The message as it now reads; it was also sent as `message.updated` if anything changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+            /** @description Not a reaction from the list (`invalid_request`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["VisitorRequired"];
+            /** @description No such room, or no such message in it (`room_not_found`, `message_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The message was deleted (`message_deleted`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many reaction changes lately (`rate_limited`). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    removeReaction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The room's ID. */
+                id: components["parameters"]["RoomId"];
+                /** @description The message's ID. */
+                messageId: components["parameters"]["MessageId"];
+                /** @description The reaction to give or take back. */
+                reaction: components["parameters"]["Reaction"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The message as it now reads; it was also sent as `message.updated` if anything changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+            /** @description Not a reaction from the list (`invalid_request`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["VisitorRequired"];
+            /** @description No such room, or no such message in it (`room_not_found`, `message_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many reaction changes lately (`rate_limited`). */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3809,6 +6554,64 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    knock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The room's ID. */
+                id: components["parameters"]["RoomId"];
+            };
+            cookie?: never;
+        };
+        /** @description The identity to call. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KnockRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted; delivered to every open connection of that identity, if any. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A missing visitor ID, or the caller's own (invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["VisitorRequired"];
+            404: components["responses"]["RoomNotFound"];
+            /** @description The caller has no connection in this room's voice (not_in_voice). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Knocked this identity or anyone too often (knock_too_soon); try again after Retry-After seconds. */
+            429: {
+                headers: {
+                    /** @description Whole seconds until a knock is accepted again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
     openLive: {
         parameters: {
             query?: never;
@@ -3838,7 +6641,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Another connected guest holds this guest's name (`name_taken`), as `GET /api/me` reports; rename first. No WebSocket is opened. */
+            /** @description Another connected guest holds this guest's name (`name_taken`), as `GET /api/me` reports; rename first. No WebSocket is opened. A room guest is not refused: it receives another name, and its connections close with code 1001 so its clients refresh it. */
             409: {
                 headers: {
                     [name: string]: unknown;

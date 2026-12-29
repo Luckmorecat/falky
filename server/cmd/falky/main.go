@@ -6,8 +6,22 @@
 //	falky migrate                   apply pending migrations and exit
 //	falky room create <name>        create a room in the running server and print its ID
 //	falky room rename <id> <name>   rename a room in the running server
+//	falky room list-private         list private rooms, their creators and when each is wiped
+//	falky room wipe <id>            wipe a private room or a removed room and everything in it
+//	falky room remove <id>          remove a room of either kind, which can be restored until the restore period ends
+//	falky room restore <id> [name]  restore a removed room, an ordinary room under name if given
+//	falky room list-removed         list removed rooms of both kinds that can still be restored
+//	falky room access <id>          list who has room access to a private room and who is blocked in it
+//	falky room remove-access <id> <identity-id>  end an identity's room access to a private room and block it
+//	falky room allow-access <id> <identity-id>   let a blocked identity in by the room link again
+//	falky room link <id>            print a private room's room link
+//	falky room replace-link <id>    replace a private room's room link, ending room guests' room access, and print it
 //	falky link show                 print the access link of the running server
 //	falky link rotate               replace the access link, ending guest access, and print it
+//	falky admin grant <account-id>  let an account manage the server from the app
+//	falky admin revoke <account-id> stop an account managing the server from the app
+//	falky overseer grant <account-id>  let an account oversee every private room from the app, and do all an admin can
+//	falky overseer revoke <account-id> stop an account overseeing private rooms from the app
 //	falky health live|ready         probe the running server's health and fail unless it is live or ready
 //	falky snapshot                  have the running server snapshot its database and print where it went
 //	falky restore                   make the snapshot on standard input the database; the server must be stopped
@@ -44,6 +58,7 @@ import (
 	"github.com/kisshot/falky/server/internal/rooms"
 	"github.com/kisshot/falky/server/internal/scheduler"
 	"github.com/kisshot/falky/server/internal/voice"
+	"github.com/kisshot/falky/server/internal/wipes"
 )
 
 const usage = `usage: falky <command>
@@ -53,14 +68,30 @@ commands:
   migrate                   apply pending migrations and exit
   room create <name>        create a room in the running server and print its ID
   room rename <id> <name>   rename a room in the running server
+  room list-private         list private rooms, their creators and when each is wiped
+  room wipe <id>            wipe a private room or a removed room and everything in it
+  room remove <id>          remove a room of either kind, which can be restored until the restore period ends
+  room restore <id> [name]  restore a removed room, an ordinary room under name if given
+  room list-removed         list removed rooms of both kinds that can still be restored
+  room access <id>          list who has room access to a private room and who is blocked in it
+  room remove-access <id> <identity-id>  end an identity's room access to a private room and block it
+  room allow-access <id> <identity-id>   let a blocked identity in by the room link again
+  room link <id>            print a private room's room link
+  room replace-link <id>    replace a private room's room link, ending room guests' room access, and print it
   link show                 print the access link of the running server
   link rotate               replace the access link, ending guest access, and print it
   invitation create         create a seven-day single-use account invitation
   invitation list           list invitation references (no bearer links)
   invitation revoke <id>    revoke an invitation
-  account list              list private account IDs, names and disabled status
+  account list              list private account IDs, names, disabled, admin and overseer status, private room mark and grants
   account disable <id>      disable an account and end its access
   account recover <id>      issue a 30-minute replacement-passkey link after human verification
+  account allow-private-rooms <id>     let an account create private rooms
+  account disallow-private-rooms <id>  stop an account creating private rooms; its rooms carry on
+  admin grant <account-id>  let an account manage the server from the app
+  admin revoke <account-id> stop an account managing the server from the app
+  overseer grant <account-id>  let an account oversee every private room from the app, and do all an admin can
+  overseer revoke <account-id> stop an account overseeing private rooms from the app
   health live|ready         probe the running server's health and fail unless it is live or ready
   snapshot                  have the running server snapshot its database and print where it went
   restore                   make the snapshot on standard input the database; the server must be stopped
@@ -87,6 +118,13 @@ const (
 const (
 	postBurst    = 10
 	postInterval = time.Second
+)
+
+// Reaction changes are limited per visitor to a burst of reactBurst, then one
+// more each reactInterval.
+const (
+	reactBurst    = 20
+	reactInterval = 500 * time.Millisecond
 )
 
 func main() {
@@ -129,6 +167,30 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdin i
 		operator = func(ctx context.Context, cfg platform.Config, _ io.Writer) error {
 			return roomRename(ctx, cfg, args[2], args[3])
 		}
+	case slices.Equal(args, []string{"room", "list-private"}):
+		operator = privateRooms
+	case len(args) == 3 && slices.Equal(args[:2], []string{"room", "wipe"}):
+		command = "room wipe"
+		operator = func(ctx context.Context, cfg platform.Config, _ io.Writer) error {
+			return admin.NewClient(cfg.AdminSocket).WipeRoom(ctx, args[2])
+		}
+	case len(args) == 3 && slices.Equal(args[:2], []string{"room", "remove"}):
+		command = "room remove"
+		operator = func(ctx context.Context, cfg platform.Config, _ io.Writer) error {
+			return admin.NewClient(cfg.AdminSocket).RemoveRoom(ctx, args[2])
+		}
+	case (len(args) == 3 || len(args) == 4) && slices.Equal(args[:2], []string{"room", "restore"}):
+		command = "room restore"
+		operator = func(ctx context.Context, cfg platform.Config, out io.Writer) error {
+			return roomRestore(ctx, cfg, out, args[2:])
+		}
+	case slices.Equal(args, []string{"room", "list-removed"}):
+		operator = removedRooms
+	case len(args) >= 3 && args[0] == "room" && (len(args) == 3 && slices.Contains([]string{"access", "link", "replace-link"}, args[1]) || len(args) == 4 && slices.Contains([]string{"remove-access", "allow-access"}, args[1])):
+		command = strings.Join(args[:2], " ")
+		operator = func(ctx context.Context, cfg platform.Config, out io.Writer) error {
+			return roomAccessCommand(ctx, cfg, out, args[1:])
+		}
 	case slices.Equal(args, []string{"link", "show"}):
 		operator = linkShow
 	case slices.Equal(args, []string{"link", "rotate"}):
@@ -137,10 +199,15 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdin i
 		operator = func(ctx context.Context, cfg platform.Config, stdout io.Writer) error {
 			return health(ctx, cfg, stdout, args[1])
 		}
-	case len(args) >= 2 && ((args[0] == "invitation" && ((len(args) == 2 && slices.Contains([]string{"create", "list"}, args[1])) || (len(args) == 3 && args[1] == "revoke"))) || (args[0] == "account" && ((len(args) == 2 && args[1] == "list") || (len(args) == 3 && slices.Contains([]string{"disable", "recover"}, args[1]))))):
+	case len(args) >= 2 && ((args[0] == "invitation" && ((len(args) == 2 && slices.Contains([]string{"create", "list"}, args[1])) || (len(args) == 3 && args[1] == "revoke"))) || (args[0] == "account" && ((len(args) == 2 && args[1] == "list") || (len(args) == 3 && slices.Contains([]string{"disable", "recover", "allow-private-rooms", "disallow-private-rooms"}, args[1]))))):
 		command = strings.Join(args[:2], " ")
 		operator = func(ctx context.Context, cfg platform.Config, out io.Writer) error {
 			return accountCommand(ctx, cfg, out, args)
+		}
+	case len(args) == 3 && slices.Contains([]string{"admin", "overseer"}, args[0]) && slices.Contains([]string{"grant", "revoke"}, args[1]):
+		command = strings.Join(args[:2], " ")
+		operator = func(ctx context.Context, cfg platform.Config, out io.Writer) error {
+			return tierCommand(ctx, cfg, out, args[0], args[1], args[2])
 		}
 	case slices.Equal(args, []string{"snapshot"}):
 		operator = snapshot
@@ -190,6 +257,69 @@ func roomCreate(ctx context.Context, cfg platform.Config, stdout io.Writer, name
 // roomRename renames the room id to name in the running server.
 func roomRename(ctx context.Context, cfg platform.Config, id, name string) error {
 	return admin.NewClient(cfg.AdminSocket).RenameRoom(ctx, id, name)
+}
+
+// privateRooms prints the running server's private rooms as JSON.
+func privateRooms(ctx context.Context, cfg platform.Config, stdout io.Writer) error {
+	list, err := admin.NewClient(cfg.AdminSocket).PrivateRooms(ctx)
+	if err != nil {
+		return err
+	}
+	return json.NewEncoder(stdout).Encode(list)
+}
+
+// roomRestore restores the removed room args[0], an ordinary room under the
+// name args[1] if given, and prints the name it has.
+func roomRestore(ctx context.Context, cfg platform.Config, stdout io.Writer, args []string) error {
+	var name string
+	if len(args) == 2 {
+		name = args[1]
+	}
+	restored, err := admin.NewClient(cfg.AdminSocket).RestoreRoom(ctx, args[0], name)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(stdout, restored)
+	return err
+}
+
+// removedRooms prints the running server's removed rooms that can still be
+// restored, and the restore period in days, as JSON.
+func removedRooms(ctx context.Context, cfg platform.Config, stdout io.Writer) error {
+	list, err := admin.NewClient(cfg.AdminSocket).RemovedRooms(ctx)
+	if err != nil {
+		return err
+	}
+	return json.NewEncoder(stdout).Encode(list)
+}
+
+// roomAccessCommand runs the room command args, which manages a private
+// room's room access or room link in the running server as an overseer does.
+func roomAccessCommand(ctx context.Context, cfg platform.Config, stdout io.Writer, args []string) error {
+	c := admin.NewClient(cfg.AdminSocket)
+	var link string
+	var err error
+	switch args[0] {
+	case "access":
+		access, err := c.RoomAccess(ctx, args[1])
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(stdout).Encode(access)
+	case "remove-access":
+		return c.RemoveRoomAccess(ctx, args[1], args[2])
+	case "allow-access":
+		return c.AllowRoomAccess(ctx, args[1], args[2])
+	case "link":
+		link, err = c.RoomLink(ctx, args[1])
+	default:
+		link, err = c.ReplaceRoomLink(ctx, args[1])
+	}
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(stdout, link)
+	return err
 }
 
 // linkShow prints the access link the running server answers with.
@@ -368,7 +498,7 @@ func (ls listeners) close() error {
 func serveOn(ctx context.Context, logger *slog.Logger, cfg platform.Config, db *platform.DB, ms platform.Migrations, ls listeners) error {
 	health := platform.NewHealth(logger)
 	health.Require("database", func(ctx context.Context) error { return db.CheckMigrated(ctx, ms) })
-	ident := identity.New(db, cfg.PublicOrigin)
+	ident := identity.New(db, cfg.PublicOrigin, identity.WithRoomAccess(rooms.HasRoomAccess))
 	if err := ident.InitializeColours(ctx); err != nil {
 		return errors.Join(err, ls.close())
 	}
@@ -385,6 +515,9 @@ func serveOn(ctx context.Context, logger *slog.Logger, cfg platform.Config, db *
 	if cfg.AttachmentPostedBytes > 0 {
 		options = append(options, attachments.WithPostedQuota(cfg.AttachmentPostedBytes))
 	}
+	if cfg.PrivateRoomAttachmentBytes > 0 {
+		options = append(options, attachments.WithPrivateRoomQuota(cfg.PrivateRoomAttachmentBytes, rooms.IsPrivate))
+	}
 	store, err := attachments.New(db, root, options...)
 	if err != nil {
 		return errors.Join(err, ls.close())
@@ -395,12 +528,13 @@ func serveOn(ctx context.Context, logger *slog.Logger, cfg platform.Config, db *
 	defer func() { _ = store.Close(context.Background()) }()
 	runCtx, stopRun := context.WithCancel(context.WithoutCancel(ctx))
 	defer stopRun()
-	rs := rooms.New(db, rooms.WithPublisher(events.RoomChanged), rooms.WithNameCheck(ident.NameTaken))
+	rs := rooms.New(db, rooms.WithPublisher(events.RoomChanged), rooms.WithNameCheck(ident.NameTaken), rooms.WithIdlePeriod(cfg.PrivateRoomIdle), rooms.WithRestorePeriod(cfg.RoomRestore))
 	vs := voice.New(voice.NewClient(cfg.LiveKitAPIURL, cfg.LiveKitAPIKey, cfg.LiveKitAPISecret), ident, rs, voice.Config{
 		URL: cfg.LiveKitURL, APIKey: cfg.LiveKitAPIKey, APISecret: cfg.LiveKitAPISecret, RoomCap: cfg.VoiceRoomCap,
 	}, voice.WithDB(db), voice.WithPublisher(events.OccupancyChanged), voice.WithLogger(logger))
 	health.Optional("livekit", vs.Check)
 	lifecycle := &httpapi.Lifecycle{Enforce: httpapi.Enforcer(events, vs)}
+	ws := wipes.New(wipes.Deps{Rooms: rs, Identity: ident, Attachments: store, Voice: vs, Gate: lifecycle, Wiped: events.RoomWiped, Logger: logger})
 	handlers := httpapi.New(httpapi.Deps{
 		Lifecycle: lifecycle,
 		Logger:    logger,
@@ -410,19 +544,25 @@ func serveOn(ctx context.Context, logger *slog.Logger, cfg platform.Config, db *
 		Rooms:     rs,
 		Chat: chat.New(db,
 			chat.WithAttachments(store),
+			chat.WithUse(rooms.Use),
 			chat.WithPostLimit(platform.NewLimiter(postBurst, postInterval, time.Now)),
-			chat.WithPublisher(events.MessageCreated)),
+			chat.WithPublisher(events.MessageCreated),
+			chat.WithUpdatePublisher(events.MessageUpdated),
+			chat.WithReactLimit(platform.NewLimiter(reactBurst, reactInterval, time.Now))),
 		Voice:         vs,
 		LiveKitAPIURL: cfg.LiveKitAPIURL,
+		GeoIPURL:      cfg.GeoIPURL,
 		EnterLimit:    platform.NewLimiter(enterBurst, enterInterval, time.Now),
 		Live:          hub,
 		PublicOrigin:  cfg.PublicOrigin,
 		Attachments:   store,
+		Wipes:         ws,
 		Shutdown:      runCtx,
 	})
 	adminHandler := admin.Handler(admin.Deps{
 		Lifecycle: lifecycle, Logger: logger, Identity: ident, Rooms: rs,
-		DB: db, SnapshotDir: cfg.SnapshotDir,
+		Voice: vs, Events: events, PublicOrigin: cfg.PublicOrigin,
+		DB: db, SnapshotDir: cfg.SnapshotDir, Wipes: ws,
 	})
 
 	errorLog := slog.NewLogLogger(logger.Handler(), slog.LevelWarn)
@@ -464,6 +604,13 @@ func serveOn(ctx context.Context, logger *slog.Logger, cfg platform.Config, db *
 			scheduler.Job{Interval: time.Minute, Run: func(ctx context.Context) {
 				if err := store.Recover(ctx); err != nil && ctx.Err() == nil {
 					logger.ErrorContext(ctx, "attachment cleanup failed", "error", err)
+				}
+			}},
+			scheduler.Job{Interval: time.Minute, Startup: true, Run: func(ctx context.Context) {
+				operationCtx, cancel := context.WithTimeout(ctx, time.Minute)
+				defer cancel()
+				if err := ws.Sweep(operationCtx); err != nil && ctx.Err() == nil {
+					logger.WarnContext(ctx, "room wipe pass failed", "error", err)
 				}
 			}},
 		)
@@ -530,6 +677,10 @@ func accountCommand(ctx context.Context, cfg platform.Config, out io.Writer, arg
 		return json.NewEncoder(out).Encode(accounts)
 	case "account disable":
 		return c.DisableAccount(ctx, args[2])
+	case "account allow-private-rooms":
+		return c.AllowPrivateRooms(ctx, args[2])
+	case "account disallow-private-rooms":
+		return c.DisallowPrivateRooms(ctx, args[2])
 	case "account recover":
 		grant, err := c.IssueRecovery(ctx, args[2])
 		if err != nil {
@@ -539,4 +690,25 @@ func accountCommand(ctx context.Context, cfg platform.Config, out io.Writer, arg
 		return err
 	}
 	return errors.New("unknown account command")
+}
+
+// tierCommand grants or revokes tier, admin or overseer, to the account id.
+func tierCommand(ctx context.Context, cfg platform.Config, out io.Writer, tier, action, id string) error {
+	c := admin.NewClient(cfg.AdminSocket)
+	grant, revoke := c.GrantAdmin, c.RevokeAdmin
+	if tier == "overseer" {
+		grant, revoke = c.GrantOverseer, c.RevokeOverseer
+	}
+	if action == "grant" {
+		if err := grant(ctx, id); err != nil {
+			return err
+		}
+		_, err := fmt.Fprintf(out, "account %s is an %s\n", id, tier)
+		return err
+	}
+	if err := revoke(ctx, id); err != nil {
+		return err
+	}
+	_, err := fmt.Fprintf(out, "account %s is no longer an %s\n", id, tier)
+	return err
 }
