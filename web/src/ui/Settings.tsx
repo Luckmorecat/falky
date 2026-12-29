@@ -400,11 +400,15 @@ export function Settings({ open, onClose }: { open: boolean; onClose(): void }) 
 
   const tabButton = (id: Tab) => tabList.current?.querySelector<HTMLButtonElement>(`#set-tab-${id}`);
 
+  // On a phone the tabs scroll sideways: keep the chosen one in the middle, so no tab opens cut in half.
+
+  const centreTab = (b: HTMLElement | null | undefined) => { const list = tabList.current; if (!b || !list || list.scrollWidth <= list.clientWidth) return; const x = b.getBoundingClientRect().left - list.getBoundingClientRect().left + list.scrollLeft; list.scrollLeft = x - (list.clientWidth - b.offsetWidth) / 2; };
+
   useEffect(() => {
     const el = dialog.current!;
     if (open && !el.open) {
       el.showModal();
-      tabButton(tab)?.focus();
+      const b = tabButton(tab); b?.focus({ preventScroll: true }); centreTab(b);
     } else if (!open && el.open) el.close();
     // The tab is read only at the moment of opening.
   }, [open]);
@@ -414,7 +418,7 @@ export function Settings({ open, onClose }: { open: boolean; onClose(): void }) 
   }, [accountUI.deviceOpen, scanReturn]);
 
   useEffect(() => {
-    tabButton(tab)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    centreTab(tabButton(tab));
   }, [tab]);
 
   const onTabKey = (e: ReactKeyboardEvent) => {
