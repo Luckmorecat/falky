@@ -2,6 +2,7 @@ import type { CameraSettings } from './camera';
 import type { ReactionId } from './reactions';
 import type { ShareSettings } from './share';
 import type { ShareStatsTrack } from './shareStats';
+import type { MicTestMute } from './micTestMute';
 
 export interface VoicePerson {
   /** Immutable connection identity. */
@@ -15,6 +16,8 @@ export interface VoicePerson {
   sharing: boolean;
   /** The shared screen's track once it can be shown; it arrives after `sharing`. */
   shareTrackId: string;
+  /** Their screen share carries sound that this client can hear. */
+  shareAudio: boolean;
   camera: boolean;
   /** Their camera's track once it can be shown; it arrives after `camera`. */
   cameraTrackId: string;
@@ -62,11 +65,13 @@ export interface VoiceHost {
   micId(): string;
   speakerId(): string;
   micProcessing(): { echoCancellation: boolean; noiseSuppression: boolean; autoGainControl: boolean };
+  micGain(): number;
   joinMuted(): boolean;
   pushToTalk(): boolean;
   shareSettings(): ShareSettings;
   cameraSettings(): CameraSettings;
   volumeOf(connectionId: string): number;
+  shareVolumeOf(connectionId: string): number;
 }
 
 /** Only the presentation and diagnostics surface used by Stage. */
@@ -96,6 +101,8 @@ export interface VoiceClient {
   setMic(deviceId: string): Promise<void>;
   setSpeaker(deviceId: string): Promise<void>;
   applyMicProcessing(): Promise<void>;
+  applyMicGain(): void;
+  suspendMicForTest(): MicTestMute;
   /** Sends a reaction to everyone in voice and shows it on this client's own orb. */
   react(id: ReactionId): void;
 }

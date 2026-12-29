@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { AccountSession, Message, Room, Visitor, VisitorColour } from '../api/client';
+import type { AccountSession, Message, Room, RoomAccessEnded, Visitor, VisitorColour } from '../api/client';
 import type { ComposerUpload, RoomChat } from '../chat/timeline';
 import type { PaletteName } from '../fx/palette';
 import { idleVoice, type VoiceSnapshot } from '../voice/types';
@@ -35,7 +35,15 @@ export interface AppState {
   /** Only server-confirmed assignments; missing IDs render without a visitor colour. */
   colours: Record<string, VisitorColour>;
   colourSave: { palette: PaletteName; pending: boolean; failed: boolean } | null;
+  /** The private room a room guest lost last, kept so the screen can say it is gone once no room is left. */
+  roomGone: RoomGone | null;
+  /** Why a room link opened with this session did not open yet; it is kept to try again until dismissed. */
+  roomLinkProblem: RoomLinkProblem | null;
 }
+
+/** `unknown` when the room was simply no longer listed. */
+export interface RoomGone { name: string; reason: RoomAccessEnded['reason'] | 'unknown' }
+export type RoomLinkProblem = 'rate_limited' | 'network' | 'other';
 
 let state: AppState = {
   phase: 'loading',
@@ -58,6 +66,8 @@ let state: AppState = {
   settings: prefs.settings(),
   colours: {},
   colourSave: null,
+  roomGone: null,
+  roomLinkProblem: null,
 };
 
 const listeners = new Set<() => void>();

@@ -47,3 +47,17 @@ it('scrubs ambiguous device secrets without retaining either authority', async (
   expect(links.getDeviceEntry()).toBeNull();
   expect(location.hash).toBe('#other=keep');
 });
+
+it('takes a room link from the fragment, and a device link that also carries one is ambiguous', async () => {
+  const links = await import('./entryLinks');
+  history.replaceState(null, '', '/#room=Room_Secret&other=keep');
+  expect(links.captureEntryLinks()).toBe(true);
+  expect(location.hash).toBe('#other=keep');
+  expect(links.getEntryLinks()).toEqual({ room: 'Room_Secret' });
+  links.clearEntryLinks('room');
+  expect(links.getEntryLinks()).toEqual({});
+  history.replaceState(null, '', '/#qr-signin=QR&room=Room_Secret');
+  links.captureEntryLinks();
+  expect(links.getDeviceEntry()).toBeNull();
+  expect(location.hash).toBe('');
+});

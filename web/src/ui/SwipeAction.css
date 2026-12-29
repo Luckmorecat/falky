@@ -1,0 +1,90 @@
+/* Swipe-to-act pill: a solid gradient track in the orb's blue and a bead that magnifies the track under it.
+   JS writes transforms and opacity on the parts each frame; CSS only switches states (data-phase, data-armed, data-busy). */
+.swipe { --c1: oklch(0.5 0.19 264); --c2: oklch(0.58 0.17 257); --c3: oklch(0.7 0.125 243);
+  --knob: 52px; --pad: 5px; --r: calc(31px * var(--corner));
+  position: relative; display: block; width: 100%; height: calc(var(--knob) + var(--pad) * 2); min-height: 44px; padding: 0; border: 0; background: none;
+  border-radius: var(--r); color: #fff; isolation: isolate; cursor: grab;
+  touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.swipe.danger { --c1: oklch(0.48 0.19 12); --c2: oklch(0.56 0.19 24); --c3: oklch(0.68 0.16 40); }
+.swipe[data-phase="drag"] { cursor: grabbing; }
+.swipe[disabled]:not([data-phase="commit"]) { opacity: .45; cursor: default; }
+.swipe[data-phase="commit"] { cursor: default; }
+.swipe:focus-visible { outline: 2px solid var(--level); outline-offset: 3px; }
+.swipe-defs { position: absolute; width: 0; height: 0; }
+
+/* Track: the gradient with the same relief as Falky's buttons (a lip of light on top, a faint shade at the foot)
+   and a small shadow, so it sits on the plain page instead of glowing over it. */
+.swipe-track { position: absolute; inset: 0; border-radius: inherit; overflow: hidden;
+  background: linear-gradient(100deg, var(--c1), var(--c2) 70%, var(--c3));
+  box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.32), inset 0 -1px 0 oklch(0 0 0 / 0.18), 0 1px 2px oklch(0 0 0 / 0.2), 0 8px 18px -8px color-mix(in oklab, var(--c1) 70%, transparent); }
+.swipe-track::before { content: ""; position: absolute; inset: 0 0 50%; background: linear-gradient(oklch(1 0 0 / 0.1), oklch(1 0 0 / 0)); }
+/* Lights up once a release would act. */
+.swipe-track::after { content: ""; position: absolute; inset: 0; background: oklch(1 0 0 / 0.16); opacity: 0; transition: opacity 200ms var(--ease-out); }
+.swipe[data-armed] .swipe-track::after { opacity: 1; }
+/* The wake behind the knob: brighter the further it goes, ending in a soft glow at the knob. */
+.swipe-trail { position: absolute; inset: 0; will-change: transform;
+  background: linear-gradient(90deg, oklch(1 0 0 / 0) 0%, oklch(1 0 0 / 0.12) 60%, oklch(1 0 0 / 0.3) calc(100% - 26px), oklch(1 0 0 / 0) 100%);
+  opacity: 0; transition: opacity 260ms var(--ease-out); }
+/* The wake shows only while the knob travels; at rest the track is one clean colour. */
+.swipe:not([data-phase="idle"]) .swipe-trail { opacity: 1; transition-duration: 120ms; }
+
+/* Label: slides away with the knob; while idle a highlight runs across it, as on the old slide-to-unlock. */
+.swipe-label { position: absolute; inset: 0; display: grid; place-items: center; padding: 0 16px 0 calc(var(--knob) + var(--pad) * 2 + 2px);
+  font-size: 15px; font-weight: 600; letter-spacing: -.005em; white-space: nowrap; overflow: hidden; will-change: opacity, transform; }
+.swipe-label > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; color: transparent;
+  background: linear-gradient(100deg, oklch(1 0 0 / 0.94) 0 38%, #fff 47%, oklch(1 0 0 / 1) 50%, #fff 53%, oklch(1 0 0 / 0.94) 62% 100%) 100% 0 / 300% 100% no-repeat;
+  -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 1px 1px oklch(0 0 0 / 0.2));
+  animation: swipe-shimmer 2.8s linear infinite; }
+@keyframes swipe-shimmer { 0% { background-position: 100% 0; } 55%, 100% { background-position: 0% 0; } }
+.swipe:not([data-phase="idle"]) .swipe-label > span, .swipe[disabled] .swipe-label > span { animation: none; }
+
+/* Knob: a glass bead. Only its transform moves; everything inside is painted once. */
+.swipe-knob { position: absolute; left: var(--pad); top: var(--pad); width: var(--knob); height: var(--knob); border-radius: var(--round);
+  will-change: transform; box-shadow: 0 4px 10px oklch(0 0 0 / 0.22), 0 1px 2px oklch(0 0 0 / 0.14); }
+.swipe-halo { position: absolute; inset: -12px; border-radius: 50%; corner-shape: round; pointer-events: none;
+  background: radial-gradient(closest-side, color-mix(in oklab, var(--c3), #fff 45%) 30%, transparent);
+  opacity: 0; transform: scale(.7); transition: opacity 220ms var(--ease-out), transform 320ms var(--ease-out); }
+.swipe[data-armed] .swipe-halo { opacity: .75; transform: scale(1); }
+.swipe-lens { position: absolute; inset: 0; border-radius: inherit; overflow: hidden;
+  background: linear-gradient(140deg, color-mix(in oklab, var(--c2), #fff 25%), var(--c1)); }
+.swipe-lens-bg { position: absolute; left: calc(var(--pad) * -1); top: calc(var(--pad) * -1); width: 100%; height: 100%; will-change: transform;
+  border-radius: var(--r); background: linear-gradient(100deg, var(--c1), var(--c2) 70%, var(--c3)); }
+/* Rim and highlight; the highlight swings with progress, clipped to the bead. */
+.swipe-spec { position: absolute; inset: 0; border-radius: inherit; overflow: hidden;
+  box-shadow: inset 0 1.5px 0 oklch(1 0 0 / 0.6), inset 0 -2px 6px oklch(0 0 0 / 0.16), inset 0 0 0 1px oklch(1 0 0 / 0.2); }
+.swipe-spec > span { position: absolute; inset: -18%; will-change: transform;
+  background: radial-gradient(42% 30% at 50% 22%, oklch(1 0 0 / 0.62), transparent 100%), radial-gradient(34% 22% at 50% 88%, oklch(1 0 0 / 0.24), transparent 100%); }
+.swipe-icon { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; filter: drop-shadow(0 1px 1.5px oklch(0 0 0 / 0.28)); }
+.swipe-icon > span { grid-area: 1 / 1; display: grid; place-items: center; font-size: 20px; line-height: 1; }
+.swipe-go { transition: opacity 160ms var(--ease-out), transform 220ms var(--ease-out); }
+.swipe-ok { opacity: 0; transform: scale(.5) rotate(-12deg); transition: opacity 140ms var(--ease-out), transform 160ms var(--ease-out); }
+.swipe[data-phase="commit"] .swipe-go { opacity: 0; transform: translateX(10px) scale(.7); }
+/* The check pops in once the knob has nearly landed. */
+.swipe[data-phase="commit"] .swipe-ok { opacity: 1; transform: none; transition: opacity 180ms var(--ease-out) 140ms, transform 420ms cubic-bezier(.34, 1.56, .64, 1) 140ms; }
+/* Still working after acting: a thin ring orbits the knob. */
+.swipe-ring { position: absolute; inset: -4px; border-radius: 50%; corner-shape: round; pointer-events: none;
+  border: 2px solid oklch(1 0 0 / 0.18); border-top-color: oklch(1 0 0 / 0.95); opacity: 0; transition: opacity 200ms var(--ease-out); }
+.swipe[data-busy] .swipe-ring { opacity: 1; animation: swipe-spin .9s linear infinite; }
+@keyframes swipe-spin { to { transform: rotate(1turn); } }
+
+/* Fewer effects or reduced motion: no shimmer, no orbit; the knob still slides and still acts. */
+.reduced .swipe-label > span { color: #fff; background: none; animation: none; }
+@media (prefers-reduced-motion: reduce) { .swipe-label > span { color: #fff; background: none; animation: none; } }
+
+.swipe-label > span { filter: drop-shadow(0 1px 2px oklch(0 0 0 / 0.38)); }
+
+/* Mouse and trackpad: the same colours as a plain button that acts on click, with the arrow parked at the end. */
+.swipe-button { --c1: oklch(0.5 0.19 264); --c2: oklch(0.6 0.17 256); --c3: oklch(0.72 0.12 245);
+  position: relative; display: flex; align-items: center; justify-content: center; width: 100%; height: 54px; padding: 0 58px;
+  border-radius: calc(27px * var(--corner)); color: #fff; font-size: 15px; font-weight: 600;
+  background: linear-gradient(100deg, var(--c1), var(--c2) 70%, var(--c3)); box-shadow: 0 1px 2px oklch(0 0 0 / 0.2), 0 8px 18px -8px color-mix(in oklab, var(--c1) 70%, transparent);
+  transition: transform 140ms var(--ease-out), filter 160ms ease; }
+.swipe-button.danger { --c1: oklch(0.48 0.19 12); --c2: oklch(0.58 0.19 26); --c3: oklch(0.68 0.16 40); }
+.swipe-button:active { transform: scale(.97); }
+.swipe-button[disabled] { opacity: .45; cursor: default; }
+@media (hover:hover) and (pointer:fine) { .swipe-button:not([disabled]):hover { filter: brightness(1.08); } }
+.swipe-button-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.swipe-button-go { position: absolute; right: 7px; top: 50%; translate: 0 -50%; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--round);
+  background: #fff; color: var(--c1); transition: translate 220ms var(--ease-out); }
+.swipe-button-go svg { width: 20px; height: 20px; }
+@media (hover:hover) and (pointer:fine) { .swipe-button:not([disabled]):hover .swipe-button-go { translate: 3px -50%; } }

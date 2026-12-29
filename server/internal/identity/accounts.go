@@ -44,6 +44,10 @@ type Session struct {
 	Kind       Kind
 	Generation int64
 	ExpiresAt  time.Time
+	// RoomGuest marks a guest session without server access: its identity sees
+	// only the private rooms it has room access to. It is read with the
+	// session and is not part of the immutable binding ValidateSession checks.
+	RoomGuest bool
 }
 
 // Effects are committed changes that the caller must enforce before reporting
@@ -56,6 +60,12 @@ type Effects struct {
 	AccountDisabled    bool
 	GuestGeneration    int64
 	Displaced          []Visitor
+	// RoomGuestSessions are the guest sessions that stay valid as room guests
+	// through a replaced access link: GuestGeneration does not end them.
+	RoomGuestSessions []string
+	// Refresh are identities whose server access changed, which reconnect to
+	// see the rooms they now may.
+	Refresh []string
 }
 
 type Enrollment struct {
@@ -73,6 +83,26 @@ type Invitation struct {
 	ExpiresAt time.Time
 	Redeemed  bool
 	Revoked   bool
+	// Redemption is nil until an account registers with the invitation.
+	Redemption *Redemption
+}
+
+// Redemption says who registered with an invitation. The account is unknown
+// for a redemption older than the record of it, and the address is empty when
+// the proxy reported none. The location is where the address was looked up to
+// be at the time, zero when no lookup answered.
+type Redemption struct {
+	At          time.Time
+	AccountID   string
+	AccountName string
+	IP          string
+	Location    Location
+}
+
+// Location is an approximate place; either part can be empty.
+type Location struct {
+	CountryCode string
+	City        string
 }
 
 type RegistrationInput struct {
@@ -121,7 +151,8 @@ func (s *Service) CreateInvitation(ctx context.Context) (Invitation, error) {
 }
 
 func (s *Service) Invitations(ctx context.Context) ([]Invitation, error) {
-	rows, err := s.db.Read().QueryContext(ctx, "SELECT id,created_at,expires_at,redeemed_at IS NOT NULL,revoked_at IS NOT NULL FROM account_invitations ORDER BY created_at,id")
+	rows, err := s.db.Read().QueryContext(ctx, `SELECT i.id,i.created_at,i.expires_at,i.redeemed_at,i.revoked_at IS NOT NULL,COALESCE(i.redeemed_by,''),COALESCE(v.name,''),i.redeemer_ip,i.redeemer_country,i.redeemer_city
+        FROM account_invitations i LEFT JOIN identities v ON v.id=i.redeemed_by ORDER BY i.created_at,i.id`)
 	if err != nil {
 		return nil, err
 	}
@@ -130,14 +161,27 @@ func (s *Service) Invitations(ctx context.Context) ([]Invitation, error) {
 	for rows.Next() {
 		var i Invitation
 		var created, expires int64
-		if err := rows.Scan(&i.ID, &created, &expires, &i.Redeemed, &i.Revoked); err != nil {
+		var redeemed sql.NullInt64
+		var by Redemption
+		if err := rows.Scan(&i.ID, &created, &expires, &redeemed, &i.Revoked, &by.AccountID, &by.AccountName, &by.IP, &by.Location.CountryCode, &by.Location.City); err != nil {
 			return nil, err
 		}
 		i.CreatedAt = unixTime(created)
 		i.ExpiresAt = unixTime(expires)
+		if i.Redeemed = redeemed.Valid; i.Redeemed {
+			by.At = unixTime(redeemed.Int64)
+			i.Redemption = &by
+		}
 		result = append(result, i)
 	}
 	return result, rows.Err()
+}
+
+func (s *Service) SetRedeemerLocation(ctx context.Context, accountID string, from Location) error {
+	return s.db.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "UPDATE account_invitations SET redeemer_country=?,redeemer_city=? WHERE redeemed_by=?", from.CountryCode, from.City, accountID)
+		return err
+	})
 }
 
 func (s *Service) RevokeInvitation(ctx context.Context, id string) error {
@@ -243,7 +287,9 @@ func (s *Service) loadCeremony(ctx context.Context, tx *sql.Tx, id, browser, pur
 	return c, err
 }
 
-func (s *Service) FinishRegistration(ctx context.Context, id, browser string, response []byte, label string) (Enrollment, error) {
+// FinishRegistration records the client address the proxy reported, when one
+// is given, with the invitation it redeems.
+func (s *Service) FinishRegistration(ctx context.Context, id, browser string, response []byte, label string, redeemerIP ...string) (Enrollment, error) {
 	var result Enrollment
 	s.reservations.mu.Lock()
 	defer s.reservations.mu.Unlock()
@@ -290,7 +336,7 @@ func (s *Service) FinishRegistration(ctx context.Context, id, browser string, re
 		if _, err = tx.ExecContext(ctx, "DELETE FROM sessions WHERE identity_id=? AND account_id IS NULL", c.id); err != nil {
 			return err
 		}
-		if _, err = tx.ExecContext(ctx, "UPDATE account_invitations SET redeemed_at=? WHERE token_hash=?", s.now().Unix(), c.proof); err != nil {
+		if _, err = tx.ExecContext(ctx, "UPDATE account_invitations SET redeemed_at=?,redeemed_by=?,redeemer_ip=? WHERE token_hash=?", s.now().Unix(), c.id, signInIP(redeemerIP), c.proof); err != nil {
 			return err
 		}
 		if _, err = tx.ExecContext(ctx, "DELETE FROM account_ceremonies WHERE id=?", id); err != nil {
@@ -382,6 +428,12 @@ func (s *Service) issueSession(ctx context.Context, tx *sql.Tx, id string, kind 
 }
 
 func (s *Service) issueAuthenticatedSession(ctx context.Context, tx *sql.Tx, id string, kind Kind, auth sessionAuthentication) (Session, string, error) {
+	return s.issueScopedSession(ctx, tx, id, kind, auth, true)
+}
+
+// issueScopedSession issues a session; a guest session without serverAccess
+// is a room guest's.
+func (s *Service) issueScopedSession(ctx context.Context, tx *sql.Tx, id string, kind Kind, auth sessionAuthentication, serverAccess bool) (Session, string, error) {
 	var accountID any
 	var generation int64
 	var err error
@@ -403,9 +455,13 @@ func (s *Service) issueAuthenticatedSession(ctx context.Context, tx *sql.Tx, id 
 	if err != nil {
 		return Session{}, "", err
 	}
+	var accessGeneration any
+	if kind == Guest && serverAccess {
+		accessGeneration = generation
+	}
 	token, sessionID := opaque(), opaque()
-	_, err = tx.ExecContext(ctx, `INSERT INTO sessions(id,token_hash,identity_id,account_id,generation,created_at,expires_at,user_agent,last_active_at)
-        VALUES(?,?,?,?,?,?,?,?,?)`, sessionID, hashToken(token), id, accountID, generation, now, now+int64(ttl/time.Second), UserAgent(ctx), now)
+	_, err = tx.ExecContext(ctx, `INSERT INTO sessions(id,token_hash,identity_id,account_id,generation,created_at,expires_at,access_generation,user_agent,last_active_at)
+        VALUES(?,?,?,?,?,?,?,?,?,?)`, sessionID, hashToken(token), id, accountID, generation, now, now+int64(ttl/time.Second), accessGeneration, UserAgent(ctx), now)
 	if err != nil {
 		return Session{}, "", err
 	}
@@ -426,12 +482,15 @@ func (s *Service) visitorRecord(ctx context.Context, q queryer, id string) (Visi
 	return v, err
 }
 
+// currentSessions selects the sessions that give access now. A guest session
+// whose access_generation is NULL is a room guest's, which no access link
+// generation ends.
 const currentSessions = `FROM sessions t
     LEFT JOIN accounts a ON a.identity_id=t.account_id
     LEFT JOIN access g ON g.id=1
     WHERE t.expires_at>? AND (
         (t.account_id IS NOT NULL AND a.disabled=0 AND a.generation=t.generation)
-        OR (t.account_id IS NULL AND g.generation=t.generation
+        OR (t.account_id IS NULL AND (t.access_generation IS NULL OR g.generation=t.access_generation)
             AND NOT EXISTS(SELECT 1 FROM accounts x WHERE x.identity_id=t.identity_id)))`
 
 func (s *Service) ResolveSession(ctx context.Context, token string) (Session, error) {
@@ -481,7 +540,7 @@ func (s *Service) sessionByID(ctx context.Context, q queryer, id string) (Sessio
 	var accountID sql.NullString
 	var expires int64
 	result.ID = id
-	err := q.QueryRowContext(ctx, "SELECT t.identity_id,t.account_id,t.generation,t.expires_at "+currentSessions+" AND t.id=?", s.now().Unix(), id).Scan(&identityID, &accountID, &result.Generation, &expires)
+	err := q.QueryRowContext(ctx, "SELECT t.identity_id,t.account_id,t.generation,t.expires_at,t.account_id IS NULL AND t.access_generation IS NULL "+currentSessions+" AND t.id=?", s.now().Unix(), id).Scan(&identityID, &accountID, &result.Generation, &expires, &result.RoomGuest)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Session{}, ErrNoVisitor
 	}

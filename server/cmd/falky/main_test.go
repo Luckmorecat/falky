@@ -25,6 +25,8 @@ import (
 
 	"github.com/kisshot/falky/server/internal/admin"
 	"github.com/kisshot/falky/server/internal/api"
+	"github.com/kisshot/falky/server/internal/identity"
+	"github.com/kisshot/falky/server/internal/identity/passkeytest"
 	"github.com/kisshot/falky/server/internal/platform"
 	"github.com/kisshot/falky/server/internal/realtime"
 )
@@ -407,13 +409,21 @@ func TestRunRefusesUnknownCommands(t *testing.T) {
 		{"health", "ready", "extra"},
 		{"snapshot", "extra"},
 		{"restore", "falky.db"},
+		{"admin"},
+		{"admin", "grant"},
+		{"admin", "list"},
+		{"admin", "grant", "a", "b"},
+		{"overseer"},
+		{"overseer", "grant"},
+		{"overseer", "list"},
+		{"overseer", "revoke", "a", "b"},
 	} {
 		var stdout, stderr bytes.Buffer
 		if code := run(t.Context(), args, func(string) string { return "" }, nil, &stdout, &stderr); code != 2 {
 			t.Errorf("run %q = %d, want 2", args, code)
 		}
-		if !strings.Contains(stderr.String(), "usage:") {
-			t.Errorf("run %q stderr = %q, want usage", args, stderr.String())
+		if !strings.Contains(stderr.String(), "usage:") || !strings.Contains(stderr.String(), "admin grant <account-id>") || !strings.Contains(stderr.String(), "admin revoke <account-id>") || !strings.Contains(stderr.String(), "overseer grant <account-id>") || !strings.Contains(stderr.String(), "overseer revoke <account-id>") {
+			t.Errorf("run %q stderr = %q, want usage listing every command", args, stderr.String())
 		}
 	}
 }
@@ -988,4 +998,129 @@ func TestInvitationCommandsUseRunningProtectedSocket(t *testing.T) {
 	if strings.Contains(logs.String(), bearer) {
 		t.Fatal("operator bearer leaked to server logs")
 	}
+}
+
+func TestAdminCommandsGrantAndRevokeOverRunningProtectedSocket(t *testing.T) {
+	dir := t.TempDir()
+	vars := map[string]string{platform.EnvDBPath: filepath.Join(dir, "falky.db"), platform.EnvAdminSocket: filepath.Join(dir, "admin.sock"), platform.EnvPublicOrigin: "https://falky.example"}
+	cfg, err := platform.LoadConfig(env(vars))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := enrollAccount(t, cfg, "Alice")
+	startServer(t, cfg, io.Discard)
+	listed := func() bool {
+		t.Helper()
+		code, out, stderr := runCommand(t, env(vars), "account", "list")
+		var accounts []struct {
+			ID    string
+			Admin bool
+		}
+		if code != 0 || stderr != "" || json.Unmarshal([]byte(out), &accounts) != nil || len(accounts) != 1 || accounts[0].ID != id {
+			t.Fatalf("account list = exit %d, %q, %q", code, out, stderr)
+		}
+		return accounts[0].Admin
+	}
+	if listed() {
+		t.Fatal("a new account is listed as an admin")
+	}
+	if code, out, stderr := runCommand(t, env(vars), "admin", "grant", id); code != 0 || stderr != "" || !strings.Contains(out, "is an admin") {
+		t.Fatalf("admin grant = exit %d, %q, %q", code, out, stderr)
+	}
+	if !listed() {
+		t.Fatal("account list does not show the granted admin")
+	}
+	if code, out, stderr := runCommand(t, env(vars), "admin", "revoke", id); code != 0 || stderr != "" || !strings.Contains(out, "no longer an admin") {
+		t.Fatalf("admin revoke = exit %d, %q, %q", code, out, stderr)
+	}
+	if listed() {
+		t.Fatal("account list still shows the revoked admin")
+	}
+	for _, verb := range []string{"grant", "revoke"} {
+		code, out, stderr := runCommand(t, env(vars), "admin", verb, "no-such-account")
+		if code == 0 || out != "" || !strings.Contains(stderr, `no account has the ID "no-such-account"`) {
+			t.Errorf("admin %s for an unknown account = exit %d, %q, %q; want non-zero and the ID named", verb, code, out, stderr)
+		}
+	}
+}
+
+func TestOverseerCommandsGrantAndRevokeOverRunningProtectedSocket(t *testing.T) {
+	dir := t.TempDir()
+	vars := map[string]string{platform.EnvDBPath: filepath.Join(dir, "falky.db"), platform.EnvAdminSocket: filepath.Join(dir, "admin.sock"), platform.EnvPublicOrigin: "https://falky.example"}
+	cfg, err := platform.LoadConfig(env(vars))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := enrollAccount(t, cfg, "Alice")
+	var logs syncBuffer
+	startServer(t, cfg, &logs)
+	type listedAccount struct {
+		ID              string
+		Admin, Overseer bool
+		Grants          []string
+	}
+	listed := func() listedAccount {
+		t.Helper()
+		code, out, stderr := runCommand(t, env(vars), "account", "list")
+		var accounts []listedAccount
+		if code != 0 || stderr != "" || json.Unmarshal([]byte(out), &accounts) != nil || len(accounts) != 1 || accounts[0].ID != id {
+			t.Fatalf("account list = exit %d, %q, %q", code, out, stderr)
+		}
+		return accounts[0]
+	}
+	if got := listed(); got.Overseer || got.Admin {
+		t.Fatalf("a new account is listed as %+v", got)
+	}
+	if code, out, stderr := runCommand(t, env(vars), "overseer", "grant", id); code != 0 || stderr != "" || !strings.Contains(out, "is an overseer") {
+		t.Fatalf("overseer grant = exit %d, %q, %q", code, out, stderr)
+	}
+	if got := listed(); !got.Overseer || !got.Admin || !slices.Equal(got.Grants, []string{"overseer"}) {
+		t.Fatalf("account list after overseer grant = %+v, want an overseer, so an admin, holding the overseer grant", got)
+	}
+	if code, out, stderr := runCommand(t, env(vars), "overseer", "revoke", id); code != 0 || stderr != "" || !strings.Contains(out, "no longer an overseer") {
+		t.Fatalf("overseer revoke = exit %d, %q, %q", code, out, stderr)
+	}
+	if got := listed(); got.Overseer || got.Admin || len(got.Grants) != 0 {
+		t.Fatalf("account list after overseer revoke = %+v, want no grants", got)
+	}
+	for _, verb := range []string{"grant", "revoke"} {
+		code, out, stderr := runCommand(t, env(vars), "overseer", verb, "no-such-account")
+		if code == 0 || out != "" || !strings.Contains(stderr, `no account has the ID "no-such-account"`) {
+			t.Errorf("overseer %s for an unknown account = exit %d, %q, %q; want non-zero and the ID named", verb, code, out, stderr)
+		}
+	}
+	for _, want := range []string{`"msg":"overseer granted"`, `"msg":"overseer revoked"`, `"account":"` + id + `"`} {
+		if !strings.Contains(logs.String(), want) {
+			t.Errorf("server logs lack %s", want)
+		}
+	}
+}
+
+// enrollAccount enrolls an account named name in the database at cfg.DBPath
+// before any server runs on it, and returns its ID.
+func enrollAccount(t *testing.T, cfg platform.Config, name string) string {
+	t.Helper()
+	db, _, err := openMigrated(t.Context(), cfg, platform.NewLogger(io.Discard, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := db.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
+	ident := identity.New(db, cfg.PublicOrigin)
+	invite, err := ident.CreateInvitation(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ceremony, err := ident.BeginRegistration(t.Context(), identity.RegistrationInput{Invitation: invite.Token, Name: name, BrowserContext: "browser"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	account, err := ident.FinishRegistration(t.Context(), ceremony.ID, "browser", passkeytest.New(t).Registration(t, ceremony.Creation, cfg.PublicOrigin), "Laptop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return account.Session.Visitor.ID
 }

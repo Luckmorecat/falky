@@ -31,6 +31,7 @@ export interface Settings extends ShareSettings, CameraSettings {
   noiseSuppression: boolean;
   echoCancellation: boolean;
   autoGain: boolean;
+  micVolume: number;
   joinMuted: boolean;
   pushToTalk: boolean;
   /** Turns a long-silent live microphone off. */
@@ -56,6 +57,7 @@ function oneOf<V extends string>(key: string, values: readonly V[], fallback: V)
 
 export const prefs = {
   settings(): Settings {
+    const micVolume = Number(read('micVolume') ?? 100);
     // Old browser-only favourites are intentionally not imported into shared identity.
     try { localStorage.removeItem(`${preferencePrefix}favoriteColors`); } catch { /* Private storage may be unavailable. */ }
     loadShortcuts();
@@ -65,6 +67,7 @@ export const prefs = {
       noiseSuppression: read('noiseSuppression') !== 'off',
       echoCancellation: read('echoCancellation') !== 'off',
       autoGain: read('autoGain') !== 'off',
+      micVolume: Math.max(0, Math.min(200, Number.isFinite(micVolume) ? micVolume : 100)),
       joinMuted: read('joinMuted') === 'on',
       pushToTalk: read('pushToTalk') === 'on',
       awayMute: read('awayMute') !== 'off',
@@ -105,19 +108,31 @@ export const prefs = {
   viewedRoom: () => read('viewedRoom'),
   setViewedRoom: (roomId: string) => write('viewedRoom', roomId),
   /** A participant's volume from 0 to 2, where 1 is as they arrive and everyone starts. */
-  volume(connectionId: string): number {
-    const v = Number(read(`connectionVolume.${connectionId}`));
-    return read(`connectionVolume.${connectionId}`) === null || Number.isNaN(v) ? 1 : Math.max(0, Math.min(2, v));
-  },
-  volumeBeforeMute(connectionId: string): number {
-    const saved = Number(read(`volumeBeforeMute.${connectionId}`));
-    return saved > 0 ? Math.min(2, saved) : 1;
-  },
-  setVolume(connectionId: string, v: number): void {
-    if (v === 0) {
-      const current = this.volume(connectionId);
-      if (current > 0) write(`volumeBeforeMute.${connectionId}`, String(current));
-    }
-    write(`connectionVolume.${connectionId}`, String(v));
-  },
+  volume: (connectionId: string) => savedVolume(`connectionVolume.${connectionId}`),
+  volumeBeforeMute: (connectionId: string) => savedVolumeBeforeMute(`volumeBeforeMute.${connectionId}`),
+  setVolume: (connectionId: string, v: number) => saveVolume(`connectionVolume.${connectionId}`, `volumeBeforeMute.${connectionId}`, v),
+  /** Their screen share's sound from 0 to 2, set apart from their voice. */
+  shareVolume: (connectionId: string) => savedVolume(`shareVolume.${connectionId}`),
+  shareVolumeBeforeMute: (connectionId: string) => savedVolumeBeforeMute(`shareVolumeBeforeMute.${connectionId}`),
+  setShareVolume: (connectionId: string, v: number) => saveVolume(`shareVolume.${connectionId}`, `shareVolumeBeforeMute.${connectionId}`, v),
 };
+
+function savedVolume(key: string): number {
+  const raw = read(key);
+  const v = Number(raw);
+  return raw === null || Number.isNaN(v) ? 1 : Math.max(0, Math.min(2, v));
+}
+
+function savedVolumeBeforeMute(key: string): number {
+  const saved = Number(read(key));
+  return saved > 0 ? Math.min(2, saved) : 1;
+}
+
+/** A mute keeps the audible volume it replaces, so that unmuting can bring it back. */
+function saveVolume(key: string, beforeMuteKey: string, v: number): void {
+  if (v === 0) {
+    const current = savedVolume(key);
+    if (current > 0) write(beforeMuteKey, String(current));
+  }
+  write(key, String(v));
+}
