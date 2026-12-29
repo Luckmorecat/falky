@@ -33,6 +33,10 @@ class MockLocalTrack {
   async mute() { this.capture.enabled = false; }
   async unmute() { this.capture.enabled = true; }
   stop = vi.fn(() => { this.capture.readyState = 'ended'; this.capture.enabled = false; });
+  processor: unknown;
+  setAudioContext = vi.fn(async (_context: unknown) => {});
+  setProcessor = vi.fn(async (processor: unknown) => { this.processor = processor; });
+  getProcessor() { return this.processor; }
 }
 class MockLocalAudioTrack extends MockLocalTrack {
   override unmute = vi.fn(async () => { await super.unmute(); });
@@ -112,7 +116,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', fetchVoice);
   host = {
     onChange: vi.fn(), onProblem: vi.fn(), onSound: vi.fn(),
-    micId: () => '', speakerId: () => '',
+    micId: () => '', speakerId: () => '', micGain: () => 1,
     micProcessing: () => ({ echoCancellation: true, noiseSuppression: true, autoGainControl: true }),
     joinMuted: () => true, pushToTalk: () => false, cameraSettings: () => prefs.settings(),
     shareSettings: () => prefs.settings(), volumeOf: () => 1, shareVolumeOf: () => 1,
@@ -1425,4 +1429,141 @@ it('keeps call camera acquisition marked while replacing a camera at a new quali
   await change;
   expect(session.snapshot).toMatchObject({ camera: true, cameraStarting: false });
   session.end();
+});
+
+it.each([false, true])('restores the microphone state from before a test (already muted: %s)', async (muted) => {
+  host.joinMuted = () => muted;
+  const { VoiceSession } = await import('./session');
+  const session = new VoiceSession(host);
+  const joining = session.join('lounge'); download.resolve(); await joining;
+  try {
+    expect(session.snapshot.muted).toBe(muted);
+    const test = session.suspendMicForTest();
+    await test.ready;
+    expect(session.snapshot.muted).toBe(true);
+    await session.toggleMute();
+    await session.setMuted(false);
+    expect(session.snapshot.muted).toBe(true);
+    test.release();
+    await new Promise((resolve) => setTimeout(resolve));
+    await vi.waitFor(() => expect(session.snapshot.muted).toBe(muted));
+    expect(acquireMic).toHaveBeenCalledTimes(muted ? 0 : 1);
+  } finally {
+    session.end();
+  }
+});
+
+it('keeps the microphone off after a test when push-to-talk is released during it', async () => {
+  host.pushToTalk = () => true;
+  const { VoiceSession } = await import('./session');
+  const session = new VoiceSession(host);
+  const joining = session.join('lounge'); download.resolve(); await joining;
+  try {
+    await session.setMuted(false);
+    expect(session.snapshot.muted).toBe(false);
+    const test = session.suspendMicForTest();
+    await test.ready;
+    await session.setMuted(true);
+    test.release();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(session.snapshot.muted).toBe(true);
+  } finally {
+    session.end();
+  }
+});
+
+it('never unmutes a replacement room when a test ends', async () => {
+  host.joinMuted = () => false;
+  const { VoiceSession } = await import('./session');
+  const session = new VoiceSession(host);
+  const joining = session.join('lounge'); download.resolve(); await joining;
+  try {
+    expect(session.snapshot.muted).toBe(false);
+    const test = session.suspendMicForTest();
+    await test.ready;
+    await session.leave();
+    host.joinMuted = () => true;
+    await session.join('games');
+    acquireMic.mockClear();
+    test.release();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(acquireMic).not.toHaveBeenCalled();
+    expect(rooms[1]!.localParticipant.isMicrophoneEnabled).toBe(false);
+    expect(session.snapshot.muted).toBe(true);
+  } finally {
+    session.end();
+  }
+});
+
+it('installs a manual microphone gain before publishing any audio', async () => {
+  const track = localMic();
+  acquireMic.mockResolvedValueOnce([track]);
+  host.joinMuted = () => false;
+  host.micGain = () => 0;
+  const { VoiceSession } = await import('./session');
+  const { MicrophoneGain } = await import('./micGain');
+  const session = new VoiceSession(host);
+  const joining = session.join('lounge'); download.resolve(); await joining;
+  try {
+    expect(publishMic).toHaveBeenCalledWith(track);
+    expect(track.setProcessor).toHaveBeenCalledExactlyOnceWith(expect.any(MicrophoneGain));
+    expect(track.setProcessor.mock.invocationCallOrder[0]).toBeLessThan(publishMic.mock.invocationCallOrder[0]!);
+    expect(host.onProblem).not.toHaveBeenCalled();
+  } finally {
+    session.end();
+  }
+});
+
+it('captures at unity gain without a processor and recaptures once a manual gain is set', async () => {
+  const first = localMic();
+  const second = localMic();
+  acquireMic.mockResolvedValueOnce([first]).mockResolvedValueOnce([second]);
+  host.joinMuted = () => false;
+  let gain = 1;
+  host.micGain = () => gain;
+  const { VoiceSession } = await import('./session');
+  const session = new VoiceSession(host);
+  const joining = session.join('lounge'); download.resolve(); await joining;
+  try {
+    expect(first.setProcessor).not.toHaveBeenCalled();
+    gain = 1.5;
+    session.applyMicGain();
+    session.applyMicGain();
+    await vi.waitFor(() => expect(second.setProcessor).toHaveBeenCalledOnce());
+    expect(acquireMic).toHaveBeenCalledTimes(2);
+    expect(first.stop).toHaveBeenCalled();
+    expect(session.snapshot.muted).toBe(false);
+  } finally {
+    session.end();
+  }
+});
+
+it('meters processed audio directly without looping it into the capture context', async () => {
+  const track = localMic();
+  acquireMic.mockResolvedValueOnce([track]);
+  const source = vi.fn(() => ({ connect() {}, disconnect() {} }));
+  vi.stubGlobal('AudioContext', class {
+    resume = resume;
+    createMediaStreamSource = source;
+    createAnalyser() { return { fftSize: 0 }; }
+  });
+  host.joinMuted = () => false;
+  host.micGain = () => 0.5;
+  const { VoiceSession } = await import('./session');
+  const { MicrophoneGain } = await import('./micGain');
+  const session = new VoiceSession(host);
+  const joining = session.join('lounge'); download.resolve(); await joining;
+  try {
+    const processor = track.processor as InstanceType<typeof MicrophoneGain>;
+    vi.spyOn(processor, 'level').mockReturnValue(0.4);
+    const update = vi.spyOn(processor, 'update');
+    expect(session.level('self.nonce')).toBe(0.4);
+    expect(source).not.toHaveBeenCalled();
+    session.applyMicGain();
+    expect(update).toHaveBeenCalledOnce();
+    await session.toggleMute();
+    expect(session.level('self.nonce')).toBe(0);
+  } finally {
+    session.end();
+  }
 });

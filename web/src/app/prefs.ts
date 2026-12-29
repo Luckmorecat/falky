@@ -31,6 +31,7 @@ export interface Settings extends ShareSettings, CameraSettings {
   noiseSuppression: boolean;
   echoCancellation: boolean;
   autoGain: boolean;
+  micVolume: number;
   joinMuted: boolean;
   pushToTalk: boolean;
   /** Turns a long-silent live microphone off. */
@@ -56,6 +57,7 @@ function oneOf<V extends string>(key: string, values: readonly V[], fallback: V)
 
 export const prefs = {
   settings(): Settings {
+    const micVolume = Number(read('micVolume') ?? 100);
     // Old browser-only favourites are intentionally not imported into shared identity.
     try { localStorage.removeItem(`${preferencePrefix}favoriteColors`); } catch { /* Private storage may be unavailable. */ }
     loadShortcuts();
@@ -65,6 +67,7 @@ export const prefs = {
       noiseSuppression: read('noiseSuppression') !== 'off',
       echoCancellation: read('echoCancellation') !== 'off',
       autoGain: read('autoGain') !== 'off',
+      micVolume: Math.max(0, Math.min(200, Number.isFinite(micVolume) ? micVolume : 100)),
       joinMuted: read('joinMuted') === 'on',
       pushToTalk: read('pushToTalk') === 'on',
       awayMute: read('awayMute') !== 'off',

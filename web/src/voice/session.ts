@@ -1,5 +1,6 @@
 import type {
   AudioCaptureOptions,
+  LocalAudioTrack,
   LocalTrack,
   LocalTrackPublication,
   Participant as LkParticipant,
@@ -13,6 +14,8 @@ import { api, ApiError } from '../api/client';
 import { cameraOptions } from './camera';
 import { JoinAttempt } from './join';
 import { loudness } from './meter';
+import { MicrophoneGain } from './micGain';
+import { MicTestMuting, type MicTestMute } from './micTestMute';
 import { NativeAudio, usesNativeAudio } from './nativeAudio';
 import { emitReaction, encodeReaction, parseReaction, REACTION_ATTRIBUTE, type ReactionId } from './reactions';
 import { shareOptions } from './share';
@@ -76,6 +79,7 @@ export class VoiceSession implements VoiceClient {
   private readonly nativePlayback = usesNativeAudio();
   private playback: NativeAudio | null = null;
   private mutedBeforeDeaf = false;
+  private readonly micTestMuting = new MicTestMuting();
   private mic: MicIntent | null = null;
   private refreshQueued = false;
   /** A refused admission keeps the current room intact. */
@@ -226,10 +230,16 @@ export class VoiceSession implements VoiceClient {
   }
 
   setMuted(muted: boolean): Promise<void> {
+    if (this.micTestMuting.active) {
+      // Releasing push-to-talk during a test keeps the microphone off afterwards.
+      if (muted) this.micTestMuting.keepMuted();
+      return Promise.resolve();
+    }
     return this.room ? this.requestMic(this.room, !muted) : Promise.resolve();
   }
 
   async toggleMute(): Promise<void> {
+    if (this.micTestMuting.active) return;
     const room = this.room;
     if (!room) return;
     if (this.snap.deafened) await this.setDeafened(false);
@@ -258,6 +268,7 @@ export class VoiceSession implements VoiceClient {
     if (on) this.playback?.resetRoomBlock();
     this.applyVolumes();
     void local.setAttributes({ deafened: on ? 'true' : 'false' }).catch(() => {});
+    if (on) this.micTestMuting.keepMuted();
     if (on || (!this.mutedBeforeDeaf && !this.host.pushToTalk())) await this.requestMic(room, !on);
     this.refresh();
   }
@@ -345,6 +356,10 @@ export class VoiceSession implements VoiceClient {
 
   /** How loud a participant is now, from 0 to 1. */
   level(connectionId: string): number {
+    if (connectionId === this.room?.localParticipant.identity) {
+      const processor = this.micGainProcessor();
+      if (processor) return this.snap.muted ? 0 : processor.level();
+    }
     const meter = this.meters.get(connectionId);
     if (!meter) return 0;
     meter.analyser.getFloatTimeDomainData(meter.buf);
@@ -371,6 +386,33 @@ export class VoiceSession implements VoiceClient {
 
   applyMicProcessing(): Promise<void> {
     return this.replaceMic();
+  }
+
+  applyMicGain(): void {
+    const processor = this.micGainProcessor();
+    if (processor) processor.update();
+    // A track captured at unity gain carries no processor yet; recapture it with one.
+    else if (this.host.micGain() !== 1 && this.room?.localParticipant.getTrackPublication(sdk.Track.Source.Microphone)?.track && !this.mic?.replace) void this.replaceMic();
+  }
+
+  private micGainProcessor(): MicrophoneGain | undefined {
+    const track = this.room?.localParticipant.getTrackPublication(sdk.Track.Source.Microphone)?.track as LocalAudioTrack | undefined;
+    const processor = track?.getProcessor?.();
+    return processor instanceof MicrophoneGain ? processor : undefined;
+  }
+
+  suspendMicForTest(): MicTestMute {
+    const room = this.room;
+    const restore = !!room && (this.mic?.pending ? this.mic.enabled : room.localParticipant.isMicrophoneEnabled);
+    return this.micTestMuting.acquire(async () => {
+      if (!room || this.room !== room) return;
+      await this.requestMic(room, false);
+      this.refresh();
+    }, restore ? async () => {
+      if (!room || this.room !== room || this.snap.deafened) return;
+      await this.requestMic(room, true);
+      this.refresh();
+    } : undefined);
   }
 
   private micOptions(): AudioCaptureOptions {
@@ -419,7 +461,7 @@ export class VoiceSession implements VoiceClient {
   }
 
   private canEnableMic(room: Room, joining?: JoiningMic): boolean {
-    return !this.snap.deafened && (this.snap.status === 'connected'
+    return !this.snap.deafened && !this.micTestMuting.active && (this.snap.status === 'connected'
       || (joining?.attempt === this.pendingJoin && room.state === 'connected'));
   }
 
@@ -456,6 +498,14 @@ export class VoiceSession implements VoiceClient {
     intent.startingTrack = track;
     let keepTrack = false;
     try {
+      const gain = this.host.micGain();
+      if (gain !== 1 && this.audio) {
+        // Before publication, so that nothing leaves at the raw level.
+        const audio = track as LocalAudioTrack;
+        await audio.setAudioContext(this.audio);
+        await audio.setProcessor(new MicrophoneGain(() => this.host.micGain()));
+        if (!this.canStartMic(intent, revision)) return;
+      }
       // LiveKit can start sending before publishTrack resolves. Signal and send mute
       // until both publication and the original request are confirmed.
       await this.setMicTrackMuted(track, true);
@@ -731,6 +781,8 @@ export class VoiceSession implements VoiceClient {
     if (!ctx) return;
     const wanted = new Map<string, MediaStreamTrack>();
     for (const p of everyone) {
+      // Feeding a processed stream back into its own context can silence the capture graph.
+      if (p === this.room?.localParticipant && this.micGainProcessor()) continue;
       const pub = p.getTrackPublication(sdk.Track.Source.Microphone) as LocalTrackPublication | undefined;
       const mst = pub?.track?.mediaStreamTrack;
       if (mst && !pub?.isMuted) wanted.set(p.identity, mst);
@@ -756,6 +808,7 @@ export class VoiceSession implements VoiceClient {
   }
 
   private teardownRoom(): void {
+    this.micTestMuting.reset();
     const room = this.room;
     this.room = null;
     this.cameraStarts = 0;

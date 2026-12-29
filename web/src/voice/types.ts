@@ -2,6 +2,7 @@ import type { CameraSettings } from './camera';
 import type { ReactionId } from './reactions';
 import type { ShareSettings } from './share';
 import type { ShareStatsTrack } from './shareStats';
+import type { MicTestMute } from './micTestMute';
 
 export interface VoicePerson {
   /** Immutable connection identity. */
@@ -64,6 +65,7 @@ export interface VoiceHost {
   micId(): string;
   speakerId(): string;
   micProcessing(): { echoCancellation: boolean; noiseSuppression: boolean; autoGainControl: boolean };
+  micGain(): number;
   joinMuted(): boolean;
   pushToTalk(): boolean;
   shareSettings(): ShareSettings;
@@ -99,6 +101,8 @@ export interface VoiceClient {
   setMic(deviceId: string): Promise<void>;
   setSpeaker(deviceId: string): Promise<void>;
   applyMicProcessing(): Promise<void>;
+  applyMicGain(): void;
+  suspendMicForTest(): MicTestMute;
   /** Sends a reaction to everyone in voice and shows it on this client's own orb. */
   react(id: ReactionId): void;
 }
