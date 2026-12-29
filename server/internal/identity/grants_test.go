@@ -85,8 +85,8 @@ func TestAdminMigrationLeavesExistingAccountsWithoutTheFlag(t *testing.T) {
 	f := fixture{db: db, ident: service, clock: c, secret: strings.TrimPrefix(access, "https://falky.example/#k=")}
 	alice, _ := enroll(t, f, "Alice")
 
-	if applied := migrateAll(t, db); applied != 2 {
-		t.Fatalf("applied %d migrations, want account admins and account grants", applied)
+	if applied := migrateAll(t, db); applied != 3 {
+		t.Fatalf("applied %d migrations, want account admins, account grants and sign-in request endings", applied)
 	}
 	accounts, err := service.Accounts(t.Context())
 	if err != nil || len(accounts) != 1 || accounts[0].ID != alice.Session.Visitor.ID || accounts[0].Admin || accounts[0].Disabled {
@@ -130,8 +130,8 @@ func TestGrantsMigrationCarriesAdminFlagsAndPrivateRoomMarksOver(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if applied := migrateAll(t, db); applied != 4 {
-		t.Fatalf("applied %d migrations, want invitation redeemers, account grants, session devices and passkey last use", applied)
+	if applied := migrateAll(t, db); applied != 5 {
+		t.Fatalf("applied %d migrations, want invitation redeemers, account grants, session devices, passkey last use and sign-in request endings", applied)
 	}
 	var broken int
 	if err := db.Read().QueryRowContext(t.Context(), "SELECT count(*) FROM pragma_foreign_key_check").Scan(&broken); err != nil || broken != 0 {

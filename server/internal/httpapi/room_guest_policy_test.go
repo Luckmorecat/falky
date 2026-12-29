@@ -121,6 +121,7 @@ var roomGuestPolicies = map[string]roomGuestPolicy{
 	"listAccountSessions":       refusedAsGuest,
 	"endAccountSession":         refusedAsGuest,
 	"endOtherAccountSessions":   refusedAsGuest,
+	"listSignInHistory":         refusedAsGuest,
 	"adminCreateRoom":           refusedAsGuest,
 	"adminRenameRoom":           refusedAsGuest,
 	"adminGetAccessLink":        refusedAsGuest,

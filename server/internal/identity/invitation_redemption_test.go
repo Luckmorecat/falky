@@ -146,8 +146,8 @@ func TestRedeemerMigrationMatchesOnlyUnambiguousEarlierRedemptions(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if applied, err := db.Migrate(t.Context(), all); err != nil || applied != 4 {
-		t.Fatalf("migration=%d, %v; want invitation redeemers, account grants, session devices and passkey last use", applied, err)
+	if applied, err := db.Migrate(t.Context(), all); err != nil || applied != 5 {
+		t.Fatalf("migration=%d, %v; want invitation redeemers, account grants, session devices, passkey last use and sign-in request endings", applied, err)
 	}
 	list, err := identity.New(db, "https://falky.example").Invitations(t.Context())
 	if err != nil || len(list) != 10 {
