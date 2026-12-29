@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import type { Attachment } from '../api/client';
 import { formatBytes } from '../chat/gallery';
 import { useAttachmentImage } from '../chat/images';
+import { effectsReduced } from '../fx/ticker';
 import { t } from '../strings';
 import { Icon } from './Icon';
 import { IconButton } from './IconButton';
@@ -23,12 +24,10 @@ interface View {
 const MAX_SCALE = 4;
 const STEP = 2.5;
 const at1: View = { scale: 1, x: 0, y: 0 };
+/** How far back a flick's speed is measured, so a slow drag that ends in a flick still counts. */
+const FLICK_WINDOW = 80;
 
 const timeOf = (iso: string) => new Date(iso).toLocaleString(t.locale, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
-
-function calm(): boolean {
-  return matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.classList.contains('reduced');
-}
 
 /** The picture's place in the chat, if it is still on screen. */
 function originOf(id: string): HTMLElement | null {
@@ -76,9 +75,11 @@ export function Lightbox({ items, startId, onClose }: { items: ViewerItem[]; sta
   const [closing, setClosing] = useState(false);
   const [dragging, setDragging] = useState(false);
   const viewRef = useRef(view);
-  viewRef.current = view;
+  /** While a finger moves the picture, the view lives in viewRef and the image's style, not in state. */
+  const tracking = useRef(false);
+  if (!tracking.current) viewRef.current = view;
   const pointers = useRef(new Map<number, { x: number; y: number }>());
-  const gesture = useRef<{ kind: 'none' | 'pan' | 'swipe' | 'dismiss' | 'pinch' | 'undecided'; startX: number; startY: number; view: View; dist: number; moved: number; time: number }>({ kind: 'none', startX: 0, startY: 0, view: at1, dist: 0, moved: 0, time: 0 });
+  const gesture = useRef<{ kind: 'none' | 'pan' | 'swipe' | 'dismiss' | 'pinch' | 'undecided'; startX: number; startY: number; view: View; dist: number; moved: number; time: number; samples: { x: number; y: number; t: number }[] }>({ kind: 'none', startX: 0, startY: 0, view: at1, dist: 0, moved: 0, time: 0, samples: [] });
   const opened = useRef(false);
 
   const index = Math.max(0, items.findIndex((i) => i.attachment.id === currentId));
@@ -102,9 +103,9 @@ export function Lightbox({ items, startId, onClose }: { items: ViewerItem[]; sta
       opened.current = true;
       const from = originOf(startId);
       const to = target.getBoundingClientRect();
-      bg.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: calm() ? 1 : 220, easing: 'ease' });
-      if (calm() || !from || !to.width) {
-        target.animate([{ opacity: 0, transform: 'scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: calm() ? 1 : 200, easing: 'cubic-bezier(.23,1,.32,1)' });
+      bg.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: effectsReduced() ? 1 : 220, easing: 'ease' });
+      if (effectsReduced() || !from || !to.width) {
+        target.animate([{ opacity: 0, transform: 'scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: effectsReduced() ? 1 : 200, easing: 'cubic-bezier(.23,1,.32,1)' });
         return;
       }
       const start = flip(from, to);
@@ -124,7 +125,7 @@ export function Lightbox({ items, startId, onClose }: { items: ViewerItem[]; sta
     const target = frame.current;
     const finish = () => onClose();
     const back = item ? originOf(item.attachment.id) : null;
-    const quick = calm();
+    const quick = effectsReduced();
     bg.current?.animate([{ opacity: Number(getComputedStyle(bg.current).opacity) }, { opacity: 0 }], { duration: quick ? 1 : 220, easing: 'ease', fill: 'forwards' });
     const pic = img.current;
     // The picture itself goes back, from wherever a drag or a zoom has left it.
@@ -157,7 +158,7 @@ export function Lightbox({ items, startId, onClose }: { items: ViewerItem[]; sta
     setCurrentId(next.attachment.id);
     setView(at1);
     const target = frame.current;
-    if (target && !calm()) {
+    if (target && !effectsReduced()) {
       target.getAnimations().forEach((a) => a.cancel());
       target.animate([{ transform: `translateX(${delta * 48}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 240, easing: 'cubic-bezier(.23,1,.32,1)' });
     }
@@ -173,16 +174,38 @@ export function Lightbox({ items, startId, onClose }: { items: ViewerItem[]; sta
     return { scale: Math.min(MAX_SCALE, v.scale), x: Math.min(maxX, Math.max(-maxX, v.x)), y: Math.min(maxY, Math.max(-maxY, v.y)) };
   };
 
-  /** Zooms keeping the point under the cursor where it is. */
-  const zoomAt = (scale: number, clientX?: number, clientY?: number) => {
+  /** The view zoomed to `scale`, keeping the point under the cursor where it is. */
+  const zoomedView = (from: View, scale: number, clientX?: number, clientY?: number): View => {
     const box = stage.current?.getBoundingClientRect();
-    const v = viewRef.current;
     const next = Math.min(MAX_SCALE, Math.max(1, scale));
-    if (!box || clientX === undefined || clientY === undefined) return setView(clamp({ ...v, scale: next, ...(next === 1 ? { x: 0, y: 0 } : {}) }));
+    if (!box || clientX === undefined || clientY === undefined) return clamp({ ...from, scale: next, ...(next === 1 ? { x: 0, y: 0 } : {}) });
     const px = clientX - (box.left + box.width / 2);
     const py = clientY - (box.top + box.height / 2);
-    const k = next / v.scale;
-    setView(clamp({ scale: next, x: px - (px - v.x) * k, y: py - (py - v.y) * k }));
+    const k = next / from.scale;
+    return clamp({ scale: next, x: px - (px - from.x) * k, y: py - (py - from.y) * k });
+  };
+  const zoomAt = (scale: number, clientX?: number, clientY?: number) => setView(zoomedView(viewRef.current, scale, clientX, clientY));
+
+  /** Moves the picture under a finger straight on the element, with no render per pointer event. */
+  const track = (v: View) => {
+    tracking.current = true;
+    viewRef.current = v;
+    const el = img.current;
+    if (!el) return;
+    el.style.transition = 'none';
+    el.style.transform = `translate(${v.x}px, ${v.y}px) scale(${v.scale})`;
+  };
+  /** Hands the view back to React, so what follows animates from where the finger left it. */
+  const commit = (v: View) => {
+    tracking.current = false;
+    viewRef.current = v;
+    const el = img.current;
+    if (el) {
+      // React skips the style when the view it renders hasn't changed, so set it here too.
+      el.style.transition = '';
+      el.style.transform = `translate(${v.x}px, ${v.y}px) scale(${v.scale})`;
+    }
+    setView(v);
   };
 
   useEffect(() => {
@@ -219,7 +242,8 @@ export function Lightbox({ items, startId, onClose }: { items: ViewerItem[]; sta
   });
 
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0 || closing) return;
+    // Two fingers make a pinch; a third would swap the pair it is measured from.
+    if (e.button !== 0 || closing || pointers.current.size >= 2) return;
     (e.target as Element).setPointerCapture?.(e.pointerId);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     const g = gesture.current;
@@ -237,6 +261,7 @@ export function Lightbox({ items, startId, onClose }: { items: ViewerItem[]; sta
     g.view = viewRef.current;
     g.moved = 0;
     g.time = performance.now();
+    g.samples = [{ x: e.clientX, y: e.clientY, t: g.time }];
   };
 
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -247,26 +272,28 @@ export function Lightbox({ items, startId, onClose }: { items: ViewerItem[]; sta
       const [a, b] = [...pointers.current.values()];
       const dist = Math.hypot(a!.x - b!.x, a!.y - b!.y);
       const mid = { x: (a!.x + b!.x) / 2, y: (a!.y + b!.y) / 2 };
-      viewRef.current = g.view;
-      zoomAt(g.view.scale * (dist / g.dist), mid.x, mid.y);
+      track(zoomedView(g.view, g.view.scale * (dist / g.dist), mid.x, mid.y));
       return;
     }
     const dx = e.clientX - g.startX;
     const dy = e.clientY - g.startY;
     g.moved = Math.max(g.moved, Math.hypot(dx, dy));
+    const now = performance.now();
+    g.samples.push({ x: e.clientX, y: e.clientY, t: now });
+    while (g.samples.length > 2 && now - g.samples[0]!.t > FLICK_WINDOW) g.samples.shift();
     if (g.kind === 'undecided' && g.moved > 8) {
       g.kind = Math.abs(dx) > Math.abs(dy) ? (count > 1 ? 'swipe' : 'none') : dy > 0 ? 'dismiss' : 'none';
       if (g.kind !== 'none') setDragging(true);
     }
     if (g.kind === 'pan') {
-      setView(clamp({ ...g.view, x: g.view.x + dx, y: g.view.y + dy }));
+      track(clamp({ ...g.view, x: g.view.x + dx, y: g.view.y + dy }));
       if (g.moved > 4) setDragging(true);
     } else if (g.kind === 'swipe') {
       // Past the first or last picture it only gives a little.
       const edge = (dx > 0 && index === 0) || (dx < 0 && index === count - 1);
-      setView({ scale: 1, x: edge ? dx / 4 : dx, y: 0 });
+      track({ scale: 1, x: edge ? dx / 4 : dx, y: 0 });
     } else if (g.kind === 'dismiss') {
-      setView({ scale: 1 - Math.min(0.25, dy / 1600), x: dx / 2, y: dy });
+      track({ scale: 1 - Math.min(0.25, dy / 1600), x: dx / 2, y: dy });
       if (bg.current) bg.current.style.opacity = String(Math.max(0.15, 1 - dy / 400));
     }
   };
@@ -278,22 +305,28 @@ export function Lightbox({ items, startId, onClose }: { items: ViewerItem[]; sta
       if (pointers.current.size === 0) {
         g.kind = 'none';
         setDragging(false);
-        setView((v) => clamp(v));
+        commit(clamp(viewRef.current));
       }
       return;
     }
     const dx = e.clientX - g.startX;
     const dy = e.clientY - g.startY;
-    const fast = Math.abs(dx) / Math.max(1, performance.now() - g.time) > 0.5;
+    // Speed at release, over the last few events, not averaged over the whole drag.
+    const first = g.samples[0] ?? { x: g.startX, y: g.startY, t: g.time };
+    const span = Math.max(1, performance.now() - first.t);
+    const vx = (e.clientX - first.x) / span;
+    const vy = (e.clientY - first.y) / span;
+    const fast = Math.abs(vx) > 0.5;
     setDragging(false);
+    if (g.kind === 'pan') commit(viewRef.current);
     if (g.kind === 'swipe') {
-      setView(at1);
+      commit(at1);
       if (dx < -70 || (fast && dx < -20)) go(1);
       else if (dx > 70 || (fast && dx > 20)) go(-1);
     } else if (g.kind === 'dismiss') {
-      if (dy > 110 || (dy > 40 && dy / Math.max(1, performance.now() - g.time) > 0.5)) close();
+      if (dy > 110 || (dy > 40 && vy > 0.5)) close();
       else {
-        setView(at1);
+        commit(at1);
         if (bg.current) bg.current.style.opacity = '';
       }
     } else if (g.kind === 'undecided' && g.moved < 6 && !(e.target as Element).closest('.viewer-img')) {
