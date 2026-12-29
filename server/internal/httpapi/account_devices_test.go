@@ -233,3 +233,54 @@ func TestPreferencesSyncToEveryConnectionOfTheIdentity(t *testing.T) {
 		t.Fatalf("read = %v %v", read, err)
 	}
 }
+
+func TestOwnVoiceConnectionsCanBeListedAndEndedFromAnotherDevice(t *testing.T) {
+	p := startPublic(t, 100)
+	lounge := p.createRoom(t, "Lounge")
+	alice, _, key := accountBrowser(t, p, "Alice")
+	laptop, _ := signInBrowser(t, p, key, testFirefoxLinux)
+	bob := p.browser(t)
+	p.enter(t, bob, "Bob")
+
+	away := joinedVoice(t, laptop, lounge.ID)
+	bobs := joinedVoice(t, bob, lounge.ID)
+	p.livekit.AddParticipant(lounge.ID, away.GrantId)
+	p.livekit.AddParticipant(lounge.ID, bobs.GrantId)
+
+	res, err := alice.ListMyVoiceConnectionsWithResponse(t.Context())
+	if err != nil || res.JSON200 == nil || len(res.JSON200.Connections) != 1 {
+		t.Fatalf("alice's connections = %v %v", res, err)
+	}
+	c := res.JSON200.Connections[0]
+	if c.ConnectionId != away.GrantId || c.RoomId != lounge.ID || c.ThisSession || c.Device != (api.DeviceDescription{Browser: "Firefox", Os: "Linux"}) {
+		t.Fatalf("connection = %+v", c)
+	}
+	if own, err := laptop.ListMyVoiceConnectionsWithResponse(t.Context()); err != nil || own.JSON200 == nil || !own.JSON200.Connections[0].ThisSession {
+		t.Fatalf("laptop's view = %v %v", own, err)
+	}
+
+	denied, err := alice.EndMyVoiceConnectionWithResponse(t.Context(), away.GrantId)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantError(t, "no Origin", denied.StatusCode(), denied.Body, http.StatusForbidden, "origin_forbidden")
+	foreign, err := alice.EndMyVoiceConnectionWithResponse(t.Context(), bobs.GrantId, withOrigin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantError(t, "someone else's", foreign.StatusCode(), foreign.Body, http.StatusNotFound, "voice_connection_not_found")
+	ended, err := alice.EndMyVoiceConnectionWithResponse(t.Context(), away.GrantId, withOrigin)
+	if err != nil || ended.StatusCode() != http.StatusNoContent {
+		t.Fatalf("end = %v %v", ended, err)
+	}
+	removed := p.livekit.Removed()
+	if len(removed) != 1 || removed[0].Identity != away.GrantId {
+		t.Fatalf("removed from LiveKit = %+v", removed)
+	}
+	if res, err := alice.ListMyVoiceConnectionsWithResponse(t.Context()); err != nil || res.JSON200 == nil || len(res.JSON200.Connections) != 0 {
+		t.Fatalf("after ending = %v %v", res, err)
+	}
+	if res, err := bob.ListMyVoiceConnectionsWithResponse(t.Context()); err != nil || res.JSON200 == nil || len(res.JSON200.Connections) != 1 {
+		t.Fatalf("bob's connections = %v %v", res, err)
+	}
+}

@@ -228,7 +228,7 @@ func TestVoiceMigrationUpgradesExistingGrantsWithoutSessionCascade(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n, err := db.Migrate(t.Context(), ms); err != nil || n != 2 {
+	if n, err := db.Migrate(t.Context(), ms); err != nil || n != 3 {
 		t.Fatalf("forward upgrade: %d %v", n, err)
 	}
 	if err := insert("identity.second", 0); err != nil {
@@ -406,9 +406,9 @@ func TestAccountSessionResetRejectsPersistedVoiceAndPreservesGuestGrant(t *testi
 			t.Fatal(err)
 		}
 		for _, entry := range entries {
-			// The current code seeds the fixture and reads private rooms and
-			// removed rooms.
-			if entry.Name() >= "0013" && entry.Name() != "0018_private_rooms.sql" && entry.Name() != "0025_room_removals.sql" {
+			// The current code seeds the fixture, reads private rooms and removed
+			// rooms, and writes the voice grant device columns.
+			if entry.Name() >= "0013" && entry.Name() != "0018_private_rooms.sql" && entry.Name() != "0025_room_removals.sql" && entry.Name() != "0030_voice_grant_devices.sql" {
 				continue
 			}
 			raw, err := fs.ReadFile(source, entry.Name())

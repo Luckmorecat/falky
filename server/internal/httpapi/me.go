@@ -3,10 +3,12 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/kisshot/falky/server/internal/api"
 	"github.com/kisshot/falky/server/internal/identity"
 	"github.com/kisshot/falky/server/internal/realtime"
+	"github.com/kisshot/falky/server/internal/voice"
 )
 
 func preferencesBody(p identity.Preferences) api.Preferences {
@@ -66,6 +68,62 @@ func (s *server) SetMyPreferences(ctx context.Context, req api.SetMyPreferencesR
 	body := preferencesBody(p)
 	s.events.PreferencesChanged(visitor.ID, body)
 	return api.SetMyPreferences200JSONResponse(body), nil
+}
+
+func (s *server) ListMyVoiceConnections(ctx context.Context, _ api.ListMyVoiceConnectionsRequestObject) (api.ListMyVoiceConnectionsResponseObject, error) {
+	if s.voice == nil {
+		return api.ListMyVoiceConnections200JSONResponse{Connections: []api.VoiceConnection{}}, nil
+	}
+	connections, err := s.voice.Connections(ctx, currentVisitor(ctx).ID)
+	if err != nil {
+		return nil, err
+	}
+	current := currentSession(ctx).ID
+	result := make([]api.VoiceConnection, 0, len(connections))
+	for _, c := range connections {
+		result = append(result, api.VoiceConnection{
+			ConnectionId: c.ID, RoomId: c.Room, Device: deviceBody(identity.DescribeDevice(c.UserAgent)),
+			Since: c.Since, Connected: c.Connected, ThisSession: c.SessionID == current,
+		})
+	}
+	return api.ListMyVoiceConnections200JSONResponse{Connections: result}, nil
+}
+
+// EndMyVoiceConnection fences under the lifecycle gate, like other revocations,
+// then removes the participant from LiveKit without holding it.
+func (s *server) EndMyVoiceConnection(ctx context.Context, req api.EndMyVoiceConnectionRequestObject) (api.EndMyVoiceConnectionResponseObject, error) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	r, _ := accountHTTP(ctx)
+	if r.Header.Get("Origin") != s.publicOrigin {
+		return api.EndMyVoiceConnection403JSONResponse{Code: "origin_forbidden", Message: "voice changes require this server's exact origin"}, nil
+	}
+	if s.voice == nil {
+		return api.EndMyVoiceConnection404JSONResponse{Code: "voice_connection_not_found", Message: "no such active voice connection of yours"}, nil
+	}
+	err := func() error {
+		s.lifecycle.Lock()
+		defer s.lifecycle.Unlock()
+		session, err := s.identity.ValidateSession(ctx, currentSession(ctx))
+		if err != nil {
+			return err
+		}
+		return s.voice.FenceConnection(ctx, session.Visitor.ID, req.ConnectionId)
+	}()
+	switch {
+	case errors.Is(err, identity.ErrNoVisitor):
+		return api.EndMyVoiceConnection401JSONResponse{VisitorRequiredJSONResponse: visitorRequired}, nil
+	case errors.Is(err, voice.ErrConnectionNotFound):
+		return api.EndMyVoiceConnection404JSONResponse{Code: "voice_connection_not_found", Message: "no such active voice connection of yours"}, nil
+	case err != nil:
+		return nil, err
+	}
+	// The grant is fenced and its signalling closed; removal is retried by
+	// maintenance when LiveKit cannot be reached now.
+	if err := s.voice.CleanupGrants(context.WithoutCancel(ctx)); err != nil {
+		s.logger.WarnContext(ctx, "voice connection removal deferred to maintenance", "connection", req.ConnectionId, "error", err)
+	}
+	return api.EndMyVoiceConnection204Response{}, nil
 }
 
 // PreferencesChanged sends the saved preferences to every connection of the

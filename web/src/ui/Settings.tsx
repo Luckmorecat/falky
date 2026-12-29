@@ -20,6 +20,7 @@ import { Orb } from './Orb';
 import { Segmented, SegmentedButtons } from './Segmented';
 import { Toggle } from './Toggle';
 import { AccountPanel } from './AccountPanel';
+import { VoiceConnections } from './VoiceConnections';
 import { AdminPanel } from './AdminPanel';
 import { useAccountUI } from './AccountFlow';
 import { useMediaQuery } from './useMediaQuery';
@@ -175,6 +176,7 @@ function VoicePanel({ active }: { active: boolean }) {
         <SettingToggle flag="awayMute" label={t.awayMute} />
         {awayMute && <Segmented label={t.awayAfter} value={awayMinutes} options={(['5', '10', '30'] as const).map((m) => [m, t.minutes(Number(m))] as const)} onChange={(awayMinutes) => updateSettings({ awayMinutes })} />}
       </SettingsGroup>
+      <VoiceConnections active={active} />
     </div>
   );
 }
