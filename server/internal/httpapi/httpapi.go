@@ -18,6 +18,7 @@ import (
 	"github.com/kisshot/falky/server/internal/realtime"
 	"github.com/kisshot/falky/server/internal/rooms"
 	"github.com/kisshot/falky/server/internal/voice"
+	"github.com/kisshot/falky/server/internal/wipes"
 )
 
 // Handlers are the handlers of the two listeners.
@@ -48,6 +49,8 @@ type Deps struct {
 	Rooms       *rooms.Service
 	Chat        *chat.Service
 	Attachments *attachments.Store
+	// Wipes wipes private rooms for their room creator.
+	Wipes *wipes.Service
 	// Shutdown wakes blocked upload readers before the application waits for Store.Close.
 	Shutdown      context.Context
 	Voice         *voice.Service
@@ -100,6 +103,7 @@ func New(deps Deps) Handlers {
 		geoIP:        geoip.New(deps.GeoIPURL),
 		rooms:        deps.Rooms,
 		chat:         deps.Chat,
+		wipes:        deps.Wipes,
 		voice:        deps.Voice,
 		enterLimit:   deps.EnterLimit,
 		publicOrigin: deps.PublicOrigin,
@@ -162,6 +166,7 @@ type server struct {
 	rooms        *rooms.Service
 	chat         *chat.Service
 	voice        *voice.Service
+	wipes        *wipes.Service
 	enterLimit   *platform.Limiter
 	knocks       knockLimits
 	publicOrigin string

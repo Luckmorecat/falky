@@ -11,6 +11,7 @@ import { shareStatsEnabled } from '../voice/shareStats';
 import { IconButton } from './IconButton';
 import { Icon } from './Icon';
 import { ShareStats } from './ShareStatsOverlay';
+import { ShareVolume } from './ShareVolume';
 import { Tile } from './Tile';
 import { useDrawerLayout } from './useDrawerLayout';
 import './Stage.css';
@@ -198,6 +199,7 @@ export function ShareView({ width, person, others, onPick }: { width: number; pe
   const frame = useRef<HTMLDivElement>(null);
   const video = useRef<NativeFullscreenVideo>(null);
   const trackId = useApp((s) => s.voice.people.find((p) => p.id === person.id)?.shareTrackId ?? '');
+  const audible = useApp((s) => !!s.voice.people.find((p) => p.id === person.id)?.shareAudio);
   // Esc and other browser exits never pass through the button, so the label follows the element.
   const [fullscreen, setFullscreen] = useState<'frame' | 'video' | null>(null);
   const [canFullscreen, setCanFullscreen] = useState(false);
@@ -261,9 +263,12 @@ export function ShareView({ width, person, others, onPick }: { width: number; pe
             </button>
           ))}
         </div>
-        {canFullscreen && <IconButton size="small" className="ghost" aria-label={fullscreen ? t.exitFullscreen : t.fullscreen} aria-pressed={!!fullscreen} onClick={() => void toggleFullscreen()}>
-          <Icon name={fullscreen ? 'collapse' : 'expand'} />
-        </IconButton>}
+        <div className="share-actions">
+          {audible && <ShareVolume key={person.id} id={person.id} name={person.name} />}
+          {canFullscreen && <IconButton size="small" className="ghost" aria-label={fullscreen ? t.exitFullscreen : t.fullscreen} aria-pressed={!!fullscreen} onClick={() => void toggleFullscreen()}>
+            <Icon name={fullscreen ? 'collapse' : 'expand'} />
+          </IconButton>}
+        </div>
       </div>
     </div>
   );

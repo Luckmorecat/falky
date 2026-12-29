@@ -3,6 +3,7 @@ import { oklchToRgb } from './orbRenderer';
 import { PALETTES, themedPalette } from './palette';
 import { UNREAD_BEACON_GLSL, type BeaconFrame } from './unreadBeacon';
 import { THEME_WAVE_GLSL, type ThemeFrame } from './themeWave';
+import { FRAME_INTERVAL } from './ticker';
 import { createVoiceField, HISTORY, SAMPLE_INTERVAL, type VoiceSource } from './voiceField';
 
 function vertexSource(count: number): string {
@@ -116,21 +117,61 @@ void main() {
   gl_FragColor = vec4(vColor.rgb * alpha, alpha);
 }`;
 
+/** `--bg` in styles.css for either theme; the surface stays opaque while CSS changes underneath. */
+const SURFACE = { dark: [22 / 255, 22 / 255, 21 / 255], light: [1, 1, 1] } as const;
+const glsl = (colour: readonly number[]) => `vec3(${colour.map((c) => c.toFixed(6)).join(', ')})`;
+
+/**
+ * The front is a soft edge hundreds of pixels wide over slow terrain, so where it
+ * stands is worked out at the crossings of a net and drawn smoothly between them:
+ * the terrain at every pixel is far too much for a graphics chip at full screen.
+ */
+const NET_CELL = 12;
 const surfaceVertex = `
-attribute vec2 aPoint;
-void main() { gl_Position = vec4(aPoint, 0., 1.); }
-`;
-const surfaceFragment = `
 precision highp float;
+attribute vec2 aPoint;
 uniform vec2 uSize;
-uniform float uDpr;
+varying float vAhead;
 ${THEME_WAVE_GLSL}
 void main() {
-  vec2 p = vec2(gl_FragCoord.x / uDpr, uSize.y - gl_FragCoord.y / uDpr);
-  // Match --bg in styles.css; stay opaque while CSS changes underneath.
-  vec3 color = mix(vec3(22., 22., 21.) / 255., vec3(1.), themeAt(p));
-  gl_FragColor = vec4(color, 1.);
+  vAhead = frontDistance(aPoint * uSize);
+  gl_Position = vec4(aPoint.x * 2. - 1., 1. - aPoint.y * 2., 0., 1.);
 }`;
+const surfaceFragment = `
+precision highp float;
+varying float vAhead;
+uniform float uThemeFromLight;
+void main() {
+  float coverage = 1. - smoothstep(-140., 140., vAhead);
+  gl_FragColor = vec4(mix(${glsl(SURFACE.dark)}, ${glsl(SURFACE.light)}, mix(coverage, 1. - coverage, uThemeFromLight)), 1.);
+}`;
+
+/**
+ * A net over a surface of this size in CSS pixels: its crossings as parts of the
+ * surface, and one strip of triangles through its rows. A huge surface gets larger
+ * cells, since 16 bits must be enough to number the crossings.
+ */
+export function createNet(width: number, height: number): { points: Float32Array; strip: Uint16Array } {
+  const cell = Math.max(NET_CELL, Math.sqrt(width * height / 60_000));
+  const columns = Math.ceil(width / cell), rows = Math.ceil(height / cell);
+  const points = new Float32Array((columns + 1) * (rows + 1) * 2);
+  const strip = new Uint16Array(rows * (2 * columns + 4));
+  let p = 0, s = 0;
+  for (let y = 0; y <= rows; y++) for (let x = 0; x <= columns; x++) { points[p++] = x / columns; points[p++] = y / rows; }
+  for (let y = 0; y < rows; y++) {
+    const above = y * (columns + 1), below = above + columns + 1;
+    // Repeating a point at each end folds the strip back to the next row's start without drawing.
+    strip[s++] = above;
+    for (let x = 0; x <= columns; x++) { strip[s++] = above + x; strip[s++] = below + x; }
+    strip[s++] = below + columns;
+  }
+  return { points, strip };
+}
+
+/** How many voices to build the dots' shader for: with room to spare, since building it again holds up a frame. */
+export function voiceCapacity(voices: number, most: number): number {
+  return Math.min(most, 2 ** Math.ceil(Math.log2(Math.max(4, voices))));
+}
 
 export function createBackground(canvas: HTMLCanvasElement, initialSources: VoiceSource[]) {
   const gl = canvas.getContext('webgl', { alpha: true, antialias: false, depth: false, premultipliedAlpha: true, powerPreference: 'high-performance' });
@@ -168,25 +209,25 @@ export function createBackground(canvas: HTMLCanvasElement, initialSources: Voic
   let field = createVoiceField(1);
   let colorsDark = new Float32Array(3);
   let colorsLight = new Float32Array(3);
-  const surfaceUniforms = Object.fromEntries(['uSize', 'uDpr', 'uTheme', 'uThemeFromLight'].map((name) => [name, gl.getUniformLocation(surface, name)]));
+  const surfaceUniforms = Object.fromEntries(['uSize', 'uTheme', 'uThemeFromLight'].map((name) => [name, gl.getUniformLocation(surface, name)]));
   const surfaceAttribute = gl.getAttribLocation(surface, 'aPoint');
   const surfaceBuffer = gl.createBuffer();
+  const surfaceStrip = gl.createBuffer();
   const buffer = gl.createBuffer();
-  if (!buffer || !surfaceBuffer) {
+  if (!buffer || !surfaceBuffer || !surfaceStrip) {
     gl.deleteBuffer(buffer);
     gl.deleteBuffer(surfaceBuffer);
+    gl.deleteBuffer(surfaceStrip);
     gl.deleteProgram(surface);
     return null;
   }
-  gl.bindBuffer(gl.ARRAY_BUFFER, surfaceBuffer);
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), gl.STATIC_DRAW);
-  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-  gl.enable(gl.BLEND);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, surfaceStrip);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-  gl.clearColor(0, 0, 0, 0);
   let width = 0;
   let height = 0;
   let points = 0;
+  /** Length of the net's strip; 0 until a wave needs one for the current size. */
+  let strip = 0;
   let geometryDirty = true;
   let measuredDpr = 0;
   let beaconTarget: HTMLElement | undefined;
@@ -198,7 +239,7 @@ export function createBackground(canvas: HTMLCanvasElement, initialSources: Voic
   const setSources = (next: VoiceSource[]): boolean => {
     // Keep the theme wave when a room exceeds the voice uniform budget.
     if (next.length > maxVoices) next = [];
-    const nextCount = Math.max(1, next.length);
+    const nextCount = Math.max(count, voiceCapacity(next.length, maxVoices));
     const changed = count !== nextCount || next.length !== sources.length
       || next.some((source, i) => source.element !== sources[i]?.element || source.palette !== sources[i]?.palette);
     if (count !== nextCount) {
@@ -232,6 +273,7 @@ export function createBackground(canvas: HTMLCanvasElement, initialSources: Voic
     resized.disconnect();
     gl.deleteBuffer(buffer);
     gl.deleteBuffer(surfaceBuffer);
+    gl.deleteBuffer(surfaceStrip);
     gl.deleteProgram(surface);
     return null;
   }
@@ -271,6 +313,7 @@ export function createBackground(canvas: HTMLCanvasElement, initialSources: Voic
           const positions: number[] = [];
           for (let y = 10; y < height; y += 20) for (let x = 10; x < width; x += 20) positions.push(x, y);
           points = positions.length / 2;
+          strip = 0;
           gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
           gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(positions), gl.STATIC_DRAW);
           gl.viewport(0, 0, canvas.width, canvas.height);
@@ -294,18 +337,32 @@ export function createBackground(canvas: HTMLCanvasElement, initialSources: Voic
       const beaconStrength = beacon?.frame.strength ?? 0;
       const beaconChanged = drawn?.beaconStrength !== beaconStrength || (beaconStrength > 0 && drawn?.beaconPhase !== beaconPhase);
       const moving = !reduced && ((strength > 0 && voice.moving) || beaconStrength > 0);
+      const settled = !layoutChanged && !themeChanged && drawn && drawn.strength === strength && drawn.spread === spread && drawn.reduced === reduced && drawn.moving === moving;
       // Keep the last frame while paused or silent, rather than clearing a
       // screen-sized buffer every frame just to draw the identical dot grid.
-      if (!layoutChanged && !themeChanged && !beaconChanged && drawn && drawn.strength === strength && drawn.spread === spread && drawn.reduced === reduced && drawn.moving === moving && (!moving || drawn.time === time)) return;
-      gl.useProgram(surface);
-      gl.bindBuffer(gl.ARRAY_BUFFER, surfaceBuffer);
-      gl.enableVertexAttribArray(surfaceAttribute);
-      gl.vertexAttribPointer(surfaceAttribute, 2, gl.FLOAT, false, 0, 0);
-      gl.uniform2f(surfaceUniforms.uSize!, width, height);
-      gl.uniform1f(surfaceUniforms.uDpr!, dpr);
-      gl.uniform1f(surfaceUniforms.uTheme!, theme.progress);
-      gl.uniform1f(surfaceUniforms.uThemeFromLight!, theme.fromLight ? 1 : 0);
-      gl.drawArrays(gl.TRIANGLES, 0, 6);
+      if (settled && (moving ? time - drawn!.time < FRAME_INTERVAL : !beaconChanged)) return;
+      if (theme.progress > 0 && theme.progress < 1) {
+        gl.disable(gl.BLEND);
+        gl.useProgram(surface);
+        gl.bindBuffer(gl.ARRAY_BUFFER, surfaceBuffer);
+        if (!strip) {
+          const net = createNet(width, height);
+          gl.bufferData(gl.ARRAY_BUFFER, net.points, gl.STATIC_DRAW);
+          gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, net.strip, gl.STATIC_DRAW);
+          strip = net.strip.length;
+        }
+        gl.enableVertexAttribArray(surfaceAttribute);
+        gl.vertexAttribPointer(surfaceAttribute, 2, gl.FLOAT, false, 0, 0);
+        gl.uniform2f(surfaceUniforms.uSize!, width, height);
+        gl.uniform1f(surfaceUniforms.uTheme!, theme.progress);
+        gl.uniform1f(surfaceUniforms.uThemeFromLight!, theme.fromLight ? 1 : 0);
+        gl.drawElements(gl.TRIANGLE_STRIP, strip, gl.UNSIGNED_SHORT, 0);
+      } else {
+        const [r, g, b] = theme.progress ? SURFACE.light : SURFACE.dark;
+        gl.clearColor(r, g, b, 1);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+      }
+      gl.enable(gl.BLEND);
       gl.useProgram(program);
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
       gl.enableVertexAttribArray(attribute);
@@ -339,6 +396,7 @@ export function createBackground(canvas: HTMLCanvasElement, initialSources: Voic
       document.fonts.removeEventListener('loadingdone', invalidate);
       gl.deleteBuffer(buffer);
       gl.deleteBuffer(surfaceBuffer);
+      gl.deleteBuffer(surfaceStrip);
       gl.deleteProgram(program);
       gl.deleteProgram(surface);
       canvas.width = canvas.height = 1;

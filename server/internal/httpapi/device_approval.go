@@ -296,7 +296,7 @@ func (s *server) FinishSignInRequest(ctx context.Context, req api.FinishSignInRe
 		return nil, identity.ErrInvalidProof
 	}
 	cookie := (&http.Cookie{Name: cookieName, Value: result.Token, Path: "/api", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: remaining}).String()
-	return api.FinishSignInRequest200JSONResponse{Body: s.sessionBody(result.Session), Headers: api.FinishSignInRequest200ResponseHeaders{SetCookie: cookie}}, nil
+	return api.FinishSignInRequest200JSONResponse{Body: s.sessionBody(ctx, result.Session), Headers: api.FinishSignInRequest200ResponseHeaders{SetCookie: cookie}}, nil
 }
 
 func (s *server) signInApproverAllowed(ctx context.Context) bool {

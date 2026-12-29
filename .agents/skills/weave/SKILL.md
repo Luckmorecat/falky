@@ -1,12 +1,12 @@
 ---
 name: weave
-description: Deliver work whose intent the current session settled, orchestrating subagents that implement, review, and commit it green.
+description: Deliver work whose intent the current session settled, orchestrating subagents that implement and commit it green.
 disable-model-invocation: true
 ---
 
-Deliver the work whose intent this session settled. You are the orchestrator: you hold the conversation's intent and decisions and brief, decide, route, and check until acceptance holds; subagents plan, reconcile, implement, review, and commit. Route repository inspection beyond quick git status/log checks and every product-code edit through subagents.
+Deliver the work whose intent this session settled. You are the orchestrator: you hold the conversation's intent and decisions and brief, decide, route, and check until acceptance holds; subagents plan, reconcile, implement, and commit. Route repository inspection beyond quick git status/log checks and every product-code edit through subagents.
 
-Resolve `code-review/SKILL.md` and `commit/SKILL.md` as siblings of this skill's directory. When either is missing, report it as a missing prerequisite before dispatching anything.
+Resolve `commit/SKILL.md` as a sibling of this skill's directory. When it is missing, report it as a missing prerequisite before dispatching anything.
 
 [Handoff](#handoff), [Questions and updates](#questions-and-updates), and [Autonomy](#autonomy) apply throughout the steps.
 
@@ -32,38 +32,36 @@ A **chunk** is the part of the work one worker implements. Default to one chunk 
 
 ## 4. Implement
 
-A **round** is one pass of implementation, review, and commit. The first round's fixed point is the recorded one; each later round's is the last commit. Give review the recorded fixed point instead when a repair changes code earlier rounds' commits depend on (using a two-dot diff if that fixed point is the empty tree).
+A **round** is one pass of implementation, any reconciler check, and commit. The first round's fixed point is the recorded one; each later round's is the last commit.
 
 Run chunks in dependency order in the current checkout, passing each worker the earlier reports, and give integration acceptance to the last chunk. When the plan has independent chunks, read [PARALLEL.md](PARALLEL.md) before dispatching them.
 
 Give each worker the paths of any supplied documents, any dirty snapshot, and, when split, its chunk (acceptance IDs, owned paths, and planner-discovered starting points and checks) and the paths other chunks own.
 
-## 5. Review and commit
+## 5. Reconcile and commit
 
-Review always runs in subagents. Once the round's workers return their final reports, dispatch `code-review`'s `Standards` and `Plan compliance` axes directly as two parallel read-only reviewers, passing each the review fixed point, any dirty snapshot, the workers' changed paths, and their verification evidence, instructed to follow `code-review/SKILL.md` for its axis alone without spawning further subagents.
+When a map exists, dispatch a reconciler once the round's workers return their final reports, to check the round's result against the map (scoped to the round's chunks on intermediate waves, and full map plus brief scope on the final round). Without a map, go straight to committing.
 
-On partial waves or repair rounds, give `Plan compliance` the round's active chunks and acceptance IDs as immediate task scope with the verbatim brief as boundary. When a map exists, dispatch a reconciler in parallel to check the round's result against the map (scoped to the round's chunks on intermediate waves, and full map plus brief scope on the final round when step 2 established a map).
+Resolve gaps before committing:
 
-Resolve findings before committing:
+- Triage gaps against the brief and session intent; dismiss false positives or out-of-scope claims directly with a short note. Handle reconciler **Needs decision** items through [Questions and updates](#questions-and-updates).
+- Route confirmed gaps to the worker that last touched the code, or to the integration or last worker for integration acceptance.
+- After behaviour code changes, run a delta reconciler re-check (passing open gaps, updated evidence, and paths changed since the prior pass). Comment, doc, or format-only edits need no new pass.
+- Cap reconciler checks at 3 passes per round; escalate any recurring gap to the user rather than repeating the same fix or treating the cap as approval.
 
-- Triage blocking findings against the brief and session intent; dismiss false positives or out-of-scope claims directly with a short note. Handle reconciler **Needs decision** items through [Questions and updates](#questions-and-updates).
-- Route confirmed blocking findings and reconciler gaps to the worker that last touched the code, or to the integration or last worker for integration acceptance.
-- After behaviour code changes, run a delta re-review (passing open findings, updated evidence, and paths changed since the prior pass to the affected axis(es) plus `Standards`), and a delta reconciler re-check whenever a map exists. Comment, doc, or format-only edits need no new pass.
-- Cap review at 3 passes per round; escalate any recurring gap or unresolved blocking dispute to the user rather than repeating the same fix or treating the cap as approval.
-
-Once no blocking findings or reconciler gaps remain, dispatch a committer with the round's fixed point, any dirty snapshot, the workers' changed paths, their commit-message notes, and the round's run decisions for the message. Leave commits local unless the user asked to push. If commit stops on a git/hook failure or excluded run file, route the fix to the owning worker without bypassing hooks, run delta re-review (and reconciler re-check when a map exists) if behaviour code changed, and retry commit.
+Once no reconciler gaps remain, dispatch a committer with the round's fixed point, any dirty snapshot, the workers' changed paths, their commit-message notes, and the round's run decisions for the message. Leave commits local unless the user asked to push. If commit stops on a git/hook failure or excluded run file, route the fix to the owning worker without bypassing hooks, run a delta reconciler re-check if a map exists and behaviour code changed, and retry commit.
 
 ## 6. Check
 
-Check the committed result from `git log <fixed-point>..HEAD` (or `git log HEAD` when the fixed point is the empty tree), `git status --porcelain` (matching the dirty snapshot with no uncommitted run changes), and the workers' and reviewers' reports: confirm every acceptance ID has concrete proof and the result matches session intent without re-reading the codebase or re-running suites in the main thread. Repair any remaining gap through the owning worker (or the integration or last worker for integration acceptance), then run review, commit, and check again. Escalate a gap that recurs after repair instead of repeating the same repair.
+Check the committed result from `git log <fixed-point>..HEAD` (or `git log HEAD` when the fixed point is the empty tree), `git status --porcelain` (matching the dirty snapshot with no uncommitted run changes), and the workers' and reconcilers' reports: confirm every acceptance ID has concrete proof and the result matches session intent without re-reading the codebase or re-running suites in the main thread. Repair any remaining gap through the owning worker (or the integration or last worker for integration acceptance), then reconcile, commit, and check again. Escalate a gap that recurs after repair instead of repeating the same repair.
 
-Finish once acceptance holds at the final commit, no reconciler gaps remain, and no changes from this run remain uncommitted. Report the commits, per-ID acceptance evidence, answers that changed approved behaviour, run decisions (costliest to undo first), and any declined review findings or follow-ups. When a blocker or unanswered escalation stops remaining work, stop instead of declaring completion and report what was committed, what stays uncommitted, unresolved blockers, and any worktrees kept for paused chunks.
+Finish once acceptance holds at the final commit, no reconciler gaps remain, and no changes from this run remain uncommitted. Report the commits, per-ID acceptance evidence, answers that changed approved behaviour, run decisions (costliest to undo first), and any dismissed gaps or follow-ups. When a blocker or unanswered escalation stops remaining work, stop instead of declaring completion and report what was committed, what stays uncommitted, unresolved blockers, and any worktrees kept for paused chunks.
 
 ## Handoff
 
-Every subagent gets the current brief verbatim, the run decisions affecting its work, and the absolute path of its role file, instructed to read and follow it: [PLANNER.md](PLANNER.md) for planners, [RECONCILER.md](RECONCILER.md) for reconcilers, [WORKER.md](WORKER.md) for workers, and the sibling `code-review/SKILL.md` or `commit/SKILL.md` for review and commit. Each step names only what its dispatch adds to these.
+Every subagent gets the current brief verbatim, the run decisions affecting its work, and the absolute path of its role file, instructed to read and follow it: [PLANNER.md](PLANNER.md) for planners, [RECONCILER.md](RECONCILER.md) for reconcilers, [WORKER.md](WORKER.md) for workers, and the sibling `commit/SKILL.md` for committers. Each step names only what its dispatch adds to these.
 
-To **dispatch** is to start a fresh subagent, without this conversation's history where the runtime allows, so the handoff is its whole context: one per chunk, and a new planner, reconciler, reviewer, or committer each time a step calls for one. Continue an existing worker only to resume it when paused, to fix findings in code it last touched, or to repair or rework its chunk; if it is unavailable or its worktree was removed, dispatch a fresh worker in the current checkout with its report.
+To **dispatch** is to start a fresh subagent, without this conversation's history where the runtime allows, so the handoff is its whole context: one per chunk, and a new planner, reconciler, or committer each time a step calls for one. Continue an existing worker only to resume it when paused, to fix gaps in code it last touched, or to repair or rework its chunk; if it is unavailable or its worktree was removed, dispatch a fresh worker in the current checkout with its report.
 
 ## Questions and updates
 

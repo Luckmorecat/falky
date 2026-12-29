@@ -163,6 +163,18 @@ func (s *Service) accountEffects(ctx context.Context, tx *sql.Tx, id string, gen
 }
 
 func (s *Service) DisableAccount(ctx context.Context, accountID string) (Effects, error) {
+	return s.disableAccount(ctx, accountID, false)
+}
+
+// DisableAccountUnlessAdmin is DisableAccount that fails with
+// ErrAccountIsAdmin, changing nothing, when the account holds a grant that
+// gives ManageServer, as an admin's and an overseer's do. The grants are read
+// in the disabling transaction, so a concurrent grant cannot slip past it.
+func (s *Service) DisableAccountUnlessAdmin(ctx context.Context, accountID string) (Effects, error) {
+	return s.disableAccount(ctx, accountID, true)
+}
+
+func (s *Service) disableAccount(ctx context.Context, accountID string, refuseAdmin bool) (Effects, error) {
 	var effects Effects
 	err := s.db.Write(ctx, func(tx *sql.Tx) error {
 		var generation int64
@@ -170,6 +182,13 @@ func (s *Service) DisableAccount(ctx context.Context, accountID string) (Effects
 			return ErrNoVisitor
 		} else if err != nil {
 			return err
+		}
+		if refuseAdmin {
+			if admin, err := mayManageServer(ctx, tx, accountID); err != nil {
+				return err
+			} else if admin {
+				return ErrAccountIsAdmin
+			}
 		}
 		var err error
 		effects, err = s.accountEffects(ctx, tx, accountID, generation+1, true)
@@ -192,11 +211,24 @@ func (s *Service) DisableAccount(ctx context.Context, accountID string) (Effects
 	return effects, nil
 }
 
+// AccountInfo describes an account for the operator and for admins. Admin,
+// Overseer and PrivateRooms say what its grants give, whether or not it is
+// disabled; a disabled account can use none of it.
 type AccountInfo struct {
-	ID         string
-	Name       string
-	Disabled   bool
+	ID       string
+	Name     string
+	Disabled bool
+	// Admin is set when a grant lets the account use the admin API, as an
+	// admin's and an overseer's do.
+	Admin      bool
 	Generation int64
+	// PrivateRooms is the operator's mark that the account may create
+	// private rooms.
+	PrivateRooms bool
+	// Overseer is set when a grant lets the account use the overseer API.
+	Overseer bool
+	// Grants are the grant names the account holds, for the operator.
+	Grants []string
 }
 
 func (s *Service) AccountInfo(ctx context.Context, id string) (AccountInfo, error) {
@@ -205,12 +237,26 @@ func (s *Service) AccountInfo(ctx context.Context, id string) (AccountInfo, erro
 	if errors.Is(err, sql.ErrNoRows) {
 		return AccountInfo{}, ErrNoVisitor
 	}
+	if err != nil {
+		return AccountInfo{}, err
+	}
+	names, err := heldGrants(ctx, s.db.Read(), id, false)
+	a.describeGrants(names)
 	return a, err
 }
 
-// Accounts lists account references for the protected operator transport.
+// Accounts lists account references for the operator and for admins.
 func (s *Service) Accounts(ctx context.Context) ([]AccountInfo, error) {
-	rows, err := s.db.Read().QueryContext(ctx, "SELECT v.id,v.name,a.disabled,a.generation FROM accounts a JOIN identities v ON v.id=a.identity_id ORDER BY a.created_at,v.id")
+	tx, err := s.db.Read().BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	grants, err := everyGrant(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := tx.QueryContext(ctx, "SELECT v.id,v.name,a.disabled,a.generation FROM accounts a JOIN identities v ON v.id=a.identity_id ORDER BY a.created_at,v.id")
 	if err != nil {
 		return nil, err
 	}
@@ -221,6 +267,7 @@ func (s *Service) Accounts(ctx context.Context) ([]AccountInfo, error) {
 		if err := rows.Scan(&a.ID, &a.Name, &a.Disabled, &a.Generation); err != nil {
 			return nil, err
 		}
+		a.describeGrants(grants[a.ID])
 		result = append(result, a)
 	}
 	return result, rows.Err()

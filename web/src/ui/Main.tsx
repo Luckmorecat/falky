@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { answerKnock, dismissKnock, endVoiceConnection, otherVoiceConnections, voice } from '../app/controller';
+import { dismissRoomLink, retryRoomLink } from '../app/roomAccess';
 import { useApp } from '../app/store';
 import { t } from '../strings';
 import { Button } from './Button';
@@ -8,6 +9,7 @@ import { ChatTicker } from './ChatTicker';
 import { Dock } from './Dock';
 import { Icon } from './Icon';
 import { NameConflict } from './Screens';
+import { RoomGoneNotice } from './PrivateRoom';
 import { Rooms } from './Rooms';
 import { Stage } from './Stage';
 import { useShortcuts } from './useShortcuts';
@@ -49,6 +51,9 @@ export function Main() {
   const elsewhereRoom = useApp((s) => (elsewhereId ? otherVoiceConnections(s).find((c) => c.connectionId === elsewhereId)?.room.name ?? null : null));
   const [dismissedElsewhere, setDismissedElsewhere] = useState<string | null>(null);
   const [disconnecting, setDisconnecting] = useState(false);
+  const roomGuest = useApp((s) => !!s.visitor?.roomGuest);
+  const roomGone = useApp((s) => s.roomGone);
+  const roomLinkProblem = useApp((s) => s.roomLinkProblem);
 
   useEffect(() => {
     document.body.classList.toggle('chat-open', chatOpen);
@@ -70,12 +75,12 @@ export function Main() {
       <div className="main">
         <Rooms
           room={room}
-          status={!room ? <span>{t.noRoomsBody}</span>
+          status={!room ? (roomGuest ? null : <span>{t.noRoomsBody}</span>)
             : inThisRoom && voiceState.joinedAt ? <Clock joinedAt={voiceState.joinedAt} />
               : inVoiceElsewhere ? <span>{t.inOtherRoom(voiceRoomName)}</span>
                 : <span>{room.occupancy.length ? t.notInVoice : t.nobodyInVoice}</span>}
         />
-        {room ? <Stage room={room} background={background} /> : <div className="stage" />}
+        {room ? <Stage room={room} background={background} /> : <div className="stage">{roomGuest && <RoomGoneNotice gone={roomGone} />}</div>}
         <div className="dock-space" />
         <Dock room={room} unreadRef={unreadCounter} holdToTalk={holdToTalk} />
       </div>
@@ -92,6 +97,13 @@ export function Main() {
         className="audio-blocked"
         title={t.audioPlaybackBlocked}
         action={<Button data-enable-voice-audio data-cue="none" onClick={() => voice.retryAudio()}>{t.enableAudio}</Button>}
+      />
+      <Toast
+        open={!!roomLinkProblem}
+        title={t.privateRooms.linkFailed}
+        body={roomLinkProblem ? t.errors[roomLinkProblem] : undefined}
+        action={<Button onClick={retryRoomLink}>{t.retry}</Button>}
+        onDismiss={dismissRoomLink}
       />
       {knockCall && (
         <Toast

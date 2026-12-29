@@ -66,12 +66,8 @@ float mergedArrival(vec2 arrivals) {
   float join = max(140. - abs(arrivals.x - arrivals.y), 0.) / 140.;
   return min(arrivals.x, arrivals.y) - join * join * 35.;
 }
-float themeAt(vec2 p) {
-  if (uTheme <= 0.) return 0.;
-  if (uTheme >= 1.) return 1.;
-  float coverage = 1. - smoothstep(-140., 140., mergedArrival(spreadArrivals(p)) - spreadFront());
-  return mix(coverage, 1. - coverage, uThemeFromLight);
-}
+// How far ahead of the spreading front a point still lies; less than 0 once it has passed.
+float frontDistance(vec2 p) { return mergedArrival(spreadArrivals(p)) - spreadFront(); }
 void themeDot(vec2 p, out float light, out vec2 offset, out vec3 tint, out float activity) {
   light = uTheme;
   offset = vec2(0.);

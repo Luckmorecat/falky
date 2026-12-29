@@ -1,6 +1,7 @@
 package attachments_test
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"reflect"
@@ -171,5 +172,36 @@ func TestConcurrentConsumptionAndCancelChooseExactlyOneOutcome(t *testing.T) {
 		_ = content.File.Close()
 	} else if _, err = f.store.Open(t.Context(), "alice", a.ID); !errors.Is(err, attachments.ErrExpired) {
 		t.Fatalf("cancelled content: %v", err)
+	}
+}
+
+func TestOnlyAnAttachmentInAnExcludedRoomDoesNotCount(t *testing.T) {
+	f := setup(t)
+	f.upload(t, "alice", "draft")
+	other, err := rooms.New(f.db).Create(t.Context(), "Other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, tc := range map[string]struct {
+		owner    string
+		excluded []string
+		want     bool
+	}{
+		"no list":                         {"alice", nil, true},
+		"an empty list":                   {"alice", []string{}, true},
+		"another room excluded":           {"alice", []string{other.ID}, true},
+		"the attachment's room":           {"alice", []string{f.room.ID}, false},
+		"the attachment's room and more":  {"alice", []string{f.room.ID, other.ID}, false},
+		"an identity with no attachments": {"bob", nil, false},
+	} {
+		var got bool
+		err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
+			var err error
+			got, err = attachments.OwnsOutside(t.Context(), tx, tc.owner, tc.excluded)
+			return err
+		})
+		if err != nil || got != tc.want {
+			t.Errorf("%s: OwnsOutside = %v, %v; want %v", name, got, err, tc.want)
+		}
 	}
 }
