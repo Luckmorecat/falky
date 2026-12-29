@@ -117,6 +117,9 @@ var roomGuestPolicies = map[string]roomGuestPolicy{
 	"regenerateRecoveryCodes":   refusedAsGuest,
 	"listPasskeys":              refusedAsGuest,
 	"removePasskey":             refusedAsGuest,
+	"listAccountSessions":       refusedAsGuest,
+	"endAccountSession":         refusedAsGuest,
+	"endOtherAccountSessions":   refusedAsGuest,
 	"adminCreateRoom":           refusedAsGuest,
 	"adminRenameRoom":           refusedAsGuest,
 	"adminGetAccessLink":        refusedAsGuest,
@@ -241,7 +244,7 @@ func TestEveryOperationDeclaresWhatARoomGuestGets(t *testing.T) {
 func contractRequest(t *testing.T, p publicServer, hc *http.Client, o contractOperation, body string, address int) (int, []byte) {
 	t.Helper()
 	path := o.path
-	for _, param := range []string{"{id}", "{linkId}", "{requestId}", "{credentialId}", "{messageId}", "{invitationId}", "{accountId}", "{visitorId}"} {
+	for _, param := range []string{"{id}", "{linkId}", "{requestId}", "{credentialId}", "{messageId}", "{invitationId}", "{accountId}", "{visitorId}", "{sessionId}"} {
 		path = strings.ReplaceAll(path, param, "01JBX6Z8Q3M5W2K7R9T4V1C0DE")
 	}
 	path = strings.ReplaceAll(path, "{reaction}", string(api.MessageReactionHeart))

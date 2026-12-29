@@ -39,6 +39,7 @@ type Service struct {
 	connected    map[string]bool
 	chooseColour func(int) int
 	signInCode   func() (string, error)
+	activity     activity
 	roomAccess   RoomAccessCheck
 }
 

@@ -71,8 +71,8 @@ func migrateAll(t *testing.T, db *platform.DB) int {
 
 func TestAdminMigrationLeavesExistingAccountsWithoutTheFlag(t *testing.T) {
 	// The current service enrolls Alice and requires the invitation redeemer
-	// columns.
-	db := migratedBefore(t, "0021", "0022_invitation_redeemers.sql")
+	// and session device columns.
+	db := migratedBefore(t, "0021", "0022_invitation_redeemers.sql", "0026_session_devices.sql")
 	c := &clock{now: time.Date(2026, 11, 9, 12, 0, 0, 0, time.UTC)}
 	service := identity.New(db, "https://falky.example", identity.WithClock(c.Now))
 	if _, err := service.EnsureLink(t.Context()); err != nil {
@@ -130,8 +130,8 @@ func TestGrantsMigrationCarriesAdminFlagsAndPrivateRoomMarksOver(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if applied := migrateAll(t, db); applied != 2 {
-		t.Fatalf("applied %d migrations, want invitation redeemers and account grants", applied)
+	if applied := migrateAll(t, db); applied != 3 {
+		t.Fatalf("applied %d migrations, want invitation redeemers, account grants and session devices", applied)
 	}
 	var broken int
 	if err := db.Read().QueryRowContext(t.Context(), "SELECT count(*) FROM pragma_foreign_key_check").Scan(&broken); err != nil || broken != 0 {

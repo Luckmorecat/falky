@@ -460,8 +460,8 @@ func (s *Service) issueScopedSession(ctx context.Context, tx *sql.Tx, id string,
 		accessGeneration = generation
 	}
 	token, sessionID := opaque(), opaque()
-	_, err = tx.ExecContext(ctx, `INSERT INTO sessions(id,token_hash,identity_id,account_id,generation,created_at,expires_at,access_generation)
-        VALUES(?,?,?,?,?,?,?,?)`, sessionID, hashToken(token), id, accountID, generation, now, now+int64(ttl/time.Second), accessGeneration)
+	_, err = tx.ExecContext(ctx, `INSERT INTO sessions(id,token_hash,identity_id,account_id,generation,created_at,expires_at,access_generation,user_agent,last_active_at)
+        VALUES(?,?,?,?,?,?,?,?,?,?)`, sessionID, hashToken(token), id, accountID, generation, now, now+int64(ttl/time.Second), accessGeneration, UserAgent(ctx), now)
 	if err != nil {
 		return Session{}, "", err
 	}
