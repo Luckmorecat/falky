@@ -2,6 +2,7 @@ import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, us
 import { enableNotifications, rename, setVisitorColour, updateSettings, voice } from '../app/controller';
 import type { Settings as SettingsValues } from '../app/prefs';
 import { shortcuts, shortcutsRevision, subscribeShortcuts } from '../app/shortcuts';
+import { isAdmin } from '../app/admin';
 import { useApp } from '../app/store';
 import { PALETTE_NAMES, paletteStyle, type PaletteName } from '../fx/palette';
 import { onTick } from '../fx/ticker';
@@ -11,12 +12,14 @@ import { canChooseSpeaker, enumerateDevices, watchDevices, refreshDevices, start
 import { canUseCamera } from '../voice/camera';
 import { canShareScreen, SHARE_BITRATE_MAX, SHARE_BITRATE_PRESETS, shareBitrate, supportedShareCodecs, type ShareCodec } from '../voice/share';
 import { Button } from './Button';
+import { callCameraInUse } from './callCameraInUse';
 import { Icon, type IconName } from './Icon';
 import { IconButton } from './IconButton';
 import { Orb } from './Orb';
 import { Segmented } from './Segmented';
 import { Toggle } from './Toggle';
 import { AccountPanel } from './AccountPanel';
+import { AdminPanel } from './AdminPanel';
 import { useAccountUI } from './AccountFlow';
 import { useMediaQuery } from './useMediaQuery';
 import { AvatarStage, CameraPreview, KeyBinding, MotionStage, PlaySample, SettingsGroup, ThemePicker } from './SettingsParts';
@@ -149,10 +152,11 @@ function VoicePanel({ active }: { active: boolean }) {
 
 function VideoPanel({ active }: { active: boolean }) {
   const settings = useApp((s) => s.settings);
+  const inUse = useApp(callCameraInUse);
   const cameras = useDevices('videoinput', active);
   return (
     <div className="set-stack">
-      <SettingsGroup title={t.camera} note={t.cameraPreviewHint}>
+      <SettingsGroup title={t.camera} note={inUse ? undefined : t.cameraPreviewHint}>
         <CameraPreview active={active} />
         <DeviceSelect label={t.camera} value={settings.cameraId} devices={cameras} onChange={(cameraId) => updateSettings({ cameraId })} />
         <Segmented label={t.cameraQuality} value={settings.cameraResolution} options={[['360', '360p'], ['720', '720p'], ['1080', '1080p']]} onChange={(cameraResolution) => updateSettings({ cameraResolution })} />
@@ -366,7 +370,7 @@ function SoundPanel({ active }: { active: boolean }) {
   );
 }
 
-type Tab = 'general' | 'voice' | 'sound' | 'video' | 'share' | 'profile' | 'account' | 'keys';
+type Tab = 'general' | 'voice' | 'sound' | 'video' | 'share' | 'profile' | 'account' | 'admin' | 'keys';
 
 /** Everything a person can change, in one window with its parts down the side. */
 export function Settings({ open, onClose }: { open: boolean; onClose(): void }) {
@@ -382,6 +386,8 @@ export function Settings({ open, onClose }: { open: boolean; onClose(): void }) 
   const showShare = !useMediaQuery('(max-width: 560px)') && canShareScreen;
   const showKeys = !useMediaQuery('(hover: none)');
   const narrow = useMediaQuery('(max-width: 760px)');
+  const admin = useApp(isAdmin);
+  const adminOwner = useApp(s => s.accountSession?.visitor.id);
   const tabs: readonly (readonly [Tab, string, IconName])[] = [
     ['general', t.tabGeneral, 'sliders'],
     ['voice', t.sectionVoice, 'mic'],
@@ -390,6 +396,7 @@ export function Settings({ open, onClose }: { open: boolean; onClose(): void }) 
     ...(showShare ? [['share', t.sectionShare, 'screen'] as const] : []),
     ['profile', t.sectionProfile, 'person'],
     ['account', t.account.account, 'key'],
+    ...(admin ? [['admin', t.admin.tab, 'lock'] as const] : []),
     ...(showKeys ? [['keys', t.tabKeys, 'keyboard'] as const] : []),
   ];
   const [chosen, setChosen] = useState<Tab>('general');
@@ -398,11 +405,15 @@ export function Settings({ open, onClose }: { open: boolean; onClose(): void }) 
 
   const tabButton = (id: Tab) => tabList.current?.querySelector<HTMLButtonElement>(`#set-tab-${id}`);
 
+  // On a phone the tabs scroll sideways: keep the chosen one in the middle, so no tab opens cut in half.
+
+  const centreTab = (b: HTMLElement | null | undefined) => { const list = tabList.current; if (!b || !list || list.scrollWidth <= list.clientWidth) return; const x = b.getBoundingClientRect().left - list.getBoundingClientRect().left + list.scrollLeft; list.scrollLeft = x - (list.clientWidth - b.offsetWidth) / 2; };
+
   useEffect(() => {
     const el = dialog.current!;
     if (open && !el.open) {
       el.showModal();
-      tabButton(tab)?.focus();
+      const b = tabButton(tab); b?.focus({ preventScroll: true }); centreTab(b);
     } else if (!open && el.open) el.close();
     // The tab is read only at the moment of opening.
   }, [open]);
@@ -412,7 +423,7 @@ export function Settings({ open, onClose }: { open: boolean; onClose(): void }) 
   }, [accountUI.deviceOpen, scanReturn]);
 
   useEffect(() => {
-    tabButton(tab)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    centreTab(tabButton(tab));
   }, [tab]);
 
   const onTabKey = (e: ReactKeyboardEvent) => {
@@ -464,6 +475,7 @@ export function Settings({ open, onClose }: { open: boolean; onClose(): void }) 
         {showShare && panel('share', <SharePanel />)}
         {panel('profile', <ProfilePanel />)}
         {panel('account', <AccountPanel active={open && tab === 'account' && !accountUI.entryOpen} onScan={() => { setScanReturn('away'); accountUI.openScanner(); }} scanFocusRequested={scanReturn === 'pending' && open && !accountUI.deviceOpen && tab === 'account'} onScanFocused={() => setScanReturn('idle')} />)}
+        {admin && panel('admin', <AdminPanel key={adminOwner} active={open && tab === 'admin' && !accountUI.entryOpen} />)}
         {showKeys && panel('keys', <KeysPanel />)}
       </div>
     </dialog>

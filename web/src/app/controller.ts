@@ -14,6 +14,8 @@ import { prefs, type Settings } from './prefs';
 import { getState, setState } from './store';
 import { clearSignInHints, retainSignInHint } from './signInHints';
 import { captureEntryLinks, clearEntryLinks, getEntryLinks } from './entryLinks';
+import { dismissRoomLink, gainRoom, loseRooms, openEntryLinks } from './roomAccess';
+import { clearToasts, showToast } from './toasts';
 
 const PAGE = 100;
 // A response from a previous access/boot must never populate the next visitor's state.
@@ -46,9 +48,15 @@ function mergeColours(incoming: VisitorColour[]): void {
   setState({ colours, visitor, accountSession: visitor && s.accountSession ? { ...s.accountSession, visitor } : s.accountSession });
 }
 
-function acceptVisitor(visitor: Visitor): void {
+export function acceptVisitor(visitor: Visitor): void {
   setState({ visitor, accountSession: getState().accountSession ? { ...getState().accountSession!, visitor } : null });
   mergeColours([visitor.colour]);
+}
+
+/** An admin grant can change within one session; each session fetch says whether it holds. */
+function acceptAdmin({ admin, overseer }: Pick<AccountSession, 'admin' | 'overseer'>): void {
+  const current = getState().accountSession;
+  if (current && (current.admin !== admin || current.overseer !== overseer)) setState({ accountSession: { ...current, admin, overseer } });
 }
 
 function knownVisitorIds(): string[] {
@@ -94,16 +102,13 @@ async function refreshColours(all = false): Promise<void> {
   }
 }
 
-let noticeSeq = 0;
-let noticeTimer: ReturnType<typeof setTimeout> | null = null;
-
 const voiceSession: VoiceClient = new VoiceSession({
   onChange: (snapshot) => { setState({ voice: snapshot }); if (!sessionChanging) void refreshColours(); },
   onProblem(problem) {
     if (sessionChanging) return;
     if (problem === 'visitor_required') return endAccess();
     if (problem === 'name_taken') void refreshMe();
-    showNotice(t.voiceProblems[problem].title, t.voiceProblems[problem].body);
+    showToast(t.voiceProblems[problem]);
   },
   onSound(sound) {
     if (sessionChanging) return;
@@ -116,10 +121,12 @@ const voiceSession: VoiceClient = new VoiceSession({
     const s = getState().settings;
     return { echoCancellation: s.echoCancellation, noiseSuppression: s.noiseSuppression, autoGainControl: s.autoGain };
   },
-  joinMuted: () => getState().settings.joinMuted || getState().settings.pushToTalk,
+  joinMuted: () => getState().settings.joinMuted,
+  pushToTalk: () => getState().settings.pushToTalk,
   shareSettings: () => getState().settings,
   cameraSettings: () => getState().settings,
   volumeOf: (id) => prefs.volume(id),
+  shareVolumeOf: (id) => prefs.shareVolume(id),
 });
 
 // Every reaction is heard by everyone who hears the sender, each press of it: not while deafened, nor if their volume is down to nothing.
@@ -129,7 +136,7 @@ onReaction((from, id) => {
   playSound(soundOf(id) ?? 'pop', s.settings.speakerId, popPitch(id));
 });
 
-const pausedVoiceActions = new Set<PropertyKey>(['join', 'toggleMute', 'toggleDeafen', 'toggleShare', 'toggleCamera', 'restartCamera', 'setCamera', 'setMic', 'setSpeaker', 'applyMicProcessing', 'react']);
+const pausedVoiceActions = new Set<PropertyKey>(['join', 'setMuted', 'toggleMute', 'toggleDeafen', 'toggleShare', 'toggleCamera', 'restartCamera', 'setCamera', 'setMic', 'setSpeaker', 'applyMicProcessing', 'retryAudio', 'react']);
 const voiceMethods = new Map<PropertyKey, unknown>();
 export const voice: VoiceClient = new Proxy(voiceSession, {
   get(target, key) {
@@ -151,15 +158,15 @@ function makeLive(epoch: number): LiveConnection { return new LiveConnection({
   },
   onDown: () => { if (epoch === session) setState({ live: 'reconnecting' }); },
   onRevoked: () => { if (epoch === session) endAccess(); },
-  async shouldRetry() {
-    if (epoch !== session) return false;
+  async shouldRetry(signal?: AbortSignal) {
+    if (signal?.aborted || epoch !== session) return false;
     try {
-      if (!await refreshIdentity(epoch)) return false;
+      if (!await refreshIdentity(epoch, signal) || signal?.aborted) return false;
       const me = getState().visitor;
       if (me?.nameTaken) setState({ live: 'off' });
       return !!me && !me.nameTaken;
     } catch (err) {
-      if (epoch !== session) return false;
+      if (signal?.aborted || epoch !== session) return false;
       if (err instanceof ApiError && err.status === 401) {
         endAccess();
         return false;
@@ -172,7 +179,9 @@ let live = makeLive(session);
 
 function clearOwner(clearPreferences = true): void {
   dropUploads();
-  dismissNotice();
+  dismissRoomLink();
+  clearToasts();
+  dismissKnock();
   if (clearPreferences) prefs.clearIdentity();
   setState({ visitor: null, accountSession: null, ownerRevision: getState().ownerRevision + 1, rooms: [], chats: {}, colours: {}, colourSave: null, viewedRoomId: null, newAfterId: null, chatOpen: false, roomsOpen: false });
 }
@@ -184,23 +193,12 @@ function endAccess(): void {
 }
 
 /** Stops everything if a request found the access gone; says whether it did. */
-function accessEnded(err: unknown): boolean {
+export function accessEnded(err: unknown): boolean {
   if (err instanceof ApiError && err.status === 401) {
     endAccess();
     return true;
   }
   return false;
-}
-
-export function showNotice(title: string, body?: string): void {
-  if (noticeTimer) clearTimeout(noticeTimer);
-  setState({ notice: { id: ++noticeSeq, title, body } });
-  noticeTimer = setTimeout(() => setState({ notice: null }), 7000);
-}
-
-export function dismissNotice(): void {
-  if (noticeTimer) clearTimeout(noticeTimer);
-  setState({ notice: null });
 }
 
 /* ---------- Entering ---------- */
@@ -226,6 +224,7 @@ export function beginSessionChange(): number {
 }
 
 export function currentSessionEpoch(): number { return session; }
+export function sessionIsChanging(): boolean { return sessionChanging; }
 export function handleAccountError(error: unknown, epoch: number): void {
   if (epoch === session) accessEnded(error);
 }
@@ -237,6 +236,7 @@ export function resumeSession(epoch: number): void {
   setState({ sessionPaused: false });
   if (!getState().visitor?.nameTaken) live.start();
   void catchUp();
+  openEntryLinks();
 }
 
 export async function boot(): Promise<void> {
@@ -289,7 +289,8 @@ export async function enter(name: string): Promise<string | null> {
   }
 }
 
-export async function adoptSession(resolved: AccountSession, epoch: number): Promise<void> {
+/** `viewRoomId` is the room to show first, such as the one a room link entered. */
+export async function adoptSession(resolved: AccountSession, epoch: number, viewRoomId?: string): Promise<void> {
   if (epoch !== session) return;
   const sameOwner = getState().visitor?.id === resolved.visitor.id;
   if (!sameOwner) clearOwner(getState().visitor !== null);
@@ -308,9 +309,11 @@ export async function adoptSession(resolved: AccountSession, epoch: number): Pro
   sessionChanging = false;
   setState({ sessionPaused: false });
   const state = getState();
-  const remembered = sameOwner ? state.viewedRoomId : prefs.viewedRoom();
+  const remembered = viewRoomId ?? (sameOwner ? state.viewedRoomId : prefs.viewedRoom());
   const viewedRoomId = rooms.some((r) => r.id === remembered) ? remembered : (rooms[0]?.id ?? null);
-  setState({ phase: 'ready', rooms, viewedRoomId, chats: Object.fromEntries(rooms.map((r) => [r.id, state.chats[r.id] ?? emptyChat()])), live: visitor.nameTaken ? 'off' : 'reconnecting' });
+  if (viewedRoomId) prefs.setViewedRoom(viewedRoomId);
+  setState({ phase: 'ready', rooms, viewedRoomId, chats: Object.fromEntries(rooms.map((r) => [r.id, state.chats[r.id] ?? emptyChat()])), live: visitor.nameTaken ? 'off' : 'reconnecting', ...(rooms.length ? { roomGone: null } : {}) });
+  openEntryLinks();
   void readAttachmentLimits(epoch);
   await Promise.all([refreshColours(), ...rooms.map(loadChat)]);
   if (epoch === session && !visitor.nameTaken) live.start();
@@ -328,22 +331,25 @@ export async function logout(): Promise<void> {
   if (epoch !== session) return;
   clearOwner();
   clearEntryLinks();
-  setState({ phase: 'entry' });
+  setState({ phase: 'entry', roomGone: null });
 }
 
-async function refreshIdentity(epoch: number): Promise<boolean> {
-  const resolved = await api.accountSession();
-  if (epoch !== session) return false;
+async function refreshIdentity(epoch: number, signal?: AbortSignal): Promise<boolean> {
+  const resolved = await api.accountSession(signal);
+  if (signal?.aborted || epoch !== session) return false;
   const current = getState().accountSession;
   if (current?.visitor.id !== resolved.visitor.id || current.kind !== resolved.kind || current.expiresAt !== resolved.expiresAt) {
     await reconcileSession();
     return false;
   }
+  const wasRoomGuest = getState().visitor?.roomGuest;
   acceptVisitor(resolved.visitor);
+  acceptAdmin(resolved);
+  if (!wasRoomGuest && resolved.visitor.roomGuest) showToast({ title: t.privateRooms.becameRoomGuestTitle, body: t.privateRooms.becameRoomGuestBody });
   return true;
 }
 
-async function refreshMe(): Promise<void> {
+export async function refreshMe(): Promise<void> {
   if (sessionChanging) return;
   const epoch = session;
   try {
@@ -392,9 +398,11 @@ function handleEvent(event: LiveEvent): void {
       applyMessage(event.payload);
       break;
     case 'room.changed': {
-      const { id, name } = event.payload;
+      const { id, name, wipesAt } = event.payload;
       const exists = s.rooms.some((r) => r.id === id);
-      const rooms: Room[] = exists ? s.rooms.map((r) => (r.id === id ? { ...r, name } : r)) : [...s.rooms, { id, name, occupancy: [] }];
+      // A private room arrives only with room access, which says whether this identity created it.
+      if (!exists && event.payload.private) break;
+      const rooms: Room[] = exists ? s.rooms.map((r) => (r.id === id ? { ...r, name, ...(wipesAt ? { wipesAt } : {}) } : r)) : [...s.rooms, { id, name, occupancy: [] }];
       setState({ rooms, chats: exists ? s.chats : { ...s.chats, [id]: { ...emptyChat(), loaded: true } }, viewedRoomId: s.viewedRoomId ?? id });
       break;
     }
@@ -413,6 +421,12 @@ function handleEvent(event: LiveEvent): void {
     case 'knock':
       receiveKnock(event.payload.roomId, event.payload.from.name);
       break;
+    case 'room.access.gained':
+      gainRoom(event.payload);
+      break;
+    case 'room.access.ended':
+      loseRooms([event.payload.roomId], event.payload.reason);
+      break;
   }
 }
 
@@ -426,8 +440,9 @@ function receiveKnock(roomId: string, fromName: string): void {
   const room = s.rooms.find((r) => r.id === roomId);
   if (!room || (s.voice.roomId === roomId && s.voice.status !== 'idle')) return;
   if (knockTimer) clearTimeout(knockTimer);
-  setState({ knock: { id: ++knockSeq, roomId, fromName } });
-  knockTimer = setTimeout(() => setState({ knock: null }), 30_000);
+  const id = ++knockSeq;
+  setState({ knock: { id, roomId, fromName } });
+  knockTimer = setTimeout(() => dismissKnock(id), 30_000);
   if (!s.settings.knockAlerts) return;
   if (s.settings.sounds && !s.voice.deafened) playSound('knock', s.settings.speakerId);
   if (s.settings.notifications && document.visibilityState !== 'visible') {
@@ -441,32 +456,37 @@ function receiveKnock(roomId: string, fromName: string): void {
 }
 
 /** Goes to the room that knocked and joins its voice. */
-export function answerKnock(): void {
+export function answerKnock(id?: number): void {
   const k = getState().knock;
+  if (id !== undefined && k?.id !== id) return;
   dismissKnock();
   if (!k || sessionChanging) return;
   viewRoom(k.roomId);
   void voice.join(k.roomId);
 }
 
-export function dismissKnock(): void {
+export function dismissKnock(id?: number): void {
+  if (id !== undefined && getState().knock?.id !== id) return;
   if (knockTimer) clearTimeout(knockTimer);
+  knockTimer = null;
   setState({ knock: null });
 }
 
 /** Calls someone into the voice of the room this person is in. */
 export async function knock(roomId: string, visitorId: string, name: string): Promise<void> {
+  const epoch = session;
   try {
     await api.knock(roomId, visitorId);
-    showNotice(t.knockSent(name), t.knockSentBody);
+    if (epoch === session) showToast({ title: t.knockSent(name), body: t.knockSentBody });
   } catch (err) {
-    if (err instanceof ApiError && err.code === 'knock_too_soon') showNotice(t.knockTooSoon, t.knockTooSoonBody);
-    else showNotice(t.knockFailed, err instanceof ApiError ? err.message : undefined);
+    if (epoch !== session) return;
+    if (err instanceof ApiError && err.code === 'knock_too_soon') showToast({ title: t.knockTooSoon, body: t.knockTooSoonBody });
+    else showToast({ title: t.knockFailed, body: err instanceof ApiError ? err.message : undefined });
   }
 }
 
 /** After any disconnection: events are not replayed, so read what was missed. */
-async function catchUp(): Promise<void> {
+export async function catchUp(): Promise<void> {
   if (sessionChanging) return;
   const epoch = session;
   try {
@@ -474,10 +494,11 @@ async function catchUp(): Promise<void> {
     if (epoch !== session) return;
     const rooms = await api.rooms();
     if (epoch !== session) return;
+    loseRooms(getState().rooms.filter((r) => !rooms.some((next) => next.id === r.id)).map((r) => r.id), 'unknown');
     const s = getState();
     const chats = { ...s.chats };
     for (const r of rooms) chats[r.id] ??= emptyChat();
-    setState({ rooms, chats, viewedRoomId: s.viewedRoomId ?? rooms[0]?.id ?? null });
+    setState({ rooms, chats, viewedRoomId: s.viewedRoomId ?? rooms[0]?.id ?? null, ...(rooms.length ? { roomGone: null } : {}) });
     await Promise.all([refreshColours(), ...rooms.map(loadChat)]);
     if (epoch !== session) return;
     await refreshAttachments(epoch);
@@ -527,7 +548,7 @@ function markRead(roomId: string): void {
 }
 
 /** Reads the newest page the first time, then only what came after. */
-async function loadChat(room: Pick<Room, 'id'>): Promise<void> {
+export async function loadChat(room: Pick<Room, 'id'>): Promise<void> {
   if (sessionChanging) return;
   const epoch = session;
   const roomId = room.id;
@@ -630,7 +651,8 @@ async function send(p: PendingMessage): Promise<void> {
       : code === 'network' ? t.errors.postNetwork
         : code === 'invalid_attachments' ? t.errors.postAttachmentsGone
           : code === 'invalid_reply' ? t.errors.postReplyGone
-            : t.errors.postOther;
+            : code === 'room_not_found' ? t.errors.postRoomGone
+              : t.errors.postOther;
     patchChat(p.roomId, (c) => ({ pending: c.pending.map((x) => (x.requestKey === p.requestKey ? { ...x, failed: true, reason } : x)) }));
   }
 }
@@ -666,7 +688,7 @@ async function changeMessage(change: () => Promise<Message>, failed: string): Pr
     return true;
   } catch (err) {
     if (epoch !== session || accessEnded(err)) return false;
-    showNotice(failed, err instanceof ApiError && err.code !== 'network' ? err.message : t.errors.postNetwork);
+    showToast({ title: failed, body: err instanceof ApiError && err.code !== 'network' ? err.message : t.errors.postNetwork });
     return false;
   }
 }
@@ -704,6 +726,19 @@ function patchUpload(roomId: string, localId: string, patch: Partial<ComposerUpl
   setUploads(roomId, (list) => list.map((u) => (u.localId === localId ? { ...u, ...patch } : u)));
 }
 
+/** Drafts in rooms out of reach: their uploads stop and their previews are released. */
+export function dropRoomDrafts(ids: ReadonlySet<string>): void {
+  const s = getState();
+  for (const id of ids) {
+    for (const u of s.uploads[id] ?? []) {
+      uploading.get(u.localId)?.abort();
+      files.delete(u.localId);
+      URL.revokeObjectURL(u.previewUrl);
+    }
+    for (const p of s.chats[id]?.pending ?? []) for (const a of p.attachments) URL.revokeObjectURL(a.contentUrl);
+  }
+}
+
 function dropUploads(): void {
   uploading.forEach((c) => c.abort());
   uploading.clear();
@@ -716,7 +751,7 @@ function dropUploads(): void {
 async function readAttachmentLimits(epoch: number): Promise<void> {
   try {
     const limits = await api.attachmentLimits();
-    if (epoch === session) setState({ attachmentLimits: { maxAttachments: limits.maxAttachments, maxFileBytes: limits.maxFileBytes } });
+    if (epoch === session) setState({ attachmentLimits: limits });
   } catch (error) {
     if (epoch === session) accessEnded(error);
     // The defaults match the server's; it refuses anything beyond them anyway.
@@ -753,7 +788,7 @@ async function upload(u: ComposerUpload, file: File): Promise<void> {
         last = sent;
         patchUpload(u.roomId, u.localId, { progress: sent });
       }
-    }, control.signal);
+    }, control.signal, getState().attachmentLimits.uploadTimeoutSeconds);
     if (epoch !== session) return;
     if (!(getState().uploads[u.roomId] ?? []).some((x) => x.localId === u.localId)) {
       // Removed while it was on its way: the server should not keep it.
@@ -783,8 +818,8 @@ export function addFiles(roomId: string, picked: Iterable<File>): void {
   const images = list.filter((f) => f.type.startsWith('image/'));
   const room = limits.maxAttachments - (uploads[roomId]?.length ?? 0);
   const taken = images.slice(0, Math.max(0, room));
-  if (images.length < list.length) showNotice(t.onlyImages);
-  else if (taken.length < images.length) showNotice(t.tooManyImages(limits.maxAttachments));
+  if (images.length < list.length) showToast({ title: t.onlyImages });
+  else if (taken.length < images.length) showToast({ title: t.tooManyImages(limits.maxAttachments) });
   for (const file of taken) {
     const u: ComposerUpload = {
       localId: crypto.randomUUID(), roomId, name: file.name || 'image', size: file.size,
@@ -902,7 +937,7 @@ export function stepRoom(delta: number): void {
   if (next) viewRoom(next.id);
 }
 
-function openReading(roomId: string): void {
+export function openReading(roomId: string): void {
   const chat = getState().chats[roomId];
   // Unread stays marked by the line until the chat closes or the room changes.
   // A saved place up in the history must not mark the newer messages read.
@@ -958,7 +993,7 @@ export function updateSettings(patch: Partial<Settings>): void {
   if (patch.speakerId !== undefined) void voice.setSpeaker(patch.speakerId);
   if (patch.cameraId !== undefined) void voice.setCamera(patch.cameraId);
   if (patch.cameraResolution !== undefined) void voice.restartCamera();
-  if (patch.pushToTalk && !getState().voice.muted) void voice.toggleMute();
+  if (patch.pushToTalk) void voice.setMuted(true);
 }
 
 /** Turns message notifications on, asking the browser first; answers whether they are on. */
@@ -974,6 +1009,11 @@ export function setParticipantVolume(connectionId: string, value: number): void 
   voice.applyVolumes();
 }
 
+export function setShareVolume(connectionId: string, value: number): void {
+  prefs.setShareVolume(connectionId, value);
+  voice.applyVolumes();
+}
+
 
 // A tab's cookies can change without this tab sending a mutation.
 let checkingCookie = false;
@@ -984,7 +1024,9 @@ async function checkCookieSession(): Promise<void> {
   try {
     const actual = await api.accountSession();
     const previous = getState().accountSession;
-    if (epoch === session && (actual.kind !== previous?.kind || actual.visitor.id !== previous?.visitor.id || actual.expiresAt !== previous?.expiresAt)) await reconcileSession();
+    if (epoch !== session) return;
+    if (actual.kind !== previous?.kind || actual.visitor.id !== previous?.visitor.id || actual.expiresAt !== previous?.expiresAt) await reconcileSession();
+    else acceptAdmin(actual);
   } catch (error) {
     if (epoch === session && error instanceof ApiError && error.status === 401 && getState().accountSession) await reconcileSession();
   } finally { checkingCookie = false; }

@@ -11,7 +11,8 @@
 .share video { width: 100%; height: 100%; object-fit: contain; display: block; background: oklch(0 0 0); }
 .share:fullscreen { border-radius: 0; width: 100% !important; }
 
-.share-bar { position: absolute; left: 14px; top: 14px; right: 14px; display: flex; justify-content: space-between; align-items: center; }
+.share-bar { position: absolute; left: 14px; top: 14px; right: 14px; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.share-actions { display: flex; gap: 6px; flex: none; margin-left: auto; }
 .share-bar .ib { background: oklch(0 0 0 / 0.5); color: oklch(1 0 0); }
 .share-tabs { display: flex; gap: 6px; flex-wrap: wrap; min-width: 0; }
 .share-label { background: oklch(0 0 0 / 0.72); color: oklch(1 0 0 / 0.72); padding: 7px 14px; border-radius: 99px; font-size: 13px; transition: background-color 120ms ease, color 120ms ease; }

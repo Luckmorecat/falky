@@ -29,7 +29,7 @@ func (p publicServer) adminClient(t *testing.T) *admin.Client {
 	}
 	srv := &http.Server{
 		Handler: admin.Handler(admin.Deps{
-			Logger: p.events.Logger, Identity: p.identity, Rooms: p.rooms, Lifecycle: p.lifecycle,
+			Logger: p.events.Logger, Identity: p.identity, Rooms: p.rooms, Lifecycle: p.lifecycle, Wipes: p.wipes,
 		}),
 		ReadHeaderTimeout: time.Second,
 	}

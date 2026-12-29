@@ -24,6 +24,22 @@ export type AttachmentsExpired = Schemas['AttachmentsExpired'];
 export type Knock = Schemas['Knock'];
 export type MessageReply = Schemas['MessageReply'];
 export type MessageReaction = Schemas['MessageReaction'];
+export type RoomAccessEnded = Schemas['RoomAccessEnded'];
+export type RoomLink = Schemas['RoomLink'];
+export type CreatedPrivateRoom = Schemas['CreatedPrivateRoom'];
+export type RoomEntry = Schemas['RoomEntry'];
+export type AdminRoom = Schemas['AdminRoom'];
+export type AdminInvitation = Schemas['AdminInvitation'];
+export type AdminInvitationRedemption = Schemas['AdminInvitationRedemption'];
+export type AdminNewInvitation = Schemas['AdminNewInvitation'];
+export type AdminAccount = Schemas['AdminAccount'];
+export type AdminRemovedRoomList = Schemas['AdminRemovedRoomList'];
+export type AdminPrivateRoom = Schemas['AdminPrivateRoom'];
+export type AdminRemovedPrivateRoomList = Schemas['AdminRemovedPrivateRoomList'];
+export type IdentityKind = Schemas['IdentityKind'];
+export type RoomAccessHolder = Schemas['RoomAccessHolder'];
+export type BlockedIdentity = Schemas['BlockedIdentity'];
+export type RoomAccessList = Schemas['RoomAccessList'];
 
 /** A live update, narrowed by its type. Unknown types are ignored by callers. */
 export type LiveEvent = { eventId: string; timestamp: string; roomId?: string } & (
@@ -35,6 +51,8 @@ export type LiveEvent = { eventId: string; timestamp: string; roomId?: string } 
   | { type: 'access.revoked'; payload: AccessRevoked }
   | { type: 'visitor.colour.changed'; payload: VisitorColour }
   | { type: 'knock'; payload: Knock }
+  | { type: 'room.access.gained'; payload: Room }
+  | { type: 'room.access.ended'; payload: RoomAccessEnded }
 );
 
 /** A refused or failed request. `code` is the contract's error code, or `network`. */
@@ -95,13 +113,16 @@ async function failure(status: number, statusText: string, text: string): Promis
  * Sends one file as a private draft. XHR rather than fetch, because only XHR
  * tells how much of the body has gone; `onProgress` gets 0..1.
  */
-function uploadAttachment(roomId: string, file: File, onProgress: (sent: number) => void, signal?: AbortSignal): Promise<Attachment> {
+function uploadAttachment(roomId: string, file: File, onProgress: (sent: number) => void, signal?: AbortSignal, serverTimeoutSeconds = 60): Promise<Attachment> {
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) { reject(new ApiError(0, 'aborted', 'Upload cancelled')); return; }
     const xhr = new XMLHttpRequest();
     const form = new FormData();
     form.append('file', file, file.name);
     xhr.open('POST', `/api/rooms/${encodeURIComponent(roomId)}/attachments`);
     xhr.responseType = 'text';
+    // Allow the server to deliver its own timeout response after its upload deadline.
+    xhr.timeout = (serverTimeoutSeconds + 10) * 1000;
     xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total); };
     xhr.onload = () => {
       if (xhr.status >= 200 && xhr.status < 300) {
@@ -111,8 +132,14 @@ function uploadAttachment(roomId: string, file: File, onProgress: (sent: number)
     xhr.onerror = () => reject(new ApiError(0, 'network', 'the server cannot be reached'));
     xhr.ontimeout = () => reject(new ApiError(408, 'upload_timeout', 'Upload took too long'));
     xhr.onabort = () => reject(new ApiError(0, 'aborted', 'Upload cancelled'));
-    signal?.addEventListener('abort', () => xhr.abort(), { once: true });
-    xhr.send(form);
+    const abort = () => xhr.abort();
+    xhr.onloadend = () => signal?.removeEventListener('abort', abort);
+    signal?.addEventListener('abort', abort, { once: true });
+    try { xhr.send(form); }
+    catch (err) {
+      signal?.removeEventListener('abort', abort);
+      reject(err);
+    }
   });
 }
 
@@ -148,11 +175,22 @@ export const api = {
   regenerateRecovery: (signal?: AbortSignal) => call<Schemas['RecoveryCodes']>('POST', '/api/accounts/recovery-codes', {}, signal),
   logout: () => call<Schemas['AccountEmpty']>('POST', '/api/accounts/logout', {}),
   enter: (secret: string, name: string) => call<Visitor>('POST', '/api/enter', { secret, name }),
+  openAccessLink: (secret: string) => call<Visitor>('POST', '/api/access-link/open', { secret }),
+  previewRoomLink: (secret: string, signal?: AbortSignal) => call<Schemas['RoomLinkPreview']>('POST', '/api/room-links/preview', { secret }, signal),
+  enterByRoomLink: (secret: string, name: string) => call<RoomEntry>('POST', '/api/room-links/enter', { secret, name }),
+  openRoomLink: (secret: string) => call<Room>('POST', '/api/room-links/open', { secret }),
   me: () => call<Visitor>('GET', '/api/me'),
   rename: (name: string) => call<Visitor>('PATCH', '/api/me', { name }),
   setColour: (palette: Schemas['PaletteName']) => call<VisitorColour>('PUT', '/api/me/colour', { palette }),
   colours: (visitorIds: string[]) => call<Schemas['VisitorColourList']>('POST', '/api/visitor-colours', { visitorIds }).then((r) => r.colours),
   rooms: () => call<Schemas['RoomList']>('GET', '/api/rooms').then((r) => r.rooms),
+  createPrivateRoom: (name: string) => call<CreatedPrivateRoom>('POST', '/api/rooms', { name }),
+  roomLink: (roomId: string, signal?: AbortSignal) => call<RoomLink>('GET', `/api/rooms/${encodeURIComponent(roomId)}/link`, undefined, signal),
+  replaceRoomLink: (roomId: string) => call<RoomLink>('POST', `/api/rooms/${encodeURIComponent(roomId)}/link`),
+  wipeRoom: (roomId: string) => call<void>('DELETE', `/api/rooms/${encodeURIComponent(roomId)}`),
+  roomAccess: (roomId: string, signal?: AbortSignal) => call<RoomAccessList>('GET', `/api/rooms/${encodeURIComponent(roomId)}/access`, undefined, signal),
+  removeRoomAccess: (roomId: string, visitorId: string) => call<void>('DELETE', `/api/rooms/${encodeURIComponent(roomId)}/access/${encodeURIComponent(visitorId)}`),
+  allowRoomAccess: (roomId: string, visitorId: string) => call<void>('DELETE', `/api/rooms/${encodeURIComponent(roomId)}/blocked/${encodeURIComponent(visitorId)}`),
   /** Newest first with `before` or neither; oldest first with `after`. */
   messages: (roomId: string, q: { before?: string; after?: string; limit?: number } = {}) => {
     const params = new URLSearchParams();
@@ -174,6 +212,29 @@ export const api = {
   attachment: (id: string) => call<Attachment>('GET', `/api/attachments/${encodeURIComponent(id)}`),
   cancelAttachment: (id: string) => call<void>('DELETE', `/api/attachments/${encodeURIComponent(id)}`),
   upload: uploadAttachment,
-  joinVoice: (roomId: string) => call<VoiceCredentials>('POST', `/api/rooms/${encodeURIComponent(roomId)}/voice`),
+  joinVoice: (roomId: string, signal?: AbortSignal) => call<VoiceCredentials>('POST', `/api/rooms/${encodeURIComponent(roomId)}/voice`, undefined, signal),
   knock: (roomId: string, visitorId: string) => call<void>('POST', `/api/rooms/${encodeURIComponent(roomId)}/knock`, { visitorId }),
+  adminCreateRoom: (name: string, signal?: AbortSignal) => call<AdminRoom>('POST', '/api/admin/rooms', { name }, signal),
+  adminRenameRoom: (id: string, name: string, signal?: AbortSignal) => call<AdminRoom>('PATCH', `/api/admin/rooms/${encodeURIComponent(id)}`, { name }, signal),
+  adminRemoveRoom: (id: string, signal?: AbortSignal) => call<void>('DELETE', `/api/admin/rooms/${encodeURIComponent(id)}`, undefined, signal),
+  adminRemovedRooms: (signal?: AbortSignal) => call<AdminRemovedRoomList>('GET', '/api/admin/removed-rooms', undefined, signal),
+  /** Restores under its own name unless given another. */
+  adminRestoreRoom: (id: string, name?: string, signal?: AbortSignal) => call<AdminRoom>('POST', `/api/admin/removed-rooms/${encodeURIComponent(id)}/restore`, name === undefined ? {} : { name }, signal),
+  adminAccessLink: (signal?: AbortSignal) => call<Schemas['AdminAccessLink']>('GET', '/api/admin/link', undefined, signal).then((r) => r.link),
+  adminRotateAccessLink: (signal?: AbortSignal) => call<Schemas['AdminAccessLink']>('POST', '/api/admin/link/rotate', undefined, signal).then((r) => r.link),
+  adminInvitations: (signal?: AbortSignal) => call<Schemas['AdminInvitationList']>('GET', '/api/admin/invitations', undefined, signal).then((r) => r.invitations),
+  adminCreateInvitation: (signal?: AbortSignal) => call<AdminNewInvitation>('POST', '/api/admin/invitations', undefined, signal),
+  adminRevokeInvitation: (id: string, signal?: AbortSignal) => call<void>('DELETE', `/api/admin/invitations/${encodeURIComponent(id)}`, undefined, signal),
+  adminAccounts: (signal?: AbortSignal) => call<Schemas['AdminAccountList']>('GET', '/api/admin/accounts', undefined, signal).then((r) => r.accounts),
+  adminDisableAccount: (id: string, signal?: AbortSignal) => call<void>('POST', `/api/admin/accounts/${encodeURIComponent(id)}/disable`, undefined, signal),
+  adminSetPrivateRooms: (id: string, allowed: boolean, signal?: AbortSignal) => call<void>(allowed ? 'PUT' : 'DELETE', `/api/admin/accounts/${encodeURIComponent(id)}/private-rooms`, undefined, signal),
+  overseerPrivateRooms: (signal?: AbortSignal) => call<Schemas['AdminPrivateRoomList']>('GET', '/api/admin/private-rooms', undefined, signal).then((r) => r.rooms),
+  overseerRemovePrivateRoom: (id: string, signal?: AbortSignal) => call<void>('DELETE', `/api/admin/private-rooms/${encodeURIComponent(id)}`, undefined, signal),
+  overseerRoomLink: (id: string, signal?: AbortSignal) => call<RoomLink>('GET', `/api/admin/private-rooms/${encodeURIComponent(id)}/link`, undefined, signal),
+  overseerReplaceRoomLink: (id: string, signal?: AbortSignal) => call<RoomLink>('POST', `/api/admin/private-rooms/${encodeURIComponent(id)}/link`, undefined, signal),
+  overseerTakeRoomAccess: (id: string, signal?: AbortSignal) => call<Room>('POST', `/api/admin/private-rooms/${encodeURIComponent(id)}/access`, undefined, signal),
+  overseerRemoveRoomAccess: (id: string, visitorId: string, signal?: AbortSignal) => call<void>('DELETE', `/api/admin/private-rooms/${encodeURIComponent(id)}/access/${encodeURIComponent(visitorId)}`, undefined, signal),
+  overseerAllowRoomAccess: (id: string, visitorId: string, signal?: AbortSignal) => call<void>('DELETE', `/api/admin/private-rooms/${encodeURIComponent(id)}/blocked/${encodeURIComponent(visitorId)}`, undefined, signal),
+  overseerRemovedPrivateRooms: (signal?: AbortSignal) => call<AdminRemovedPrivateRoomList>('GET', '/api/admin/removed-private-rooms', undefined, signal),
+  overseerRestorePrivateRoom: (id: string, signal?: AbortSignal) => call<void>('POST', `/api/admin/removed-private-rooms/${encodeURIComponent(id)}/restore`, undefined, signal),
 };

@@ -16,13 +16,15 @@ import { hashString, PALETTE_NAMES } from '../fx/palette';
 import { t } from '../strings';
 import { idleVoice, type VoicePerson, type VoiceSnapshot } from '../voice/types';
 import { Main } from '../ui/Main';
+import { AccountFlowProvider } from '../ui/AccountFlow';
 import { Orb } from '../ui/Orb';
 import { Entry } from '../ui/Screens';
 import { Message } from '../ui/Message';
+import { ToastHost } from '../ui/Toast';
 
 const NAMES = ['Олена', 'Марк', 'Софія', 'Тарас', 'Ірина', 'Богдан', 'Катя', 'Дмитро'];
 const person = (i: number): VoicePerson => ({
-  id: `01JBX6Z8Q3M5W2K7R9T4V1C0D${i}.design`, visitorId: `01JBX6Z8Q3M5W2K7R9T4V1C0D${i}`, name: NAMES[i]!, local: i === 0, muted: false, deafened: false, sharing: false, shareTrackId: '', camera: false, cameraTrackId: '',
+  id: `01JBX6Z8Q3M5W2K7R9T4V1C0D${i}.design`, visitorId: `01JBX6Z8Q3M5W2K7R9T4V1C0D${i}`, name: NAMES[i]!, local: i === 0, muted: false, deafened: false, sharing: false, shareTrackId: '', shareAudio: false, camera: false, cameraTrackId: '',
 });
 const self = person(0);
 
@@ -40,6 +42,7 @@ voice.level = (id) => fakeLevel(id, performance.now() / 1000);
 const patchVoice = (patch: Partial<VoiceSnapshot>) => setState({ voice: { ...getState().voice, ...patch } });
 const inVoice = (people: VoicePerson[], roomId: string): VoiceSnapshot => ({ ...idleVoice, status: 'connected', roomId, joinedAt: performance.now() - 754_000, people, quality: 'good' });
 
+voice.setMuted = async (muted) => patchVoice({ muted });
 voice.toggleMute = async () => patchVoice({ muted: !getState().voice.muted });
 voice.toggleDeafen = async () => patchVoice({ deafened: !getState().voice.deafened });
 voice.toggleShare = async () => patchVoice({ sharing: !getState().voice.sharing });
@@ -123,7 +126,7 @@ function stage(scene: Scene): void {
   const chats = Object.fromEntries(rooms.map((r) => [r.id, { ...emptyChat(), loaded: true, messages: r.id === 'lounge' ? messages : [] }]));
   const many = NAMES.map((_, i) => person(i));
   setState({
-    phase: 'ready', visitor: { id: self.visitorId, name: self.name, nameTaken: false, colour: { visitorId: self.visitorId, palette: 'sky', revision: 1 } }, live: 'open', chats, notice: null, roomsOpen: false,
+    phase: 'ready', visitor: { id: self.visitorId, name: self.name, nameTaken: false, colour: { visitorId: self.visitorId, palette: 'sky', revision: 1 } }, live: 'open', chats, roomsOpen: false,
     colours: Object.fromEntries(NAMES.map((_, i) => { const id = person(i).visitorId; return [id, { visitorId: id, palette: PALETTE_NAMES[i % PALETTE_NAMES.length]!, revision: 1 }]; })),
     rooms, viewedRoomId: scene === 'empty' ? 'work' : 'lounge', chatOpen: scene === 'chat', voice: idleVoice,
   });
@@ -179,7 +182,7 @@ function Design() {
   };
 
   return (
-    <>
+    <ToastHost>
       {scene === 'orbs' ? <OrbSheet /> : phase === 'entry' ? <Entry /> : phase === 'noaccess' ? <Message title={t.noAccessTitle} body={t.noAccessBody} /> : phase === 'revoked' ? <Message title={t.revokedTitle} body={t.revokedBody} /> : <Main key={scene} />}
       <nav style={{ position: 'fixed', left: 12, bottom: 12, zIndex: 100, display: 'flex', flexDirection: 'column', gap: 2, padding: 6, borderRadius: 16, background: 'oklch(0.237 0.008 285.8 / 0.92)', fontSize: 12 }}>
         {(Object.keys(SCENES) as Scene[]).map((s) => (
@@ -187,10 +190,10 @@ function Design() {
         ))}
         <button onClick={fakeIncoming} style={{ padding: '5px 10px', borderRadius: 10, textAlign: 'left', color: 'oklch(1 0 0)', opacity: .7 }}>+ повідомлення</button>
       </nav>
-    </>
+    </ToastHost>
   );
 }
 
 applyAppearance();
 installInterfaceSounds();
-createRoot(document.getElementById('root')!).render(<Design />);
+createRoot(document.getElementById('root')!).render(<AccountFlowProvider><Design /></AccountFlowProvider>);

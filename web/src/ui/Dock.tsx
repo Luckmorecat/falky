@@ -1,8 +1,9 @@
-import { type Ref, useEffect, useRef, useState } from 'react';
+import { type PointerEvent as ReactPointerEvent, type Ref, useEffect, useRef, useState } from 'react';
 import type { Room } from '../api/client';
-import { setChatOpen, showNotice, viewRoom, voice } from '../app/controller';
+import { currentSessionEpoch, setChatOpen, viewRoom, voice } from '../app/controller';
 import { shortcuts } from '../app/shortcuts';
 import { useApp } from '../app/store';
+import { showToast } from '../app/toasts';
 import { onTick } from '../fx/ticker';
 import { t } from '../strings';
 import { canUseCamera } from '../voice/camera';
@@ -13,20 +14,23 @@ import { IconButton } from './IconButton';
 import { Icon } from './Icon';
 import { useMediaQuery } from './useMediaQuery';
 import type { Settings as SettingsDialog } from './Settings';
+import type { useTalk } from './useTalk';
+import './Dialog.css';
 import './Dock.css';
 
 /** The control center and the settings it opens, which outlast any change between its states. */
-export function Dock({ room, unreadRef }: { room: Room | null; unreadRef?: Ref<HTMLSpanElement> }) {
+export function Dock({ room, unreadRef, holdToTalk }: { room: Room | null; unreadRef?: Ref<HTMLSpanElement>; holdToTalk: ReturnType<typeof useTalk> }) {
   const [Settings, setSettings] = useState<typeof SettingsDialog | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   async function openSettings() {
     if (!Settings) {
+      const epoch = currentSessionEpoch();
       try {
         const module = await import('./Settings');
         setSettings(() => module.Settings);
       } catch {
-        showNotice(t.settings, t.errors.network);
+        if (epoch === currentSessionEpoch()) showToast({ title: t.settings, body: t.errors.network });
         return;
       }
     }
@@ -44,7 +48,7 @@ export function Dock({ room, unreadRef }: { room: Room | null; unreadRef?: Ref<H
           {room && <ChatButton unreadRef={unreadRef} />}
         </div>
       )}
-      <Controls room={room} unreadRef={unreadRef} phone={phone} onSettings={onSettings} />
+      <Controls room={room} unreadRef={unreadRef} holdToTalk={holdToTalk} phone={phone} onSettings={onSettings} />
       {Settings && <Settings open={settingsOpen} onClose={() => setSettingsOpen(false)} />}
     </>
   );
@@ -54,12 +58,13 @@ export function Dock({ room, unreadRef }: { room: Room | null; unreadRef?: Ref<H
 const PHONE = '(max-width: 1000px)';
 
 /** Voice for this visitor, wherever they are looking. */
-function Controls({ room, unreadRef, phone, onSettings }: { room: Room | null; unreadRef?: Ref<HTMLSpanElement>; phone: boolean; onSettings(): void }) {
+function Controls({ room, unreadRef, holdToTalk, phone, onSettings }: { room: Room | null; unreadRef?: Ref<HTMLSpanElement>; holdToTalk: ReturnType<typeof useTalk>; phone: boolean; onSettings(): void }) {
   const v = useApp((s) => s.voice);
   const rooms = useApp((s) => s.rooms);
   const pushToTalk = useApp((s) => s.settings.pushToTalk);
   const selfId = useApp((s) => s.voice.people.find((p) => p.local)?.id);
   const ring = useRef<HTMLSpanElement>(null);
+  const talkPointer = useRef<number | null>(null);
   const inVoice = v.status === 'connected' || v.status === 'reconnecting' || (v.status === 'joining' && v.roomId !== null);
   const joining = v.status === 'joining';
 
@@ -81,10 +86,12 @@ function Controls({ room, unreadRef, phone, onSettings }: { room: Room | null; u
     return (
       <div className="dock">
         <div className="dock-bg" />
-        {room && (
-          <Button variant="join" data-cue="none" disabled={joining} onClick={() => void voice.join(room.id)}>
+        {joining ? (
+          <Button className="dock-cancel" onClick={() => voice.cancelJoin()}>{t.leaveCancel}</Button>
+        ) : room && (
+          <Button variant="join" data-cue="none" onClick={() => void voice.join(room.id)}>
             <Icon name="mic" />
-            {joining ? t.joining : t.join}
+            {t.join}
           </Button>
         )}
         {!phone && <SettingsButton onOpen={onSettings} />}
@@ -97,6 +104,12 @@ function Controls({ room, unreadRef, phone, onSettings }: { room: Room | null; u
   const deafLabel = v.deafened ? t.deafOff : t.deafOn;
   const shareLabel = v.sharing ? t.shareOff : t.shareOn;
   const cameraLabel = v.camera ? t.cameraOff : t.cameraOn;
+
+  const releasePointer = (e: ReactPointerEvent) => {
+    if (talkPointer.current !== e.pointerId) return;
+    talkPointer.current = null;
+    holdToTalk('pointer', false);
+  };
 
   return (
     <div className="dock" role="toolbar" aria-label={voiceRoom?.name}>
@@ -113,9 +126,47 @@ function Controls({ room, unreadRef, phone, onSettings }: { room: Room | null; u
       </IconButton>
       <div className="mic-wrap">
         <span ref={ring} className="mic-ring" />
-        <IconButton className={v.muted ? 'off' : ''} aria-pressed={v.muted} data-cue={v.muted ? 'on' : 'off'} aria-label={muteLabel} data-tip={pushToTalk && v.muted ? t.holdToTalk(shortcuts.pushToTalk.label) : `${muteLabel} (${shortcuts.mute.label})`} onClick={() => void voice.toggleMute()}>
-          <Icon name={v.muted ? 'micOff' : 'mic'} />
-        </IconButton>
+        {pushToTalk ? (
+          <>
+            <span className="dock-talk-label" aria-hidden="true">{t.pressToTalk}</span>
+            <IconButton
+              className={v.muted ? 'dock-talk off' : 'dock-talk'}
+              aria-label={t.pressToTalk}
+              aria-pressed={!v.muted}
+              aria-disabled={v.status !== 'connected' || v.deafened}
+              data-cue="none"
+              data-tip={t.holdToTalk(shortcuts.pushToTalk.label)}
+              onPointerDown={(e) => {
+                if (!e.isPrimary || e.button !== 0) return;
+                talkPointer.current = e.pointerId;
+                e.currentTarget.setPointerCapture?.(e.pointerId);
+                holdToTalk('pointer', true);
+              }}
+              onPointerUp={releasePointer}
+              onPointerCancel={releasePointer}
+              onLostPointerCapture={releasePointer}
+              onContextMenu={(e) => e.preventDefault()}
+              onKeyDown={(e) => {
+                if (e.key !== ' ' && e.key !== 'Enter') return;
+                e.preventDefault();
+                e.stopPropagation();
+                if (!e.repeat) holdToTalk('button-key', true);
+              }}
+              onKeyUp={(e) => {
+                if (e.key !== ' ' && e.key !== 'Enter') return;
+                e.preventDefault();
+                holdToTalk('button-key', false);
+              }}
+              onBlur={() => holdToTalk('button-key', false)}
+            >
+              <Icon name={v.muted ? 'micOff' : 'mic'} />
+            </IconButton>
+          </>
+        ) : (
+          <IconButton className={v.muted ? 'off' : ''} aria-pressed={v.muted} data-cue={v.muted ? 'on' : 'off'} aria-label={muteLabel} data-tip={`${muteLabel} (${shortcuts.mute.label})`} onClick={() => void voice.toggleMute()}>
+            <Icon name={v.muted ? 'micOff' : 'mic'} />
+          </IconButton>
+        )}
       </div>
       {canUseCamera && (
         <IconButton aria-pressed={v.camera} data-cue={v.camera ? 'off' : 'on'} aria-label={cameraLabel} data-tip={`${cameraLabel} (${shortcuts.camera.label})`} onClick={() => void voice.toggleCamera()}>
@@ -205,7 +256,7 @@ function LeaveButton() {
       </button>
       <dialog
         ref={dialog}
-        className="leave-confirm"
+        className="leave-confirm confirm-dialog"
         aria-labelledby="leave-confirm-title"
         onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }}
       >

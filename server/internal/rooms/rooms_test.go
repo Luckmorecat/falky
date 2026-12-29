@@ -15,10 +15,11 @@ import (
 	"github.com/kisshot/falky/server/internal/rooms"
 )
 
-// openDB opens the database at path and applies the rooms migrations.
+// openDB opens the database at path and applies the identity and rooms
+// migrations: who may enter a room depends on identities' access.
 func openDB(t *testing.T, path string) *platform.DB {
 	t.Helper()
-	ms, err := platform.LoadMigrations(rooms.Migrations())
+	ms, err := platform.LoadMigrations(identity.Migrations(), rooms.Migrations())
 	if err != nil {
 		t.Fatalf("LoadMigrations: %v", err)
 	}
@@ -154,10 +155,30 @@ func TestRenamingAnUnknownRoomFails(t *testing.T) {
 	}
 }
 
+// guest enters a guest named name through the access link of db, creating
+// the link first if need be: an identity with server access.
+func guest(t *testing.T, db *platform.DB, name string) identity.Visitor {
+	t.Helper()
+	ident := identity.New(db, "https://falky.example")
+	if _, err := ident.EnsureLink(t.Context()); err != nil {
+		t.Fatalf("EnsureLink: %v", err)
+	}
+	var secret string
+	if err := db.Read().QueryRowContext(t.Context(), "SELECT link_secret FROM access WHERE id = 1").Scan(&secret); err != nil {
+		t.Fatalf("read access link: %v", err)
+	}
+	v, _, err := ident.Enter(t.Context(), secret, name)
+	if err != nil {
+		t.Fatalf("Enter(%q): %v", name, err)
+	}
+	return v
+}
+
 func TestAuthorizeAllowsEverythingInAKnownRoomOnly(t *testing.T) {
-	s := newService(t)
+	db := openDB(t, filepath.Join(t.TempDir(), "falky.db"))
+	s := rooms.New(db)
 	lounge := create(t, s, "Lounge")
-	bob := identity.Visitor{ID: "01JBX6Z8Q3M5W2K7R9T4V1C0DE", Name: "Bob"}
+	bob := guest(t, db, "Bob")
 	for _, action := range []rooms.Action{rooms.ReadMessages, rooms.PostMessage, rooms.JoinVoice} {
 		if err := s.Authorize(t.Context(), bob, lounge.ID, action); err != nil {
 			t.Errorf("Authorize(%v) in Lounge = %v, want allowed", action, err)
@@ -169,9 +190,9 @@ func TestAuthorizeAllowsEverythingInAKnownRoomOnly(t *testing.T) {
 }
 
 func TestAuthorizeKeepsVoiceClosedToAVisitorWhoseNameIsTaken(t *testing.T) {
-	bob := identity.Visitor{ID: "01JBX6Z8Q3M5W2K7R9T4V1C0DE", Name: "Bob"}
-	s := rooms.New(openDB(t, filepath.Join(t.TempDir(), "falky.db")),
-		rooms.WithNameCheck(func(v identity.Visitor) bool { return v == bob }))
+	db := openDB(t, filepath.Join(t.TempDir(), "falky.db"))
+	bob := guest(t, db, "Bob")
+	s := rooms.New(db, rooms.WithNameCheck(func(v identity.Visitor) bool { return v.ID == bob.ID }))
 	lounge := create(t, s, "Lounge")
 	if err := s.Authorize(t.Context(), bob, lounge.ID, rooms.JoinVoice); !errors.Is(err, identity.ErrNameTaken) {
 		t.Errorf("Authorize(JoinVoice) for Bob = %v, want ErrNameTaken", err)

@@ -12,11 +12,13 @@ import (
 	"github.com/kisshot/falky/server/internal/api"
 	"github.com/kisshot/falky/server/internal/attachments"
 	"github.com/kisshot/falky/server/internal/chat"
+	"github.com/kisshot/falky/server/internal/geoip"
 	"github.com/kisshot/falky/server/internal/identity"
 	"github.com/kisshot/falky/server/internal/platform"
 	"github.com/kisshot/falky/server/internal/realtime"
 	"github.com/kisshot/falky/server/internal/rooms"
 	"github.com/kisshot/falky/server/internal/voice"
+	"github.com/kisshot/falky/server/internal/wipes"
 )
 
 // Handlers are the handlers of the two listeners.
@@ -47,10 +49,13 @@ type Deps struct {
 	Rooms       *rooms.Service
 	Chat        *chat.Service
 	Attachments *attachments.Store
+	// Wipes wipes private rooms for their room creator.
+	Wipes *wipes.Service
 	// Shutdown wakes blocked upload readers before the application waits for Store.Close.
 	Shutdown      context.Context
 	Voice         *voice.Service
 	LiveKitAPIURL string
+	GeoIPURL      string
 	// EnterLimit limits entering per client IP. Posting is limited by Chat,
 	// which knows whether it only repeats a stored message.
 	EnterLimit *platform.Limiter
@@ -95,8 +100,10 @@ func New(deps Deps) Handlers {
 		logger:       deps.Logger,
 		health:       deps.Health,
 		identity:     deps.Identity,
+		geoIP:        geoip.New(deps.GeoIPURL),
 		rooms:        deps.Rooms,
 		chat:         deps.Chat,
+		wipes:        deps.Wipes,
 		voice:        deps.Voice,
 		enterLimit:   deps.EnterLimit,
 		publicOrigin: deps.PublicOrigin,
@@ -155,9 +162,11 @@ type server struct {
 	logger       *slog.Logger
 	health       *platform.Health
 	identity     *identity.Service
+	geoIP        *geoip.Client
 	rooms        *rooms.Service
 	chat         *chat.Service
 	voice        *voice.Service
+	wipes        *wipes.Service
 	enterLimit   *platform.Limiter
 	knocks       knockLimits
 	publicOrigin string

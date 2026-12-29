@@ -1,11 +1,31 @@
 export type CredentialJSON = Record<string, unknown>;
 
 export class CredentialError extends Error {
-  constructor(readonly code: 'cancelled' | 'unsupported' | 'rejected' | 'invalid_options') {
+  /** `not_here`: an immediate sign-in found no passkey on this device (or was dismissed); no browser dialog was shown. */
+  constructor(readonly code: 'cancelled' | 'unsupported' | 'rejected' | 'invalid_options' | 'credential_exists' | 'not_here') {
     super(code);
     this.name = 'CredentialError';
   }
 }
+
+type Capabilities = { getClientCapabilities?: () => Promise<Record<string, boolean>> };
+let immediate = false;
+
+/**
+ * Asks the browser once whether it can sign in "immediately": offer only passkeys this
+ * device already holds, and fail quietly when there are none. Cached, so a click handler
+ * can read it without awaiting anything inside the gesture.
+ */
+export async function loadClientCapabilities(): Promise<boolean> {
+  try {
+    const credential = (globalThis as { PublicKeyCredential?: Capabilities }).PublicKeyCredential;
+    immediate = globalThis.isSecureContext !== false && typeof credential?.getClientCapabilities === 'function'
+      && (await credential.getClientCapabilities()).immediateGet === true;
+  } catch { immediate = false; }
+  return immediate;
+}
+export function canSignInImmediately(): boolean { return immediate; }
+void loadClientCapabilities();
 
 function decode(value: string): ArrayBuffer {
   const raw = atob(value.replace(/-/g, '+').replace(/_/g, '/'));
@@ -49,6 +69,8 @@ function browserError(error: unknown, signal?: AbortSignal): never {
   if (error instanceof CredentialError) throw error;
   if (signal?.aborted || (error && typeof error === 'object' && 'name' in error && (error.name === 'NotAllowedError' || error.name === 'AbortError'))) throw new CredentialError('cancelled');
   if (error && typeof error === 'object' && 'name' in error && error.name === 'NotSupportedError') throw new CredentialError('unsupported');
+  // The authenticator already holds a passkey from excludeCredentials, i.e. one for this account.
+  if (error && typeof error === 'object' && 'name' in error && error.name === 'InvalidStateError') throw new CredentialError('credential_exists');
   throw new CredentialError('rejected');
 }
 
@@ -68,18 +90,27 @@ export async function createCredential(options: Record<string, unknown>, signal?
   } catch (error) { return browserError(error, signal); }
 }
 
-export async function getCredential(options: Record<string, unknown>, signal?: AbortSignal): Promise<CredentialJSON> {
+function errorName(error: unknown): unknown { return error && typeof error === 'object' && 'name' in error ? error.name : undefined; }
+
+/** With `immediate`, browsers that can (Chrome) show only passkeys on this device, or nothing at all. */
+export async function getCredential(options: Record<string, unknown>, signal?: AbortSignal, { immediate: wantImmediate = false }: { immediate?: boolean } = {}): Promise<CredentialJSON> {
   if (globalThis.isSecureContext === false || !navigator.credentials?.get) throw new CredentialError('unsupported');
   let publicKey: PublicKeyCredentialRequestOptions;
   try {
     const source = options.publicKey as Omit<PublicKeyCredentialRequestOptions, 'challenge' | 'allowCredentials'> & { challenge: string; allowCredentials?: DescriptorJSON[] };
     publicKey = { ...source, challenge: decode(source.challenge), allowCredentials: descriptors(source.allowCredentials) };
   } catch { throw new CredentialError('invalid_options'); }
+  // Immediate mode refuses any request that names its credentials.
+  const quick = wantImmediate && immediate && !publicKey.allowCredentials?.length;
   try {
     signal?.throwIfAborted();
-    const credential = await navigator.credentials.get({ publicKey, signal }) as PublicKeyCredential | null;
+    const request = { publicKey, signal, ...(quick ? { uiMode: 'immediate' } : {}) } as CredentialRequestOptions;
+    const credential = await navigator.credentials.get(request) as PublicKeyCredential | null;
     if (!credential) throw new CredentialError('cancelled');
     signal?.throwIfAborted();
     return serialize(credential);
-  } catch (error) { return browserError(error, signal); }
+  } catch (error) {
+    if (quick && !signal?.aborted && errorName(error) === 'NotAllowedError') throw new CredentialError('not_here');
+    return browserError(error, signal);
+  }
 }

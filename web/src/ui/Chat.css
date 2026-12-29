@@ -49,6 +49,8 @@
 /* Shown on hover with a mouse, always on touch: a small door-knock beside the name. */
 .msg-knock { width: 24px; height: 24px; margin-left: 2px; border-radius: var(--round); display: grid; place-items: center; color: var(--text-2); opacity: .7; transition: opacity 120ms ease, background-color 120ms ease; }
 .msg-knock svg.i { width: 15px; height: 15px; }
+/* A finger needs about 44px: the hit area grows past the 24px button without changing how it looks. */
+@media (pointer: coarse) { .msg-knock { position: relative; } .msg-knock::before { content: ""; position: absolute; inset: -10px; border-radius: inherit; } }
 @media (hover:hover) and (pointer:fine) {
   .msg-knock { opacity: 0; }
   .msg:hover .msg-knock, .msg-knock:focus-visible { opacity: 1; }
@@ -86,10 +88,13 @@
 /* It lives in the strip, which lets clicks through to the stage. */
 .msg-menu { pointer-events: auto; position: fixed; inset: auto; margin: 0; padding: 0; border: 0; background: none; color: var(--text); overflow: visible; max-width: min(300px, calc(100vw - 24px));
   display: flex; flex-direction: column; align-items: flex-start; gap: 8px; opacity: 1; transform: none; transition: opacity 140ms ease, transform 220ms var(--ease-out); }
-.msg-menu.own { align-items: flex-end; }
+/* It grows out of the message it repeats: from the left for others, from the right for your own. */
+.msg-menu { transform-origin: 0 50%; }
+.msg-menu.own { align-items: flex-end; transform-origin: 100% 50%; }
 .msg-menu:not([open]) { display: none; }
 @starting-style { .msg-menu[open] { opacity: 0; transform: scale(.96); } }
-.msg-menu::backdrop { background: oklch(0 0 0 / 0.45); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
+.msg-menu::backdrop { background: oklch(0 0 0 / 0.45); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); transition: opacity 140ms ease; }
+@starting-style { .msg-menu[open]::backdrop { opacity: 0; } }
 [data-theme="light"] .msg-menu::backdrop { background: oklch(0 0 0 / 0.22); }
 .msg-menu-react { display: flex; gap: 2px; padding: 4px; border-radius: calc(20px * var(--corner) + 4px); background: var(--raised-2); }
 .msg-menu-react button { width: 40px; height: 40px; border-radius: var(--round); font-size: 22px; line-height: 1; padding-top: 3px; display: grid; place-items: center; transition: background-color 100ms ease, scale 140ms var(--ease-out); }
@@ -133,12 +138,15 @@
 /* Inset by 12px at the sides and bottom, so its corners follow the card's; lines end right at its top.
    Corners nest: the field is the 40px button's radius plus its 4px padding, the card that plus the 12px inset. */
 .composer { flex: none; padding: 0 12px 12px; position: relative; }
+.composer-context { display: contents; }
 .count { position: absolute; right: 34px; top: -14px; font-size: 12px; color: var(--text-2); }
 .count.over { color: var(--danger); }
 .field { position: relative; display: flex; align-items: flex-end; gap: 4px; background: var(--fill); border-radius: var(--field-r); padding: 4px; transition: background-color 160ms ease; }
 .field:focus-within { background: color-mix(in oklch, var(--text) 12%, transparent); }
 .field textarea { flex: 1; min-width: 0; background: none; border: 0; outline: 0; resize: none; padding: 9px 6px 9px 12px; max-height: 140px; line-height: 22px; field-sizing: content; }
 .field textarea::placeholder { color: var(--text-3); }
+/* iOS zooms the page into a field whose text is under 16px, so touch screens get 16px fields. */
+@media (pointer: coarse) { .field textarea { font-size: 16px; } }
 .field .ib { background: transparent; }
 .send { background: var(--invert) !important; color: var(--on-invert); transition: opacity 140ms ease, transform 180ms var(--ease-out); }
 .send[disabled] { opacity: 0; transform: scale(.8); pointer-events: none; }
