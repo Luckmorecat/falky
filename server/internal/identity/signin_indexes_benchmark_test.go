@@ -123,7 +123,7 @@ func benchmarkSignInDB(b *testing.B, accounts, perAccount int) *platform.DB {
 	err = db.Write(b.Context(), func(tx *sql.Tx) error {
 		queries := []string{
 			fmt.Sprintf(`WITH RECURSIVE n(x) AS (VALUES(0) UNION ALL SELECT x+1 FROM n WHERE x+1<%d) INSERT INTO identities SELECT 'account-'||x,'Account '||x,'2026-11-11' FROM n`, accounts),
-			`INSERT INTO accounts SELECT id,id,0,1,1000 FROM identities`,
+			`INSERT INTO accounts(identity_id,name_key,disabled,generation,created_at) SELECT id,id,0,1,1000 FROM identities`,
 			`WITH keys(k) AS (VALUES(0),(1),(2),(3)) INSERT INTO passkeys(credential_id,identity_id,label,credential,created_at) SELECT CAST(id||'-key-'||k AS BLOB),id,'Key','{}',1000 FROM identities CROSS JOIN keys`,
 			fmt.Sprintf(`WITH RECURSIVE n(x) AS (VALUES(0) UNION ALL SELECT x+1 FROM n WHERE x+1<%d) INSERT INTO sessions(id,token_hash,identity_id,account_id,generation,created_at,expires_at) SELECT 'session-'||x,randomblob(32),'account-'||(x/%d),'account-'||(x/%d),1,1000,7777000 FROM n`, accounts*perAccount, perAccount, perAccount),
 			`INSERT INTO account_signin_requests(id,type,state,requester_user_agent,approved_by_session_id,origin_passkey_credential_id,created_at,expires_at,approved_at,consumed_at,created_session_id)

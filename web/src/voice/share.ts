@@ -42,7 +42,9 @@ export function shareOptions(s: ShareSettings, safari = isSafari()): { capture: 
   const frameRate = Number(s.shareFps);
   return {
     capture: {
-      audio: s.shareAudio,
+      // System sound includes this tab, which plays the call: without the
+      // restriction everyone hears their own voice back through the share.
+      audio: s.shareAudio && { restrictOwnAudio: true },
       systemAudio: s.shareAudio ? 'include' : 'exclude',
       contentHint: s.shareFocus,
       ...(safari ? {} : { resolution: { width: Math.round((height * 16) / 9), height, frameRate } }),

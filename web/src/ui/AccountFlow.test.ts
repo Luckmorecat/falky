@@ -3,7 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { setLanguage } from '../strings';
 import { register, completeEnrollment, authenticate } from '../app/accounts';
-import { AccountFlowProvider, useAccountUI } from './AccountFlow';
+import { AccountEntrance, AccountFlowProvider, useAccountUI } from './AccountFlow';
 vi.mock('../app/accounts', () => ({ cancelAccountFlow: vi.fn(), completeEnrollment: vi.fn(), authenticate: vi.fn(), register: vi.fn(), recover: vi.fn(), recoveryPhrase: (codes: string[]) => codes[0] }));
 vi.mock('../app/controller', () => ({ enter: vi.fn(), reconcileSession: vi.fn() }));
 vi.mock('../app/entryLinks', () => ({ getEntryLinks: () => links, getDeviceEntry: () => deviceEntry, clearDeviceEntry: vi.fn(() => { deviceEntry = null; }), takeDeviceEntry: () => { const entry = deviceEntry; deviceEntry = null; return entry; }, subscribeEntryLinks: () => () => {}, clearEntryLinks: vi.fn() }));
@@ -79,7 +79,7 @@ it('keeps the invitation form mounted during a retryable name conflict', async (
 
 it('adopts registration only after acknowledging the genuine server kit', async () => {
   links = { invitation: 'unconsumed-invitation' };
-  const enrollment = { session: { kind: 'account' as const, visitor: { id: 'permanent-id', name: 'Sam', nameTaken: false, colour: { visitorId: 'permanent-id', palette: 'sky' as const, revision: 1 } }, expiresAt: '2027-01-01T00:00:00Z' }, recoveryCodes: ['one two three four five six seven eight nine ten eleven yo-yo'], sessionEpoch: 2 };
+  const enrollment = { session: { kind: 'account' as const, admin: false, visitor: { id: 'permanent-id', name: 'Sam', nameTaken: false, colour: { visitorId: 'permanent-id', palette: 'sky' as const, revision: 1 } }, expiresAt: '2027-01-01T00:00:00Z' }, recoveryCodes: ['one two three four five six seven eight nine ten eleven yo-yo'], sessionEpoch: 2 };
   vi.mocked(register).mockImplementation(async () => { links = {}; return enrollment; });
   await act(async () => root.render(createElement(AccountFlowProvider, { children: createElement(Harness) })));
   const dialog = host.querySelector<HTMLDialogElement>('dialog.auth-dialog')!;
@@ -103,11 +103,11 @@ it('offers a newly captured invitation after an earlier entry flow was explicitl
 
 it('retains a QR approval handoff through authentication and consumes it only for review', async () => {
   deviceEntry = { type: 'qr', token: 'memory-only-request' };
-  vi.mocked(authenticate).mockImplementation(async () => { accountSession = { kind: 'account', visitor: { id: 'actual-account' } }; return { session: { kind: 'account', visitor: { id: 'actual-account', name: 'Sam', nameTaken: false, colour: { visitorId: 'actual-account', palette: 'sky', revision: 1 } } }, recoveryCodes: [] }; });
+  vi.mocked(authenticate).mockImplementation(async () => { accountSession = { kind: 'account', visitor: { id: 'actual-account' } }; return { session: { kind: 'account', admin: false, visitor: { id: 'actual-account', name: 'Sam', nameTaken: false, colour: { visitorId: 'actual-account', palette: 'sky', revision: 1 } } }, recoveryCodes: [] }; });
   await act(async () => root.render(createElement(AccountFlowProvider, { children: createElement(Harness) })));
   expect(host.querySelector('.device-dialog')?.textContent).not.toContain('Review request');
   expect(deviceEntry?.token).toBe('memory-only-request');
-  await act(async () => [...host.querySelectorAll('button')].find(button => button.textContent === 'Sign in with a passkey')!.click());
+  await act(async () => [...host.querySelectorAll('button')].find(button => button.getAttribute('aria-label') === 'Sign in with a passkey')!.click());
   await vi.waitFor(() => expect(host.querySelector('.device-dialog')?.textContent).toContain('Review request'));
   expect(deviceEntry).toBeNull();
   expect(completeEnrollment).not.toHaveBeenCalled();
@@ -155,4 +155,32 @@ it('delays the loading screen by 150ms and cancels a pending scanner without reo
   await act(async () => { scannerPending = undefined; finish(); vi.advanceTimersByTime(150); });
   expect(dialog.open).toBe(false);
   expect(dialog.textContent).not.toContain('Camera reader');
+});
+
+const mouse = () => vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+it('turns a device without a passkey into a calm note, then offers the full prompt', async () => {
+  mouse();
+  await act(async () => root.render(createElement(AccountFlowProvider, { children: createElement(AccountEntrance) })));
+  vi.mocked(authenticate).mockRejectedValueOnce({ code: 'not_here' });
+  const signIn = () => host.querySelector<HTMLButtonElement>('.swipe-button')!;
+  await act(async () => signIn().click());
+  expect(host.querySelector('[role="alert"]')).toBeNull();
+  const note = host.querySelector('.auth-note')!;
+  expect(note.textContent).toContain('No passkey turned up on this device');
+  expect(host.querySelector('.device-choice-lead')).not.toBeNull();
+  vi.mocked(authenticate).mockRejectedValueOnce({ code: 'cancelled' });
+  await act(async () => note.querySelector('button')!.click());
+  expect(vi.mocked(authenticate).mock.calls.at(-1)![1]).toMatchObject({ immediate: false });
+  expect(host.querySelector('.auth-note')).toBeNull();
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain('cancelled');
+});
+
+it('asks for immediate mode only where the browser offers it', async () => {
+  mouse();
+  await act(async () => root.render(createElement(AccountFlowProvider, { children: createElement(AccountEntrance) })));
+  vi.mocked(authenticate).mockResolvedValueOnce({} as never);
+  await act(async () => host.querySelector<HTMLButtonElement>('.swipe-button')!.click());
+  // jsdom has no getClientCapabilities, as in Safari and Firefox today.
+  expect(vi.mocked(authenticate).mock.calls[0]![1]).toMatchObject({ immediate: false });
+  expect(vi.mocked(authenticate).mock.calls[0]![1]!.beforeAdopt).toBeTypeOf('function');
 });

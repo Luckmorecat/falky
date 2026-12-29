@@ -39,5 +39,7 @@ button.att-tile:active img { scale: .985; }
 .tray-remove { position: absolute; top: -6px; right: -6px; width: 22px; height: 22px; border-radius: var(--round); display: grid; place-items: center; padding: 0; background: var(--invert); color: var(--on-invert); box-shadow: 0 0 0 2px var(--surface); transition: transform 140ms var(--ease-out); }
 .tray-remove svg.i { width: 12px; height: 12px; stroke-width: 2.6; }
 .tray-remove:active { transform: scale(.9); }
+/* A finger needs about 44px: the hit area grows past the small dot without changing how it looks. */
+@media (pointer: coarse) { .tray-remove::before { content: ""; position: absolute; inset: -10px; border-radius: inherit; } }
 .tray-error { margin: 6px 4px 0; font-size: 12px; color: var(--danger); }
 @keyframes tray-in { from { opacity: 0; transform: scale(.85); } }

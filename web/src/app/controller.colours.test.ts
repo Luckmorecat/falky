@@ -95,7 +95,7 @@ it('retries failed and missing snapshots on discovery, fetches SDK-only IDs, and
   seam.live.onEvent!({ type: 'occupancy.changed', eventId: 'occupancy', timestamp: '2026-11-08T00:00:00Z', payload: { roomId: 'room', occupancy: [{ connectionId: 'peer.connection', visitorId: 'peer', name: 'Peer' }] } });
   await vi.waitFor(() => expect(seam.api.colours).toHaveBeenCalledTimes(3));
   const old = deferred<ReturnType<typeof colour>[]>(); seam.api.colours.mockReturnValueOnce(old.promise);
-  seam.voiceChange!({ ...idleVoice, roomId: 'room', people: [{ id: 'sdk-only.connection', visitorId: 'sdk-only', name: 'SDK', local: false, muted: false, deafened: false, sharing: false, shareTrackId: '', camera: false, cameraTrackId: '' }] });
+  seam.voiceChange!({ ...idleVoice, roomId: 'room', people: [{ id: 'sdk-only.connection', visitorId: 'sdk-only', name: 'SDK', local: false, muted: false, deafened: false, sharing: false, shareTrackId: '', shareAudio: false, camera: false, cameraTrackId: '' }] });
   expect(seam.api.colours).toHaveBeenLastCalledWith(['peer', 'sdk-only']);
   seam.api.rooms.mockResolvedValue([]); seam.api.me.mockResolvedValue({ id: 'new-self', name: 'Other', colour: colour('sky', 1, 'new-self') });
   await app.boot(); old.resolve([colour('rose', 5, 'peer'), colour('rose', 5)]);
@@ -104,7 +104,7 @@ it('retries failed and missing snapshots on discovery, fetches SDK-only IDs, and
   expect(getState().visitor?.id).toBe('new-self');
   seam.api.colours.mockImplementation(async (ids: string[]) => ids.map((id) => colour('moss', 2, id)));
   expect(getState().voice.people).toEqual([]);
-  seam.voiceChange!({ ...idleVoice, roomId: 'room', people: [{ id: 'sdk-only.connection', visitorId: 'sdk-only', name: 'SDK', local: false, muted: false, deafened: false, sharing: false, shareTrackId: '', camera: false, cameraTrackId: '' }] });
+  seam.voiceChange!({ ...idleVoice, roomId: 'room', people: [{ id: 'sdk-only.connection', visitorId: 'sdk-only', name: 'SDK', local: false, muted: false, deafened: false, sharing: false, shareTrackId: '', shareAudio: false, camera: false, cameraTrackId: '' }] });
   await vi.waitFor(() => expect(getState().colours['sdk-only']?.palette).toBe('moss'));
 });
 
@@ -168,14 +168,14 @@ it('keeps same-owner drafts during guest upgrade, but clears old identity data a
   seam.api.rooms.mockResolvedValue([{ id: 'room', name: 'Lounge', occupancy: [] }]);
   setState({ chats: { room: { messages: [], pending: [{ requestKey: 'pending', roomId: 'room', body: 'Draft', attachments: [{ id: 'pending-image', contentUrl: 'blob:pending' } as never], failed: false, reason: '' }], hasOlder: false, loadingOlder: false, loaded: true, unread: 0 } } });
   const epoch = app.beginSessionChange();
-  await app.adoptSession({ visitor: me(), kind: 'account', expiresAt: '2027-02-01T00:00:00Z' }, epoch);
+  await app.adoptSession({ visitor: me(), kind: 'account', admin: false, expiresAt: '2027-02-01T00:00:00Z' }, epoch);
   expect(getState().uploads.room?.[0]?.previewUrl).toBe('blob:ready');
   expect(getState().ownerRevision).toBe(before);
   expect(getState().chats.room?.pending[0]).toMatchObject({ body: 'Draft', failed: true });
   expect(revoke).not.toHaveBeenCalled();
   expect(getState().accountSession?.kind).toBe('account');
   const next = app.beginSessionChange();
-  await app.adoptSession({ visitor: { ...me(), id: 'other', colour: colour('moss', 1, 'other') }, kind: 'account' }, next);
+  await app.adoptSession({ visitor: { ...me(), id: 'other', colour: colour('moss', 1, 'other') }, kind: 'account', admin: false }, next);
   expect(getState().uploads).toEqual({});
   expect(getState().chatOpen).toBe(false);
   expect(getState().ownerRevision).toBe(before + 1);
@@ -195,7 +195,7 @@ it('pauses old Main effects/actions before finish and ignores stale live callbac
   expect(await app.rename('Old owner name')).toBeTruthy();
   expect(seam.api.rename).not.toHaveBeenCalled();
   expect(seam.api.messages).toHaveBeenCalledTimes(reads);
-  await app.adoptSession({ visitor: { ...me(), id: 'new', colour: colour('rose', 1, 'new') }, kind: 'account' }, epoch);
+  await app.adoptSession({ visitor: { ...me(), id: 'new', colour: colour('rose', 1, 'new') }, kind: 'account', admin: false }, epoch);
   previousLive.onRevoked(); previousLive.onEvent(event('moss', 99));
   expect(getState().phase).toBe('ready'); expect(getState().visitor?.id).toBe('new');
   expect(getState().colours.self).toBeUndefined(); expect(getState().sessionPaused).toBe(false);

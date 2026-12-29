@@ -47,6 +47,9 @@ func (s *server) PostMessage(ctx context.Context, req api.PostMessageRequestObje
 	}
 	m, created, err := s.chat.Reply(ctx, visitor, req.Id, req.Body.RequestKey, req.Body.ReplyTo, req.Body.Body, req.Body.AttachmentIds...)
 	switch {
+	case errors.Is(err, rooms.ErrNotFound):
+		// The room's wipe began after the check above.
+		return api.PostMessage404JSONResponse{RoomNotFoundJSONResponse: roomNotFound}, nil
 	case errors.Is(err, attachments.ErrInvalidAttachments):
 		_, body, _ := attachmentError(err)
 		return api.PostMessage400JSONResponse(body), nil
