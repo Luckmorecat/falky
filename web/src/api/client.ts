@@ -27,6 +27,8 @@ export type MessageReaction = Schemas['MessageReaction'];
 export type DeviceDescription = Schemas['DeviceDescription'];
 export type AccountDeviceSession = Schemas['AccountDeviceSession'];
 export type SignInHistoryEntry = Schemas['SignInHistoryEntry'];
+export type Preferences = Schemas['Preferences'];
+export type PreferenceValues = Schemas['PreferenceValues'];
 export type RoomAccessEnded = Schemas['RoomAccessEnded'];
 export type RoomLink = Schemas['RoomLink'];
 export type CreatedPrivateRoom = Schemas['CreatedPrivateRoom'];
@@ -54,6 +56,7 @@ export type LiveEvent = { eventId: string; timestamp: string; roomId?: string } 
   | { type: 'access.revoked'; payload: AccessRevoked }
   | { type: 'visitor.colour.changed'; payload: VisitorColour }
   | { type: 'knock'; payload: Knock }
+  | { type: 'preferences.changed'; payload: Preferences }
   | { type: 'room.access.gained'; payload: Room }
   | { type: 'room.access.ended'; payload: RoomAccessEnded }
 );
@@ -189,6 +192,8 @@ export const api = {
   openRoomLink: (secret: string) => call<Room>('POST', '/api/room-links/open', { secret }),
   me: () => call<Visitor>('GET', '/api/me'),
   rename: (name: string) => call<Visitor>('PATCH', '/api/me', { name }),
+  preferences: () => call<Preferences>('GET', '/api/me/preferences'),
+  setPreferences: (values: PreferenceValues) => call<Preferences>('PUT', '/api/me/preferences', values),
   setColour: (palette: Schemas['PaletteName']) => call<VisitorColour>('PUT', '/api/me/colour', { palette }),
   colours: (visitorIds: string[]) => call<Schemas['VisitorColourList']>('POST', '/api/visitor-colours', { visitorIds }).then((r) => r.colours),
   rooms: () => call<Schemas['RoomList']>('GET', '/api/rooms').then((r) => r.rooms),

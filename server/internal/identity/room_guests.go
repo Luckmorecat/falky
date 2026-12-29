@@ -353,11 +353,12 @@ func truncate(s string, n int) string {
 
 // RemoveRoomGuests removes, within tx, each of the identities ids that is a
 // room guest without room access and that keeps does not report as keeping:
-// the identity with its sessions, profile and unfinished ceremonies. Messages,
-// reactions, attachments and voice grants do not refer to identities, so the
-// caller decides through keeps what of theirs stops a removal; voice grants
-// are cleaned up apart. Without a room access check nobody is removed. It
-// returns the identities removed; pass them to ReleaseNames once tx commits.
+// the identity with its sessions, profile, preferences and unfinished
+// ceremonies. Messages, reactions, attachments and voice grants do not refer
+// to identities, so the caller decides through keeps what of theirs stops a
+// removal; voice grants are cleaned up apart. Without a room access check
+// nobody is removed. It returns the identities removed; pass them to
+// ReleaseNames once tx commits.
 func (s *Service) RemoveRoomGuests(ctx context.Context, tx *sql.Tx, ids []string, keeps func(ctx context.Context, identityID string) (bool, error)) ([]string, error) {
 	if s.roomAccess == nil {
 		return nil, nil
@@ -376,6 +377,7 @@ func (s *Service) RemoveRoomGuests(ctx context.Context, tx *sql.Tx, ids []string
 			"DELETE FROM sessions WHERE identity_id=?",
 			"DELETE FROM account_ceremonies WHERE identity_id=?",
 			"DELETE FROM profiles WHERE identity_id=?",
+			"DELETE FROM preferences WHERE identity_id=?",
 			"DELETE FROM identities WHERE id=?",
 		} {
 			if _, err := tx.ExecContext(ctx, query, id); err != nil {

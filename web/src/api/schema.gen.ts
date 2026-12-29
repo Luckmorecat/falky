@@ -1259,6 +1259,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the current identity's synced preferences.
+         * @description Returns the person-level preferences stored with the identity. Revision 0 with empty preferences means nothing has been saved yet: a client then uploads its local values. A higher revision is authoritative over values a device has not saved since it last synced. Device-level settings such as microphone, speakers and camera are never stored here.
+         */
+        get: operations["getMyPreferences"];
+        /**
+         * Replace the current identity's synced preferences.
+         * @description Replaces the whole stored document. Every accepted save advances the persistent revision, including an unchanged document, and sends a private `preferences.changed` event to every live connection of this identity, on all of its devices. Clients merge by revision because responses and events may arrive out of order. Unknown fields are refused.
+         */
+        put: operations["setMyPreferences"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/visitor-colours": {
         parameters: {
             query?: never;
@@ -3088,6 +3112,194 @@ export interface components {
              */
             revision: number;
         };
+        /**
+         * @description The person-level preferences stored with an identity. Revisions increase on every accepted save and survive restart; clients keep the highest they have seen.
+         * @example {
+         *       "revision": 3,
+         *       "preferences": {
+         *         "theme": "dark",
+         *         "language": "system",
+         *         "orbLight": "flat",
+         *         "liveBackground": false,
+         *         "fewerEffects": false,
+         *         "sounds": true,
+         *         "uiSounds": true,
+         *         "knockAlerts": true,
+         *         "pushToTalk": false,
+         *         "awayMute": true,
+         *         "awayMinutes": "10",
+         *         "shortcuts": {
+         *           "mute": {
+         *             "code": "KeyM",
+         *             "label": "M"
+         *           },
+         *           "deafen": {
+         *             "code": "KeyD",
+         *             "label": "D"
+         *           },
+         *           "camera": {
+         *             "code": "KeyV",
+         *             "label": "V"
+         *           },
+         *           "pushToTalk": {
+         *             "code": "Space",
+         *             "label": "Space"
+         *           },
+         *           "leave": {
+         *             "code": "KeyL",
+         *             "label": "L"
+         *           }
+         *         }
+         *       }
+         *     }
+         */
+        Preferences: {
+            /**
+             * Format: int64
+             * @description 0 until the first save.
+             * @example 3
+             */
+            revision: number;
+            /**
+             * @description Absent until the first save.
+             * @example {
+             *       "theme": "dark",
+             *       "language": "system",
+             *       "orbLight": "flat",
+             *       "liveBackground": false,
+             *       "fewerEffects": false,
+             *       "sounds": true,
+             *       "uiSounds": true,
+             *       "knockAlerts": true,
+             *       "pushToTalk": false,
+             *       "awayMute": true,
+             *       "awayMinutes": "10",
+             *       "shortcuts": {
+             *         "mute": {
+             *           "code": "KeyM",
+             *           "label": "M"
+             *         },
+             *         "deafen": {
+             *           "code": "KeyD",
+             *           "label": "D"
+             *         },
+             *         "camera": {
+             *           "code": "KeyV",
+             *           "label": "V"
+             *         },
+             *         "pushToTalk": {
+             *           "code": "Space",
+             *           "label": "Space"
+             *         },
+             *         "leave": {
+             *           "code": "KeyL",
+             *           "label": "L"
+             *         }
+             *       }
+             *     }
+             */
+            preferences?: components["schemas"]["PreferenceValues"];
+        };
+        /**
+         * @description Settings that follow the person to every device. Microphone, speakers, camera, camera quality and screen-share settings stay on each device.
+         * @example {
+         *       "theme": "dark",
+         *       "language": "system",
+         *       "orbLight": "flat",
+         *       "liveBackground": false,
+         *       "fewerEffects": false,
+         *       "sounds": true,
+         *       "uiSounds": true,
+         *       "knockAlerts": true,
+         *       "pushToTalk": false,
+         *       "awayMute": true,
+         *       "awayMinutes": "10",
+         *       "shortcuts": {
+         *         "mute": {
+         *           "code": "KeyM",
+         *           "label": "M"
+         *         },
+         *         "deafen": {
+         *           "code": "KeyD",
+         *           "label": "D"
+         *         },
+         *         "camera": {
+         *           "code": "KeyV",
+         *           "label": "V"
+         *         },
+         *         "pushToTalk": {
+         *           "code": "Space",
+         *           "label": "Space"
+         *         },
+         *         "leave": {
+         *           "code": "KeyL",
+         *           "label": "L"
+         *         }
+         *       }
+         *     }
+         */
+        PreferenceValues: {
+            /**
+             * @example dark
+             * @enum {string}
+             */
+            theme: "dark" | "light" | "system";
+            /**
+             * @example system
+             * @enum {string}
+             */
+            language: "system" | "uk" | "en" | "de" | "es" | "fr" | "pl";
+            /**
+             * @description The avatar look.
+             * @example flat
+             * @enum {string}
+             */
+            orbLight: "flat" | "volume";
+            /** @example false */
+            liveBackground: boolean;
+            /** @example false */
+            fewerEffects: boolean;
+            /**
+             * @description Event sounds.
+             * @example true
+             */
+            sounds: boolean;
+            /**
+             * @description Interface sounds.
+             * @example true
+             */
+            uiSounds: boolean;
+            /**
+             * @description Call alerts.
+             * @example true
+             */
+            knockAlerts: boolean;
+            /** @example false */
+            pushToTalk: boolean;
+            /** @example true */
+            awayMute: boolean;
+            /**
+             * @example 10
+             * @enum {string}
+             */
+            awayMinutes: "5" | "10" | "30";
+            shortcuts: components["schemas"]["Shortcuts"];
+        };
+        /** @description The keys of the movable shortcuts. */
+        Shortcuts: {
+            mute: components["schemas"]["Shortcut"];
+            deafen: components["schemas"]["Shortcut"];
+            camera: components["schemas"]["Shortcut"];
+            pushToTalk: components["schemas"]["Shortcut"];
+            leave: components["schemas"]["Shortcut"];
+        };
+        /** @description One key, as KeyboardEvent.code and the label its cap shows. */
+        Shortcut: {
+            /** @example KeyM */
+            code: string;
+            /** @example M */
+            label: string;
+        };
         /** @description An explicit palette choice for the cookie owner. */
         ColourRequest: {
             palette: components["schemas"]["PaletteName"];
@@ -3383,7 +3595,7 @@ export interface components {
             replyTo?: string;
         };
         /**
-         * @description A live update, as sent over `GET /api/live`. `type` says what happened and which schema `payload` has: `message.created` and `message.updated` carry a `Message`, `room.changed` a `RoomChange`, `occupancy.changed` an `OccupancyChange`, `visitor.colour.changed` a `VisitorColour`, `access.revoked` an `AccessRevoked`, `attachments.expired` an `AttachmentsExpired`, `room.access.gained` a `Room`, `room.access.ended` a `RoomAccessEnded`. Events about a private room reach only identities with room access to it, and a room guest receives no event about an ordinary room. `room.access.gained` and `room.access.ended` also tell the identities with server access that an ordinary room was restored or removed. Private `account.signin.requested` reaches only the exact issuing session; `account.signin.state_changed` reaches only its bound candidate. Both carry a sanitized `SignInRequest` with durable version. Issuer reconnect snapshots repeat its links requests in stable creation/identifier order. Private `knock` reaches only the connections of the knocked identity and carries a `Knock`. Clients ignore event types they do not know.
+         * @description A live update, as sent over `GET /api/live`. `type` says what happened and which schema `payload` has: `message.created` and `message.updated` carry a `Message`, `room.changed` a `RoomChange`, `occupancy.changed` an `OccupancyChange`, `visitor.colour.changed` a `VisitorColour`, `access.revoked` an `AccessRevoked`, `attachments.expired` an `AttachmentsExpired`, `room.access.gained` a `Room`, `room.access.ended` a `RoomAccessEnded`. Events about a private room reach only identities with room access to it, and a room guest receives no event about an ordinary room. `room.access.gained` and `room.access.ended` also tell the identities with server access that an ordinary room was restored or removed. Private `account.signin.requested` reaches only the exact issuing session; `account.signin.state_changed` reaches only its bound candidate. Both carry a sanitized `SignInRequest` with durable version. Issuer reconnect snapshots repeat its links requests in stable creation/identifier order. Private `knock` reaches only the connections of the knocked identity and carries a `Knock`. Private `preferences.changed` reaches every connection of its identity and carries `Preferences`. Clients ignore event types they do not know.
          * @example {
          *       "v": 1,
          *       "type": "message.created",
@@ -3422,7 +3634,7 @@ export interface components {
              */
             roomId?: string;
             /** @description What happened, in the schema `type` names. */
-            payload: components["schemas"]["Message"] | components["schemas"]["RoomChange"] | components["schemas"]["OccupancyChange"] | components["schemas"]["AccessRevoked"] | components["schemas"]["VisitorColour"] | components["schemas"]["AttachmentsExpired"] | components["schemas"]["SignInRequest"] | components["schemas"]["Knock"] | components["schemas"]["Room"] | components["schemas"]["RoomAccessEnded"];
+            payload: components["schemas"]["Message"] | components["schemas"]["RoomChange"] | components["schemas"]["OccupancyChange"] | components["schemas"]["AccessRevoked"] | components["schemas"]["VisitorColour"] | components["schemas"]["AttachmentsExpired"] | components["schemas"]["SignInRequest"] | components["schemas"]["Knock"] | components["schemas"]["Room"] | components["schemas"]["RoomAccessEnded"] | components["schemas"]["Preferences"];
             /**
              * Format: date-time
              * @description When the server published the event, in UTC.
@@ -3431,11 +3643,11 @@ export interface components {
             timestamp: string;
         };
         /**
-         * @description What an event reports: `message.created`, a message was posted (its payload is the `Message`); `message.updated`, a message was edited, deleted or its reactions changed (its payload is the whole `Message` as it now reads); `room.changed`, a room was created or renamed (its payload is the `RoomChange`); `occupancy.changed`, someone joined or left a room's voice, or a participant's new name reached it (its payload is the `OccupancyChange`); both reach only identities the room is open to. `access.revoked`, the guest link was replaced (its payload is the `AccessRevoked`), and the server closes the connection next; `visitor.colour.changed`, an explicit saved colour change (its payload is the `VisitorColour`) to the identities that can see that identity: those with server access see each other, and a room guest and another identity see each other while both have room access to the same private room; private `room.access.gained`, this identity gained room access to a private room, or a removed room it may see was restored (its payload is the `Room` as this identity sees it); private `room.access.ended`, this identity can no longer see a room: its room access ended, or the room was removed (its payload is the `RoomAccessEnded`); `attachments.expired`, posted files expired in this room (its payload is `AttachmentsExpired`); private `account.signin.requested` and `account.signin.state_changed` carry `SignInRequest`. Private `knock` reaches only the knocked identity's connections and carries a `Knock`. Private drafts are never broadcast.
+         * @description What an event reports: `message.created`, a message was posted (its payload is the `Message`); `message.updated`, a message was edited, deleted or its reactions changed (its payload is the whole `Message` as it now reads); `room.changed`, a room was created or renamed (its payload is the `RoomChange`); `occupancy.changed`, someone joined or left a room's voice, or a participant's new name reached it (its payload is the `OccupancyChange`); both reach only identities the room is open to. `access.revoked`, the guest link was replaced (its payload is the `AccessRevoked`), and the server closes the connection next; `visitor.colour.changed`, an explicit saved colour change (its payload is the `VisitorColour`) to the identities that can see that identity: those with server access see each other, and a room guest and another identity see each other while both have room access to the same private room; private `room.access.gained`, this identity gained room access to a private room, or a removed room it may see was restored (its payload is the `Room` as this identity sees it); private `room.access.ended`, this identity can no longer see a room: its room access ended, or the room was removed (its payload is the `RoomAccessEnded`); `attachments.expired`, posted files expired in this room (its payload is `AttachmentsExpired`); private `account.signin.requested` and `account.signin.state_changed` carry `SignInRequest`. Private `knock` reaches only the knocked identity's connections and carries a `Knock`. Private `preferences.changed` reaches every connection of its identity and carries `Preferences`. Private drafts are never broadcast.
          * @example message.created
          * @enum {string}
          */
-        EventType: "message.created" | "room.changed" | "occupancy.changed" | "access.revoked" | "visitor.colour.changed" | "attachments.expired" | "account.signin.requested" | "account.signin.state_changed" | "knock" | "message.updated" | "room.access.gained" | "room.access.ended";
+        EventType: "message.created" | "room.changed" | "occupancy.changed" | "access.revoked" | "visitor.colour.changed" | "attachments.expired" | "account.signin.requested" | "account.signin.state_changed" | "knock" | "message.updated" | "room.access.gained" | "room.access.ended" | "preferences.changed";
         /** @description Whom to call into the room's voice. */
         KnockRequest: {
             /**
@@ -6114,6 +6326,64 @@ export interface operations {
                 };
             };
             /** @description An unknown palette (invalid_palette); nothing is changed. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["VisitorRequired"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getMyPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The stored preferences. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preferences"];
+                };
+            };
+            401: components["responses"]["VisitorRequired"];
+            default: components["responses"]["Error"];
+        };
+    };
+    setMyPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The complete preference document. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreferenceValues"];
+            };
+        };
+        responses: {
+            /** @description The saved preferences with their new revision. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preferences"];
+                };
+            };
+            /** @description A value outside the allowed set (`invalid_preferences`); nothing is changed. */
             400: {
                 headers: {
                     [name: string]: unknown;

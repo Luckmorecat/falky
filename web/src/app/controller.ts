@@ -17,6 +17,7 @@ import { clearSignInHints, retainSignInHint } from './signInHints';
 import { captureEntryLinks, clearEntryLinks, getEntryLinks } from './entryLinks';
 import { dismissRoomLink, gainRoom, loseRooms, openEntryLinks } from './roomAccess';
 import { clearToasts, showToast } from './toasts';
+import { isPersonSetting, preferencesChanged, receivePreferences, resyncPreferences, startPreferenceSync, stopPreferenceSync } from './preferenceSync';
 
 const PAGE = 100;
 // A response from a previous access/boot must never populate the next visitor's state.
@@ -185,6 +186,7 @@ function clearOwner(clearPreferences = true): void {
   clearToasts();
   dismissKnock();
   if (clearPreferences) prefs.clearIdentity();
+  stopPreferenceSync();
   setState({ visitor: null, accountSession: null, ownerRevision: getState().ownerRevision + 1, rooms: [], chats: {}, colours: {}, colourSave: null, viewedRoomId: null, newAfterId: null, chatOpen: false, roomsOpen: false });
 }
 
@@ -295,10 +297,13 @@ export async function enter(name: string): Promise<string | null> {
 export async function adoptSession(resolved: AccountSession, epoch: number, viewRoomId?: string): Promise<void> {
   if (epoch !== session) return;
   const sameOwner = getState().visitor?.id === resolved.visitor.id;
+  // A guest who becomes an account keeps their identity, and starts syncing then.
+  const becameAccount = resolved.kind === 'account' && (!sameOwner || getState().accountSession?.kind !== 'account');
   if (!sameOwner) clearOwner(getState().visitor !== null);
   const visitor = resolved.visitor;
   setState({ visitor, accountSession: resolved, phase: 'ready' });
   mergeColours([visitor.colour]);
+  if (becameAccount) void startPreferenceSync(visitor.id, { settings: () => getState().settings, apply: (patch) => applySettings(patch, false) });
   let rooms: Room[];
   try { rooms = await api.rooms(); }
   catch (err) {
@@ -423,6 +428,9 @@ function handleEvent(event: LiveEvent): void {
     case 'knock':
       receiveKnock(event.payload.roomId, event.payload.from.name);
       break;
+    case 'preferences.changed':
+      receivePreferences(event.payload);
+      break;
     case 'room.access.gained':
       gainRoom(event.payload);
       break;
@@ -491,6 +499,7 @@ export async function knock(roomId: string, visitorId: string, name: string): Pr
 export async function catchUp(): Promise<void> {
   if (sessionChanging) return;
   const epoch = session;
+  void resyncPreferences();
   try {
     await Promise.all([refreshMe(), refreshColours(true)]);
     if (epoch !== session) return;
@@ -985,6 +994,10 @@ export async function setVisitorColour(palette: PaletteName): Promise<void> {
 }
 
 export function updateSettings(patch: Partial<Settings>): void {
+  applySettings(patch, true);
+}
+
+function applySettings(patch: Partial<Settings>, local: boolean): void {
   const settings = { ...getState().settings, ...patch };
   prefs.saveSettings(settings);
   setLanguage(resolveLanguage(settings.language));
@@ -997,6 +1010,7 @@ export function updateSettings(patch: Partial<Settings>): void {
   if (patch.cameraId !== undefined) void voice.setCamera(patch.cameraId);
   if (patch.cameraResolution !== undefined) void voice.restartCamera();
   if (patch.pushToTalk) void voice.setMuted(true);
+  if (local && Object.keys(patch).some(isPersonSetting)) preferencesChanged();
 }
 
 /** Turns message notifications on, asking the browser first; answers whether they are on. */

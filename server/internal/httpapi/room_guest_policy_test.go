@@ -74,6 +74,8 @@ var roomGuestPolicies = map[string]roomGuestPolicy{
 	"renameMe":          ownOnly,
 	"setMyColour":       ownOnly,
 	"getAccountSession": ownOnly,
+	"getMyPreferences":  ownOnly,
+	"setMyPreferences":  ownOnly,
 	"logout":            ownOnly,
 	"openRoomLink":      ownOnly,
 	"openAccessLink":    ownOnly,

@@ -495,6 +495,17 @@ func TestAWipeRemovesTheRoomGuestsItLeavesWithNothing(t *testing.T) {
 	// Gus has server access.
 	gus := p.guest(t, "Gus")
 	openRoomLink(t, gus, secret)
+	// Rita's synced preferences go with her identity.
+	if saved, err := rita.api.SetMyPreferencesWithResponse(t.Context(), api.PreferenceValues{
+		Theme: api.PreferenceValuesThemeDark, Language: api.PreferenceValuesLanguageSystem, OrbLight: api.PreferenceValuesOrbLightFlat,
+		AwayMinutes: api.PreferenceValuesAwayMinutesN10,
+		Shortcuts: api.Shortcuts{
+			Mute: api.Shortcut{Code: "KeyM", Label: "M"}, Deafen: api.Shortcut{Code: "KeyD", Label: "D"}, Camera: api.Shortcut{Code: "KeyV", Label: "V"},
+			PushToTalk: api.Shortcut{Code: "Space", Label: "Space"}, Leave: api.Shortcut{Code: "KeyL", Label: "L"},
+		},
+	}); err != nil || saved.JSON200 == nil {
+		t.Fatalf("Rita's preferences = %v, %v", saved, err)
+	}
 	ritaLive, rosaLive := p.connectLive(t, rita.http), p.connectLive(t, rosa.http)
 
 	wipe(t, alice, bookClub.Room.Id)
@@ -509,7 +520,7 @@ func TestAWipeRemovesTheRoomGuestsItLeavesWithNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantError(t, "Rita after the wipe", gone.StatusCode(), gone.Body, http.StatusUnauthorized, "visitor_required")
-	for _, table := range []string{"identities WHERE id", "sessions WHERE identity_id", "profiles WHERE identity_id"} {
+	for _, table := range []string{"identities WHERE id", "sessions WHERE identity_id", "profiles WHERE identity_id", "preferences WHERE identity_id"} {
 		if n := p.count(t, "SELECT count(*) FROM "+table+"='"+rita.id+"'"); n != 0 {
 			t.Errorf("%s of Rita after the wipe: %d rows, want none", table, n)
 		}

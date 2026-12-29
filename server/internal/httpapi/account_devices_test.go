@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"testing"
@@ -176,5 +177,59 @@ func TestSignInHistoryOverHTTPListsNothingBeforeAnyLinkOrQRSignIn(t *testing.T) 
 	history, err := alice.ListSignInHistoryWithResponse(t.Context())
 	if err != nil || history.JSON200 == nil || len(history.JSON200.SignIns) != 0 {
 		t.Fatalf("history = %v %v", history, err)
+	}
+}
+
+func TestPreferencesSyncToEveryConnectionOfTheIdentity(t *testing.T) {
+	p := startPublic(t, 100)
+	b, hc := p.browserWithHTTP(t)
+	p.enter(t, b, "Bob")
+	other, otherHTTP := p.browserWithHTTP(t)
+	p.enter(t, other, "Alice")
+	first := p.connectLive(t, hc)
+	second := p.connectLive(t, hc)
+	stranger := p.connectLive(t, otherHTTP)
+
+	empty, err := b.GetMyPreferencesWithResponse(t.Context())
+	if err != nil || empty.JSON200 == nil || empty.JSON200.Revision != 0 || empty.JSON200.Preferences != nil {
+		t.Fatalf("unsaved = %v %v", empty, err)
+	}
+	values := api.PreferenceValues{
+		Theme: api.PreferenceValuesThemeLight, Language: api.PreferenceValuesLanguageEn, OrbLight: api.PreferenceValuesOrbLightFlat,
+		AwayMinutes: api.PreferenceValuesAwayMinutesN10, Sounds: true,
+		Shortcuts: api.Shortcuts{
+			Mute: api.Shortcut{Code: "KeyM", Label: "M"}, Deafen: api.Shortcut{Code: "KeyD", Label: "D"}, Camera: api.Shortcut{Code: "KeyV", Label: "V"},
+			PushToTalk: api.Shortcut{Code: "Space", Label: "Space"}, Leave: api.Shortcut{Code: "KeyL", Label: "L"},
+		},
+	}
+	saved, err := b.SetMyPreferencesWithResponse(t.Context(), values)
+	if err != nil || saved.JSON200 == nil || saved.JSON200.Revision != 1 || saved.JSON200.Preferences.Theme != api.PreferenceValuesThemeLight {
+		t.Fatalf("save = %v %v", saved, err)
+	}
+	for _, ws := range []*websocket.Conn{first, second} {
+		e := nextEvent(t, ws)
+		if e.Type != api.EventTypePreferencesChanged {
+			t.Fatalf("event = %s", e.Type)
+		}
+		got, err := e.Payload.AsPreferences()
+		if err != nil || got.Revision != 1 || got.Preferences == nil || !got.Preferences.Sounds || got.Preferences.Language != api.PreferenceValuesLanguageEn {
+			t.Fatalf("payload = %+v %v", got, err)
+		}
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+	defer cancel()
+	if _, data, err := stranger.Read(ctx); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("another identity received %s, %v", data, err)
+	}
+
+	values.Theme = "sepia"
+	bad, err := b.SetMyPreferencesWithResponse(t.Context(), values)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantError(t, "unknown theme", bad.StatusCode(), bad.Body, http.StatusBadRequest, "invalid_preferences")
+	read, err := b.GetMyPreferencesWithResponse(t.Context())
+	if err != nil || read.JSON200 == nil || read.JSON200.Revision != 1 || read.JSON200.Preferences.Theme != api.PreferenceValuesThemeLight {
+		t.Fatalf("read = %v %v", read, err)
 	}
 }
