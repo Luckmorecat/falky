@@ -75,7 +75,7 @@ func TestIdentityAndSessionMigrationsPreserveGuestsAndResetAccountAccess(t *test
 			}); err != nil {
 				t.Fatal(err)
 			}
-			expected := 8
+			expected := 12
 			if name != "before_identity_rename" {
 				body, err := fs.ReadFile(identity.Migrations(), "0008_identity_profiles.sql")
 				if err != nil {
@@ -89,7 +89,7 @@ func TestIdentityAndSessionMigrationsPreserveGuestsAndResetAccountAccess(t *test
 				if applied, err := db.Migrate(t.Context(), intermediate); err != nil || applied != 1 {
 					t.Fatalf("identity rename = %d, %v", applied, err)
 				}
-				expected = 7
+				expected = 11
 			}
 			var beforeID string
 			var beforeHash []byte
@@ -110,7 +110,7 @@ func TestIdentityAndSessionMigrationsPreserveGuestsAndResetAccountAccess(t *test
 				if err := db.Read().QueryRowContext(t.Context(), "SELECT id,token_hash,generation,created_at,expires_at FROM sessions WHERE identity_id='guest'").Scan(&beforeID, &beforeHash, &beforeGeneration, &beforeCreated, &beforeExpiry); err != nil {
 					t.Fatal(err)
 				}
-				expected = 6
+				expected = 10
 			}
 			all, err := platform.LoadMigrations(identity.Migrations())
 			if err != nil {
@@ -295,7 +295,7 @@ func TestSignInIndexUpgradePreservesAlreadyMigratedAccessAndHistory(t *testing.T
 	for _, tc := range []struct {
 		firstMigration string
 		applied        int
-	}{{"0014", 2}, {"0015", 1}} {
+	}{{"0014", 4}, {"0015", 3}} {
 		t.Run("before_"+tc.firstMigration, func(t *testing.T) {
 			testSignInIndexUpgrade(t, tc.firstMigration, tc.applied)
 		})
@@ -310,9 +310,10 @@ func testSignInIndexUpgrade(t *testing.T, firstMigration string, wantApplied int
 		t.Fatal(err)
 	}
 	for _, entry := range entries {
-		// The current service seeds this index fixture and requires the columns
-		// added from 0016 on.
-		if entry.Name() >= firstMigration && entry.Name() < "0016" {
+		// The current service seeds this index fixture and requires the IP,
+		// access generation, invitation redeemer, session device and passkey
+		// last use columns.
+		if entry.Name() >= firstMigration && entry.Name() != "0016_signin_request_ip.sql" && entry.Name() != "0019_room_guests.sql" && entry.Name() != "0022_invitation_redeemers.sql" && entry.Name() != "0026_session_devices.sql" && entry.Name() != "0027_passkey_last_used.sql" {
 			continue
 		}
 		body, err := fs.ReadFile(identity.Migrations(), entry.Name())

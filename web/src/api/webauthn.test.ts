@@ -34,6 +34,11 @@ it('reports cancellation and unsupported browsers as distinct retryable errors',
   await expect(getCredential({ publicKey: { challenge: 'AQ' } })).rejects.toMatchObject({ code: 'unsupported' });
 });
 
+it('reports a passkey this authenticator already holds for the account as credential_exists', async () => {
+  vi.stubGlobal('navigator', { credentials: { create: async () => { throw new DOMException('exists', 'InvalidStateError'); } } });
+  await expect(createCredential({ publicKey: { challenge: 'AQ', user: { id: 'AQI', name: 'Alex', displayName: 'Alex' }, rp: { name: 'Falky' }, pubKeyCredParams: [], excludeCredentials: [{ type: 'public-key', id: '_w' }] } })).rejects.toMatchObject({ code: 'credential_exists' });
+});
+
 const assertion = { id: 'key', rawId: new Uint8Array([255]).buffer, type: 'public-key', response: { clientDataJSON: new Uint8Array([1]).buffer, authenticatorData: new Uint8Array([2]).buffer, signature: new Uint8Array([3]).buffer, userHandle: null }, getClientExtensionResults: () => ({}) };
 async function withCapabilities(capabilities: Record<string, boolean> | Error | undefined) {
   const { loadClientCapabilities } = await import('./webauthn');

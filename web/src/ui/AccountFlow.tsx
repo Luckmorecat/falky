@@ -3,10 +3,12 @@ import { canSignInImmediately, loadClientCapabilities } from '../api/webauthn';
 import { effectsReduced } from '../fx/ticker';
 import { authenticate, cancelAccountFlow, completeEnrollment, recover, recoveryPhrase, register, type PendingEnrollment } from '../app/accounts';
 import { enter, reconcileSession } from '../app/controller';
+import { enterRoom, previewRoomLink, roomGoneText, type RoomLinkPreviewResult } from '../app/roomAccess';
 import { clearEntryLinks, clearDeviceEntry, getDeviceEntry, getEntryLinks, subscribeEntryLinks, takeDeviceEntry } from '../app/entryLinks';
 import { useApp } from '../app/store';
 import { t } from '../strings';
 import { Button } from './Button';
+import { Icon } from './Icon';
 import { Orb } from './Orb';
 import { SwipeAction } from './SwipeAction';
 import { DeviceLoading } from './DeviceLoading';
@@ -31,7 +33,7 @@ function DeviceDialogSurface({ dialog, delay = 0, children }: { dialog: RefObjec
   return children;
 }
 
-type Step = 'welcome' | 'guest' | 'register' | 'recover';
+type Step = 'welcome' | 'guest' | 'room' | 'register' | 'recover';
 type Kit = { accountId: string; phrase: string; enrollment?: PendingEnrollment };
 type AccountUI = {
   locked: boolean;
@@ -112,6 +114,8 @@ export function AccountFlowProvider({ children }: { children: ReactNode }) {
   const deviceDialog = useRef<HTMLDialogElement>(null);
   const phase = useApp(s => s.phase);
   const ready = phase === 'ready';
+  // A room guest's session opens the access link itself, keeping its identity.
+  const roomGuest = useApp(s => !!s.visitor?.roomGuest);
   useApp(s => s.settings.language);
   const [opened, setOpened] = useState(false);
   const [chosen, setChosen] = useState<Step | null>(null);
@@ -126,10 +130,14 @@ export function AccountFlowProvider({ children }: { children: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { void loadClientCapabilities(); }, []);
   const locked = busy || !!kit;
-  const step = chosen ?? (links.recovery ? 'recover' : links.invitation ? 'register' : links.guest ? 'guest' : 'welcome');
+  // With a session, a room link opens in place; only the entry screen asks for a name.
+  const step = chosen ?? (links.recovery ? 'recover' : links.invitation ? 'register' : links.room && !ready ? 'room' : links.guest ? 'guest' : 'welcome');
   useEffect(() => {
-    if (!locked && !unknown && (links.invitation || links.recovery || links.guest)) { setChosen(null); if (ready) setOpened(true); }
-  }, [links, ready, locked, unknown]);
+    if (locked || unknown) return;
+    const overlay = links.invitation || links.recovery || (links.guest && !roomGuest);
+    if (overlay || (links.room && !ready)) setChosen(null);
+    if (overlay && ready) setOpened(true);
+  }, [links, ready, locked, unknown, roomGuest]);
   useEffect(() => () => { cancelAccountFlow(); clearEntryLinks(); clearDeviceEntry(); }, []);
   useEffect(() => {
     if (!deviceEntry || phase === 'loading' || busy || kit || unknown) return;
@@ -228,6 +236,9 @@ export function AccountEntrance({ overlay = false }: { overlay?: boolean }) {
   const links = useSyncExternalStore(subscribeEntryLinks, getEntryLinks);
   const visitorName = useApp(s => s.visitor?.name ?? '');
   const phase = useApp(s => s.phase);
+  const roomGone = useApp(s => s.roomGone);
+  const [preview, setPreview] = useState<{ secret: string; result?: RoomLinkPreviewResult } | null>(null);
+  const [previewTry, setPreviewTry] = useState(0);
   const [name, setName] = useState(visitorName);
   const [accountId, setAccountId] = useState('');
   const [words, setWords] = useState(Array<string>(12).fill(''));
@@ -241,16 +252,32 @@ export function AccountEntrance({ overlay = false }: { overlay?: boolean }) {
     flinch(voice.current?.querySelector('.orb'));
   }, [ui.misses]);
   useEffect(() => { heading.current?.focus(); if (ui.step !== 'recover') { setWords(Array<string>(12).fill('')); setAccountId(''); setWordError(''); } }, [ui.step]);
-  const title = ui.step === 'guest' ? t.enterTitle : ui.step === 'register' ? t.account.invitation : ui.step === 'recover' ? t.account.recoveryTitle : t.account.welcome;
-  const hint = ui.step === 'guest' ? t.account.guestHint : ui.step === 'register' ? t.account.registerHint : ui.step === 'recover' ? links.recovery ? t.account.operatorHint : t.account.recoveryHint : t.account.welcomeHint;
+  const roomSecret = ui.step === 'room' ? links.room : undefined;
+  useEffect(() => {
+    if (!roomSecret) return;
+    const reading = new AbortController();
+    setPreview({ secret: roomSecret });
+    void previewRoomLink(reading.signal).then(result => { if (!reading.signal.aborted) setPreview({ secret: roomSecret, result }); });
+    return () => reading.abort();
+  }, [roomSecret, previewTry]);
+  // Only a link the server refused is shown as not working; any other failure keeps the link to try again.
+  const room = preview && preview.secret === roomSecret ? preview.result : undefined;
+  const roomName = room && 'name' in room ? room.name : undefined;
+  const roomInvalid = !!room && 'invalid' in room;
+  const roomProblem = room && 'problem' in room ? room.problem : undefined;
+  const title = ui.step === 'guest' ? t.enterTitle : ui.step === 'room' ? roomName ?? (roomInvalid ? t.privateRooms.entryInvalidTitle : roomProblem ? t.privateRooms.linkFailed : t.privateRooms.privateRoom) : ui.step === 'register' ? t.account.invitation : ui.step === 'recover' ? t.account.recoveryTitle : t.account.welcome;
+  const hint = ui.step === 'guest' ? t.account.guestHint : ui.step === 'room' ? roomInvalid ? t.privateRooms.invalidLink : roomProblem ? t.errors[roomProblem] : roomName ? t.privateRooms.entryHint : t.privateRooms.entryChecking : ui.step === 'register' ? t.account.registerHint : ui.step === 'recover' ? links.recovery ? t.account.operatorHint : t.account.recoveryHint : t.account.welcomeHint;
+  // A room guest whose last private room went is told so where they land: the entry screen.
+  const gone = roomGone && ui.step === 'welcome' && (phase === 'revoked' || phase === 'entry') ? roomGoneText(roomGone) : null;
   return <div className={overlay ? 'auth-layout' : 'screen auth-screen'}><div className={`auth-centre auth-step-${ui.step}`}>
     {!overlay && <div className="auth-topbar"><span className="mark">falky</span></div>}
     <div ref={voice} className="auth-voice"><Orb seed="entry" palette="sky" /></div>
     <section className="auth-content">
       {(overlay || ui.step !== 'welcome' || getDeviceEntry()?.type === 'qr') && <button type="button" className="auth-back" disabled={ui.locked || ui.unknown} onClick={ui.exit}>{overlay ? t.account.returnApp : getDeviceEntry()?.type === 'qr' ? t.account.cancel : t.account.chooseAccess}</button>}
-      <div className="auth-heading"><h1 ref={heading} tabIndex={-1}>{title}</h1><p>{hint}</p></div>
+      <div className="auth-heading">{ui.step === 'room' && roomName && <p className="auth-kicker"><Icon name="lock" />{t.privateRooms.privateRoom}</p>}<h1 ref={heading} tabIndex={-1}>{title}</h1><p>{hint}</p></div>
       {getDeviceEntry()?.type === 'qr' && <p className="device-note" role="status">{t.device.authResume}</p>}
-      {(phase === 'revoked' || phase === 'noaccess') && <p className="auth-field-note">{t.account.ended}</p>}
+      {gone ? <p className="auth-field-note auth-room-gone" role="status"><strong>{gone.title}</strong> {gone.body}</p>
+        : (phase === 'revoked' || phase === 'noaccess') && <p className="auth-field-note">{t.account.ended}</p>}
       {ui.step === 'welcome' ? <div className="auth-actions">
         <SwipeAction label={t.account.signIn} tap disabled={ui.locked || ui.unknown} onAction={() => ui.signIn(!ui.notHere)} />
         {ui.notHere
@@ -259,21 +286,30 @@ export function AccountEntrance({ overlay = false }: { overlay?: boolean }) {
         <button className={`device-choice${ui.notHere ? ' device-choice-lead' : ''}`} disabled={ui.locked || ui.unknown} onClick={ui.openDevice}><span><strong>{t.device.another}</strong><small>{t.device.anotherHint}</small></span><span className="device-choice-go" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h13M13 6l6 6-6 6" /></svg></span></button>
         <button className="auth-text" disabled={ui.locked || ui.unknown} onClick={() => ui.navigate('recover')}>{t.account.recover}</button>
         <p className="auth-invite">{t.account.invitationHint}</p>
-      </div> : <form className="auth-fields" noValidate onSubmit={e => {
+      </div> : ui.step === 'room' && !roomName ? roomProblem ? <div className="auth-actions">
+        <Button variant="primary" disabled={ui.locked || ui.unknown} onClick={() => setPreviewTry(n => n + 1)}>{t.retry}</Button>
+      </div> : null : <form className="auth-fields" noValidate onSubmit={e => {
         e.preventDefault();
         if (ui.step === 'guest' && name.trim()) ui.attempt(async () => { const error = await enter(name.trim()); if (error) { setWordError(error); return; } ui.exit(); });
+        if (ui.step === 'room' && name.trim() && roomSecret) ui.attempt(async () => {
+          const result = await enterRoom(name.trim());
+          if (result && 'invalid' in result) { setPreview({ secret: roomSecret, result }); return; }
+          if (result) { setWordError(result.error); return; }
+          ui.exit();
+        });
         if (ui.step === 'register' && name.trim() && links.invitation) ui.attempt(async () => enroll(await register(links.invitation!, name.trim())));
         if (ui.step === 'recover') {
           if (!links.recovery && (!accountId.trim() || words.some(word => !word || /\s/.test(word)))) { setWordError(t.account.wordsError); return; }
           ui.attempt(async () => enroll(await recover(links.recovery?.accountId ?? accountId.trim(), links.recovery?.proof ?? words.join(' '))));
         }
       }}>
-        {(ui.step === 'register' || ui.step === 'guest') && <label>{t.name}<input maxLength={32} autoComplete="off" value={name} onChange={e => setName(e.target.value)} /></label>}
+        {(ui.step === 'register' || ui.step === 'guest' || ui.step === 'room') && <label>{t.name}<input maxLength={32} autoComplete="off" value={name} onChange={e => { setName(e.target.value); setWordError(''); }} /></label>}
         {ui.step === 'recover' && <>
           {!links.recovery && <><label>{t.account.accountId}<input autoComplete="off" autoCapitalize="none" spellCheck={false} value={accountId} onChange={e => setAccountId(e.target.value)} /></label><RecoveryWords words={words} onChange={next => { setWords(next); setWordError(''); }} onError={setWordError} /></>}
           <p className="auth-field-note">{t.account.replacementWarning}</p>
         </>}
-        <Button variant="primary" type="submit" disabled={ui.locked || ui.unknown || ((ui.step === 'guest' || ui.step === 'register') && !name.trim()) || (ui.step === 'recover' && !links.recovery && (!accountId.trim() || words.some(word => !word)))}>{ui.step === 'guest' ? t.account.guestEnter : ui.step === 'register' ? t.account.register : t.account.replace}</Button>
+        <Button variant="primary" type="submit" disabled={ui.locked || ui.unknown || ((ui.step === 'guest' || ui.step === 'register' || ui.step === 'room') && !name.trim()) || (ui.step === 'recover' && !links.recovery && (!accountId.trim() || words.some(word => !word)))}>{ui.step === 'guest' ? t.account.guestEnter : ui.step === 'room' ? t.privateRooms.enterRoom : ui.step === 'register' ? t.account.register : t.account.replace}</Button>
+        {ui.step === 'room' && <button type="button" className="auth-text" disabled={ui.locked || ui.unknown} onClick={() => ui.attempt(async () => { await authenticate(); ui.completeEntry(); })}>{t.account.signIn}</button>}
       </form>}
       {(ui.error || wordError) && <p className="auth-error" role="alert">{ui.error || wordError}</p>}
       {ui.unknown && <Button onClick={ui.restore} disabled={ui.locked}>{t.account.restore}</Button>}

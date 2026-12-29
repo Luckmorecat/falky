@@ -137,6 +137,79 @@ func (s *Store) Recover(ctx context.Context) error {
 	return syncFile(s.root)
 }
 
+// ErrWipePending reports a room whose attachments cannot all be removed yet:
+// an upload to it is still running, or removing a file failed. Wiping the room
+// again later finishes it.
+var ErrWipePending = errors.New("the room's attachments are not all removed yet")
+
+// WipeRoom removes every attachment of the room roomID, rows and files, as
+// wiping the room does, and runs finish in the transaction that removes the
+// rows. guard runs first, in its own transaction, and its error stops the
+// wipe. Files go through the attachment cleanup, so their bytes stay
+// charged to the quotas until they are gone, and the rows go only after their
+// files. While an upload to the room is running or a file cannot be removed,
+// it fails with ErrWipePending and leaves finish unrun; calling it again
+// finishes the wipe. Nothing is published: the room is gone.
+func (s *Store) WipeRoom(ctx context.Context, roomID string, guard, finish func(context.Context, *sql.Tx) error) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	err := s.db.Write(ctx, func(tx *sql.Tx) error {
+		if err := guard(ctx, tx); err != nil {
+			return err
+		}
+		rows, err := tx.QueryContext(ctx, `SELECT id FROM attachments WHERE room_id=? AND (cleanup=0 AND allocation<>'none' OR state IN ('incoming','ready','posted'))`, roomID)
+		if err != nil {
+			return err
+		}
+		var ids []string
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				_ = rows.Close()
+				return err
+			}
+			// A running upload owns its files until it ends; its row keeps
+			// the wipe pending.
+			if !s.active[id] {
+				ids = append(ids, id)
+			}
+		}
+		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+			return err
+		}
+		for _, id := range ids {
+			if _, err := tx.ExecContext(ctx, `UPDATE attachments SET state=CASE WHEN state IN ('incoming','ready','posted') THEN 'expired' ELSE state END,cleanup=1 WHERE id=?`, id); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	cleanupErr := s.cleanupLocked(ctx)
+	err = s.db.Write(ctx, func(tx *sql.Tx) error {
+		var left bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM attachments WHERE room_id=? AND (cleanup=1 OR state='incoming'))`, roomID).Scan(&left); err != nil {
+			return err
+		}
+		if left {
+			return ErrWipePending
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM attachments WHERE room_id=?`, roomID); err != nil {
+			return err
+		}
+		return finish(ctx, tx)
+	})
+	if errors.Is(err, ErrWipePending) {
+		return errors.Join(err, cleanupErr)
+	}
+	if err == nil && cleanupErr != nil {
+		s.report(cleanupErr)
+	}
+	return err
+}
+
 // Close stops admission and cancels processing. The HTTP owner must also stop
 // request readers so blocked Reads return before shutdown can complete.
 func (s *Store) Close(ctx context.Context) error {
