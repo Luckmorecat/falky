@@ -117,3 +117,45 @@ it('does not return a recovery phrase for pairing with a captured ID if the cook
   });
   await expect(regenerateRecovery()).rejects.toMatchObject({ code: 'stale' });
 });
+
+it('reports a passkey the server no longer accepts at sign-in as a sign-in problem, not an invitation problem', async () => {
+  const { authenticate } = await import('./accounts');
+  vi.stubGlobal('fetch', async (path: string) => {
+    if (path.endsWith('/session')) return Response.json({ visitor: { id: 'owner' }, kind: 'account' });
+    if (path.endsWith('/finish')) return new Response(JSON.stringify({ code: 'invalid_proof', message: 'expired' }), { status: 403 });
+    return Response.json({ id: 'ceremony', expiresAt: '2026-11-11T00:05:00Z', options: { publicKey: { challenge: 'AQ' } } });
+  });
+  vi.stubGlobal('navigator', { credentials: { get: async () => ({ id: 'key', rawId: new Uint8Array([1]).buffer, type: 'public-key', response: { clientDataJSON: new Uint8Array([2]).buffer, authenticatorData: new Uint8Array([3]).buffer, signature: new Uint8Array([4]).buffer, userHandle: null }, getClientExtensionResults: () => ({}) }) } });
+  await expect(authenticate()).rejects.toMatchObject({ code: 'passkey_not_accepted' });
+});
+
+it('signs in immediately when asked and lets the orb celebrate before the new session is adopted', async () => {
+  const { authenticate } = await import('./accounts');
+  const { loadClientCapabilities } = await import('../api/webauthn');
+  const { adoptSession } = await import('./controller');
+  vi.mocked(adoptSession).mockClear();
+  vi.stubGlobal('PublicKeyCredential', { getClientCapabilities: async () => ({ immediateGet: true }) });
+  await loadClientCapabilities();
+  vi.stubGlobal('fetch', async (path: string) => path.endsWith('/begin')
+    ? Response.json({ id: 'ceremony', options: { publicKey: { challenge: 'AQ' } } })
+    : Response.json({ session: { visitor: { id: 'owner' }, kind: 'account' }, recoveryCodes: [] }));
+  const get = vi.fn(async (_input: CredentialRequestOptions) => ({ id: 'key', rawId: new Uint8Array([1]).buffer, type: 'public-key', response: { clientDataJSON: new Uint8Array([2]).buffer, authenticatorData: new Uint8Array([3]).buffer, signature: new Uint8Array([4]).buffer, userHandle: null }, getClientExtensionResults: () => ({}) }));
+  vi.stubGlobal('navigator', { credentials: { get } });
+  const order: string[] = [];
+  vi.mocked(adoptSession).mockImplementationOnce(async () => { order.push('adopt'); });
+  await authenticate(undefined, { immediate: true, beforeAdopt: async () => { order.push('pulse'); throw new Error('animation gone'); } });
+  expect(get.mock.calls[0]![0]).toMatchObject({ uiMode: 'immediate' });
+  expect(order).toEqual(['pulse', 'adopt']);
+});
+
+it('reports a device without a passkey as not_here and sends no finish', async () => {
+  const { authenticate } = await import('./accounts');
+  const { loadClientCapabilities } = await import('../api/webauthn');
+  vi.stubGlobal('PublicKeyCredential', { getClientCapabilities: async () => ({ immediateGet: true }) });
+  await loadClientCapabilities();
+  const request = vi.fn(async () => Response.json({ id: 'ceremony', options: { publicKey: { challenge: 'AQ' } } }));
+  vi.stubGlobal('fetch', request);
+  vi.stubGlobal('navigator', { credentials: { get: async () => { throw new DOMException('none', 'NotAllowedError'); } } });
+  await expect(authenticate(undefined, { immediate: true })).rejects.toMatchObject({ code: 'not_here' });
+  expect(request).toHaveBeenCalledTimes(1);
+});

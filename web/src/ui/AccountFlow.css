@@ -16,6 +16,8 @@
 .auth-invite { font-size: 12px; line-height: 1.6; color: var(--text-3); margin-top: 20px; text-align: center; }
 .auth-fields label { display: flex; flex-direction: column; gap: 10px; font-size: 13px; color: var(--text-2); text-align: left; }
 .auth-fields input, .account-add input { width: 100%; min-width: 0; height: 54px; background: var(--fill); border: 0; border-radius: 27px; padding: 0 20px; font-size: 15px; color: var(--text); }
+/* iOS zooms the page into a field whose text is under 16px, so touch screens get 16px fields. */
+@media (pointer: coarse) { .auth-fields input, .account-add input { font-size: 16px; } }
 
 .auth-field-note { font-size: 12px; line-height: 1.65; color: var(--text-2); }
 .auth-content > .auth-field-note { margin-top: 14px; }
@@ -48,11 +50,51 @@
   .auth-dialog { padding: 26px 20px; border-radius: 32px; }
   .auth-topbar { top: 20px; left: 24px; }
 }
-
-.device-choice { display: flex; align-items: center; gap: 14px; text-align: left; background: var(--fill); padding: 16px 20px; border-radius: 27px; }
+/* The app's fill, mixed opaque here, so the page's dots never show through these rows. */
+.auth-centre { --solid-fill: color-mix(in oklab, var(--solid-base, var(--bg)), var(--wash) 9%); --solid-fill-2: color-mix(in oklab, var(--solid-base, var(--bg)), var(--wash) 17%); }
+[data-theme="light"] .auth-centre { --solid-fill: color-mix(in oklab, var(--solid-base, var(--bg)), var(--wash) 6%); --solid-fill-2: color-mix(in oklab, var(--solid-base, var(--bg)), var(--wash) 12%); }
+.auth-dialog { --solid-base: var(--surface); }
+/* "Use another device": the old fill row, with a small round arrow at the end that steps forward under the pointer. */
+.device-choice { display: flex; align-items: center; gap: 14px; text-align: left; background: var(--solid-fill); padding: 14px 14px 14px 20px; border-radius: calc(27px * var(--corner));
+  transition: transform 140ms var(--ease-out), background-color 160ms ease; }
+.device-choice:active:not([disabled]) { transform: scale(.98); }
+.device-choice[disabled] { opacity: .45; cursor: default; }
+[data-theme="light"] .device-choice { box-shadow: none; }
 .device-choice > span:first-child { flex: 1; }
 .device-choice strong { display: block; font-size: 14px; font-weight: 500; }
 .device-choice small { display: block; margin-top: 5px; color: var(--text-2); font-size: 12px; line-height: 1.5; }
+.device-choice-go { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: var(--round); background: var(--raised-2); color: var(--text); box-shadow: var(--relief), var(--lift); }
+[data-theme="light"] .device-choice-go { background: var(--surface); }
+.device-choice-go svg { width: 16px; height: 16px; transition: transform 200ms var(--ease-out); }
+@media (hover:hover) and (pointer:fine) {
+  .device-choice:not([disabled]):hover { background: var(--solid-fill-2); }
+  .device-choice:not([disabled]):hover .device-choice-go svg { transform: translateX(2px); }
+}
+@media (prefers-contrast: more) { .device-choice-go { box-shadow: inset 0 0 0 1px var(--text-3); } }
 
 .auth-back { display: inline-flex; align-items: center; gap: 6px; }
 .auth-back .i { width: 16px; height: 16px; }
+
+/* The swipe takes the place of the old primary button: the same width, a thumb-sized height, the orb's own blue. */
+.auth-actions > .swipe { margin: 0; }
+
+/* No passkey on this device: a calm note with a way on, never an alarm. The button sits 8px in, so the corner is its own plus 8px. */
+.auth-note { display: flex; flex-direction: column; gap: 12px; padding: 14px 8px 8px; background: var(--solid-fill); border-radius: calc(23px * var(--corner) + 8px); text-align: center; }
+.auth-note p { padding: 0 10px; font-size: 13px; line-height: 1.55; color: var(--text-2); text-wrap: pretty; }
+.auth-note .btn2 { width: 100%; height: 46px; border-radius: calc(23px * var(--corner)); font-weight: 500; }
+[data-theme="light"] .auth-note .btn2 { background: var(--surface); }
+/* When this device has no key, "another device" becomes the way forward: its arrow takes the orb's blue. */
+.device-choice-lead .device-choice-go { background: linear-gradient(160deg, oklch(0.74 0.13 245), oklch(0.6 0.17 258)); color: #fff; }
+[data-theme="light"] .device-choice-lead .device-choice-go { background: linear-gradient(160deg, oklch(0.68 0.15 248), oklch(0.55 0.19 260)); }
+
+/* The live orb: it breathes while the passkey prompt is open. Fewer effects keep it still, with a steady glow. */
+.auth-orb-live { display: block; width: 72px; }
+.auth-busy .auth-orb-live .orb { width: 100%; animation: auth-breathe 3.2s ease-in-out infinite; }
+@keyframes auth-breathe {
+  0%, 100% { transform: scale(1); filter: brightness(1) drop-shadow(0 0 0 transparent); }
+  50% { transform: scale(1.07); filter: brightness(1.14) drop-shadow(0 0 14px oklch(from var(--bright) l c h / .55)); }
+}
+.reduced .auth-busy .auth-orb-live .orb { filter: brightness(1.1) drop-shadow(0 0 12px oklch(from var(--bright) l c h / .45)); }
+@media (prefers-reduced-motion: reduce) {
+  .auth-busy .auth-orb-live .orb { filter: brightness(1.1) drop-shadow(0 0 12px oklch(from var(--bright) l c h / .45)); }
+}
