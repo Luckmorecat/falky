@@ -16,5 +16,8 @@
 }
 
 @media (max-width: 1000px) {
-  :root { --dock-space: calc(var(--edge) + 110px); }
+  :root { --dock-space: calc(var(--edge) + 88px); }
+  :root:has(.dock-move) { --dock-space: calc(var(--edge) + 152px); }
+  /* Beside the home indicator, under the dock. */
+  .build-version { bottom: 8px; }
 }

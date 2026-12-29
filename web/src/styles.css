@@ -61,6 +61,8 @@
 /* Every corner has the orbs' shape: 2^1.77 is SQUIRCLE_N in fx/squircle.ts, so a square at --round is exactly an orb. */
 *, *::before, *::after { corner-shape: superellipse(1.77); }
 html, body { height: 100%; }
+/* The page is an app, not a document: no grey flash on a tap, no text inflation on turning the phone, no pull-to-refresh behind the chat. */
+html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; overscroll-behavior: none; }
 body {
   background: var(--bg);
   color: var(--text);
@@ -73,7 +75,9 @@ button { background: none; border: 0; cursor: pointer; -webkit-tap-highlight-col
 /* Taps act at once and two quick taps don't zoom; a long press doesn't select a button's label.
    Gesture surfaces keep their own touch-action, and touch-action never widens an ancestor's none. */
 button, a, label, summary, [role="button"] { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
-button { -webkit-user-select: none; user-select: none; }
+button, [role="button"], summary { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+/* Safari zooms into any field under 16px and never zooms back out. A floor under every field's own size, hence the weight. */
+@media (pointer: coarse) { input, textarea, select { font-size: max(16px, 1em) !important; } }
 /* Onest leaves more room above its letters than below, so a centred line looks high. Centre the capitals instead:
    a block button trims its own text, and a flex one trims the label it wraps in `.tx`. */
 button, .tx { text-box: trim-both cap alphabetic; }
@@ -93,7 +97,8 @@ button, .tx { text-box: trim-both cap alphabetic; }
 .mark { font-size: 21px; font-weight: 500; letter-spacing: -.02em; }
 
 @media (max-width: 1000px) {
-  :root { --edge: max(14px, env(safe-area-inset-bottom)); }
+  /* Room under the dock for the build version, or the home indicator where there is one. */
+  :root { --edge: max(34px, calc(env(safe-area-inset-bottom) + 8px)); }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -66,8 +66,8 @@
 }
 
 @media (max-width: 1000px) {
-  .float-top { --notice-top: 72px; }
-  .room-screen ~ .float-top:is(.has-persistent-toast, [data-overflowing]) { --notice-top: 80px; }
+  .float-top { --notice-top: calc(max(18px, env(safe-area-inset-top)) + 54px); }
+  .room-screen ~ .float-top:is(.has-persistent-toast, [data-overflowing]) { --notice-top: calc(max(18px, env(safe-area-inset-top)) + 62px); }
 }
 
 @supports not (corner-shape: superellipse(2)) {

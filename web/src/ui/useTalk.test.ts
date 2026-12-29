@@ -26,6 +26,10 @@ function TestDock() { return createElement(Dock, { room: null, holdToTalk: useTa
 let root: ReturnType<typeof createRoot>;
 beforeEach(async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  // The dock asks whether it is on a phone; jsdom has no matchMedia.
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: false, media: query, addEventListener() {}, removeEventListener() {},
+  }));
   vi.useFakeTimers();
   vi.clearAllMocks();
   document.body.innerHTML = '<div id="test"></div>';
