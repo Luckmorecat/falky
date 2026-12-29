@@ -16,7 +16,7 @@ import { callCameraInUse } from './callCameraInUse';
 import { Icon, type IconName } from './Icon';
 import { IconButton } from './IconButton';
 import { Orb } from './Orb';
-import { Segmented } from './Segmented';
+import { Segmented, SegmentedButtons } from './Segmented';
 import { Toggle } from './Toggle';
 import { AccountPanel } from './AccountPanel';
 import { AdminPanel } from './AdminPanel';
@@ -186,11 +186,7 @@ function SharePanel() {
       <SettingsGroup title={t.sharePreset} note={sharing ? t.shareNextTime : t.sharePresetHint[preset ?? 'custom']}>
         <div className="setrow">
           <span className="visually-hidden">{t.sharePreset}</span>
-          <div className="seg" role="group" aria-label={t.sharePreset}>
-            {(Object.keys(SHARE_PRESETS) as SharePreset[]).map((p) => (
-              <button key={p} type="button" aria-pressed={preset === p} onClick={() => updateSettings(SHARE_PRESETS[p])}>{t.sharePresets[p]}</button>
-            ))}
-          </div>
+          <SegmentedButtons label={t.sharePreset} value={preset} options={(Object.keys(SHARE_PRESETS) as SharePreset[]).map((p) => [p, t.sharePresets[p]] as const)} onChange={(p) => updateSettings(SHARE_PRESETS[p])} />
         </div>
         <SettingToggle flag="shareAudio" label={t.shareAudio} />
       </SettingsGroup>
@@ -206,9 +202,7 @@ function SharePanel() {
               {t.shareBitrate}
               <b>{Number(settings.shareMbps) ? t.shareBitrateFixed(settings.shareMbps) : t.shareBitrateAuto(String(Math.round(shareBitrate(settings) / 100_000) / 10))}</b>
             </span>
-            <div className="seg fit" role="group" aria-label={t.shareBitrate}>
-              {SHARE_BITRATE_PRESETS.map((v, i) => <button key={v} type="button" aria-pressed={v === settings.shareMbps} onClick={() => updateSettings({ shareMbps: v })}>{t.shareBitratePresets[i]}</button>)}
-            </div>
+            <SegmentedButtons fit label={t.shareBitrate} value={SHARE_BITRATE_PRESETS.find((v) => v === settings.shareMbps)} options={SHARE_BITRATE_PRESETS.map((v, i) => [v, t.shareBitratePresets[i] ?? v] as const)} onChange={(shareMbps) => updateSettings({ shareMbps })} />
             <input type="range" style={{ '--at': `${(Number(settings.shareMbps) / SHARE_BITRATE_MAX) * 100}%` } as React.CSSProperties} aria-label={t.shareBitrate} min="0" max={SHARE_BITRATE_MAX} step="1" value={settings.shareMbps} onChange={(e) => updateSettings({ shareMbps: e.target.value })} />
           </div>
         </div>
@@ -322,9 +316,7 @@ function GeneralPanel({ active }: { active: boolean }) {
         <div className="setrow">
           <span>{t.orbLook}</span>
           <AvatarStage />
-          <div className="seg" role="group" aria-label={t.orbLook}>
-            {([['flat', t.orbLookFlat], ['volume', t.orbLookVolume]] as const).map(([v, label]) => <button key={v} type="button" aria-pressed={settings.orbLight === v} onClick={() => updateSettings({ orbLight: v })}>{label}</button>)}
-          </div>
+          <SegmentedButtons label={t.orbLook} value={settings.orbLight} options={[['flat', t.orbLookFlat], ['volume', t.orbLookVolume]]} onChange={(orbLight) => updateSettings({ orbLight })} />
         </div>
       </SettingsGroup>
       <SettingsGroup title={t.groupMotion} note={t.liveBackgroundHint}>
