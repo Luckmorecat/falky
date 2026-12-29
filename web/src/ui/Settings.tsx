@@ -2,11 +2,13 @@ import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, us
 import { enableNotifications, rename, setVisitorColour, updateSettings, voice } from '../app/controller';
 import type { Settings as SettingsValues } from '../app/prefs';
 import { shortcuts, shortcutsRevision, subscribeShortcuts } from '../app/shortcuts';
+import { isAdmin } from '../app/admin';
 import { useApp } from '../app/store';
 import { PALETTE_NAMES, paletteStyle, type PaletteName } from '../fx/palette';
 import { onTick } from '../fx/ticker';
 import { t } from '../strings';
 import type { MicTest } from '../voice/meter';
+import { microphoneGain } from '../voice/micGain';
 import { canChooseSpeaker, enumerateDevices, watchDevices, refreshDevices, startMicTest, playSound, notificationsAvailable } from '@falky/browser';
 import { canUseCamera } from '../voice/camera';
 import { canShareScreen, SHARE_BITRATE_MAX, SHARE_BITRATE_PRESETS, shareBitrate, supportedShareCodecs, type ShareCodec } from '../voice/share';
@@ -15,9 +17,10 @@ import { callCameraInUse } from './callCameraInUse';
 import { Icon, type IconName } from './Icon';
 import { IconButton } from './IconButton';
 import { Orb } from './Orb';
-import { Segmented } from './Segmented';
+import { Segmented, SegmentedButtons } from './Segmented';
 import { Toggle } from './Toggle';
 import { AccountPanel } from './AccountPanel';
+import { AdminPanel } from './AdminPanel';
 import { useAccountUI } from './AccountFlow';
 import { useMediaQuery } from './useMediaQuery';
 import { AvatarStage, CameraPreview, KeyBinding, MotionStage, PlaySample, SettingsGroup, ThemePicker } from './SettingsParts';
@@ -48,53 +51,77 @@ function SettingToggle({ flag, label }: { flag: Flag; label: ReactNode }) {
   return <Toggle label={label} checked={on} data-cue-always={flag === 'uiSounds' ? '' : undefined} onChange={(checked) => updateSettings({ [flag]: checked })} />;
 }
 
-/** How loud the microphone is: in voice, what goes out; otherwise a test on request. */
+/** The meter follows local playback during a test and outgoing audio otherwise. */
 function MicLevel({ open }: { open: boolean }) {
   const settings = useApp((s) => s.settings);
   const selfId = useApp((s) => s.voice.people.find((p) => p.local)?.id);
-  const inVoice = useApp((s) => s.voice.status === 'connected');
+  const status = useApp((s) => s.voice.status);
+  const roomId = useApp((s) => s.voice.roomId);
+  const inVoice = status === 'connected';
   const muted = useApp((s) => s.voice.muted);
   const [testing, setTesting] = useState(false);
   const [error, setError] = useState('');
   const test = useRef<MicTest | null>(null);
   const fill = useRef<HTMLDivElement>(null);
-  const { micId, echoCancellation, noiseSuppression, autoGain } = settings;
+  const { micId, speakerId, echoCancellation, noiseSuppression, autoGain, micVolume } = settings;
+  const running = testing && open && status !== 'joining';
+  const ready = useRef<Promise<void>>(Promise.resolve());
+  const gain = useRef(1);
+  gain.current = microphoneGain(autoGain, micVolume);
 
   useEffect(() => {
-    if (!open || inVoice) setTesting(false);
-  }, [open, inVoice]);
+    if (!open || status === 'joining') setTesting(false);
+  }, [open, status]);
+
+  useEffect(() => { setTesting(false); }, [roomId]);
 
   useEffect(() => {
-    if (!testing) return;
-    let cancelled = false;
-    setError('');
-    startMicTest({ deviceId: micId || undefined, echoCancellation, noiseSuppression, autoGainControl: autoGain }).then(
-      (started) => {
-        if (cancelled) started.stop();
-        else {
-          test.current = started;
-          // Device names appear once the browser has been allowed the microphone.
-          refreshDevices();
-        }
-      },
-      (err: Error) => {
-        if (cancelled) return;
-        setTesting(false);
-        setError(err.name === 'NotFoundError' ? t.voiceProblems.mic_missing.title : t.voiceProblems.mic_denied.title);
-      },
-    );
+    if (!running) return;
+    const mute = voice.suspendMicForTest();
+    ready.current = mute.ready;
     return () => {
-      cancelled = true;
       test.current?.stop();
       test.current = null;
+      mute.release();
     };
-  }, [testing, micId, echoCancellation, noiseSuppression, autoGain]);
+  }, [running, roomId]);
+
+  useEffect(() => {
+    if (!running) return;
+    const abort = new AbortController();
+    let started: MicTest | undefined;
+    setError('');
+    void ready.current.then(async () => {
+      abort.signal.throwIfAborted();
+      started = await startMicTest(
+        { deviceId: micId || undefined, echoCancellation, noiseSuppression, autoGainControl: autoGain },
+        { gain: gain.current, sinkId: speakerId, signal: abort.signal },
+      );
+      if (abort.signal.aborted) started.stop();
+      else {
+        started.setGain(gain.current);
+        test.current = started;
+        refreshDevices();
+      }
+    }).catch((err: Error) => {
+      if (abort.signal.aborted) return;
+      setTesting(false);
+      setError(err.name === 'NotFoundError' ? t.voiceProblems.mic_missing.title : err.name === 'NotAllowedError' ? t.voiceProblems.mic_denied.title : t.micTestFailed);
+    });
+    return () => {
+      abort.abort();
+      started?.stop();
+      if (test.current === started) test.current = null;
+    };
+  }, [running, roomId, micId, speakerId, echoCancellation, noiseSuppression, autoGain]);
+
+  useEffect(() => { test.current?.setGain(gain.current); }, [autoGain, micVolume]);
 
   useEffect(() => {
     if (!open) return;
     let shown = 0;
     return onTick((_time, dt) => {
-      const target = inVoice ? (selfId && !muted ? voice.level(selfId) : 0) : (test.current?.level() ?? 0);
+      const target = test.current ? test.current.level() : inVoice && selfId && !muted ? voice.level(selfId) : 0;
       shown += (target - shown) * (1 - Math.exp(-dt * (target > shown ? 30 : 7)));
       if (fill.current) fill.current.style.transform = `scaleX(${shown.toFixed(3)})`;
     });
@@ -104,9 +131,9 @@ function MicLevel({ open }: { open: boolean }) {
     <div className="setrow mic-level">
       <span>{t.micLevel}</span>
       <div className="meter" aria-hidden="true"><div ref={fill} /></div>
-      {inVoice ? muted && <span className="set-note">{t.micMutedHint}</span> : (
-        <Button onClick={() => setTesting(!testing)}>{testing ? t.micTestStop : t.micTest}</Button>
-      )}
+      {inVoice && muted && !running && <span className="set-note">{t.micMutedHint}</span>}
+      <Button disabled={status === 'joining'} aria-pressed={running} onClick={() => setTesting(!testing)}>{running ? t.micTestStop : t.micTest}</Button>
+      <span className="set-note" role={running ? 'status' : undefined}>{running ? `${t.micTestActive}${roomId ? ` ${t.micTestMuted}` : ''}` : t.micTestHint}</span>
       {error && <span className="field-err" role="alert">{error}</span>}
     </div>
   );
@@ -125,7 +152,7 @@ function DeviceSelect({ label, value, devices, onChange }: { label: string; valu
 }
 
 function VoicePanel({ active }: { active: boolean }) {
-  const { micId, awayMute, awayMinutes } = useApp((s) => s.settings);
+  const { micId, autoGain, micVolume, awayMute, awayMinutes } = useApp((s) => s.settings);
   const mics = useDevices('audioinput', active);
   return (
     <div className="set-stack">
@@ -137,6 +164,10 @@ function VoicePanel({ active }: { active: boolean }) {
         <SettingToggle flag="noiseSuppression" label={t.noiseSuppression} />
         <SettingToggle flag="echoCancellation" label={t.echoCancellation} />
         <SettingToggle flag="autoGain" label={t.autoGain} />
+        <label className="setrow">
+          <span className="set-head">{t.micVolume}<b>{micVolume}%</b></span>
+          <input type="range" aria-label={t.micVolume} aria-valuetext={`${micVolume}%`} min="0" max="200" step="1" value={micVolume} disabled={autoGain} style={{ '--at': `${micVolume / 2}%` } as React.CSSProperties} onChange={(e) => updateSettings({ micVolume: Number(e.target.value) })} />
+        </label>
       </SettingsGroup>
       <SettingsGroup title={t.groupBehaviour}>
         <SettingToggle flag="pushToTalk" label={t.pushToTalk(shortcuts.pushToTalk.label)} />
@@ -184,11 +215,7 @@ function SharePanel() {
       <SettingsGroup title={t.sharePreset} note={sharing ? t.shareNextTime : t.sharePresetHint[preset ?? 'custom']}>
         <div className="setrow">
           <span className="visually-hidden">{t.sharePreset}</span>
-          <div className="seg" role="group" aria-label={t.sharePreset}>
-            {(Object.keys(SHARE_PRESETS) as SharePreset[]).map((p) => (
-              <button key={p} type="button" aria-pressed={preset === p} onClick={() => updateSettings(SHARE_PRESETS[p])}>{t.sharePresets[p]}</button>
-            ))}
-          </div>
+          <SegmentedButtons label={t.sharePreset} value={preset} options={(Object.keys(SHARE_PRESETS) as SharePreset[]).map((p) => [p, t.sharePresets[p]] as const)} onChange={(p) => updateSettings(SHARE_PRESETS[p])} />
         </div>
         <SettingToggle flag="shareAudio" label={t.shareAudio} />
       </SettingsGroup>
@@ -204,9 +231,7 @@ function SharePanel() {
               {t.shareBitrate}
               <b>{Number(settings.shareMbps) ? t.shareBitrateFixed(settings.shareMbps) : t.shareBitrateAuto(String(Math.round(shareBitrate(settings) / 100_000) / 10))}</b>
             </span>
-            <div className="seg fit" role="group" aria-label={t.shareBitrate}>
-              {SHARE_BITRATE_PRESETS.map((v, i) => <button key={v} type="button" aria-pressed={v === settings.shareMbps} onClick={() => updateSettings({ shareMbps: v })}>{t.shareBitratePresets[i]}</button>)}
-            </div>
+            <SegmentedButtons fit label={t.shareBitrate} value={SHARE_BITRATE_PRESETS.find((v) => v === settings.shareMbps)} options={SHARE_BITRATE_PRESETS.map((v, i) => [v, t.shareBitratePresets[i] ?? v] as const)} onChange={(shareMbps) => updateSettings({ shareMbps })} />
             <input type="range" style={{ '--at': `${(Number(settings.shareMbps) / SHARE_BITRATE_MAX) * 100}%` } as React.CSSProperties} aria-label={t.shareBitrate} min="0" max={SHARE_BITRATE_MAX} step="1" value={settings.shareMbps} onChange={(e) => updateSettings({ shareMbps: e.target.value })} />
           </div>
         </div>
@@ -320,9 +345,7 @@ function GeneralPanel({ active }: { active: boolean }) {
         <div className="setrow">
           <span>{t.orbLook}</span>
           <AvatarStage />
-          <div className="seg" role="group" aria-label={t.orbLook}>
-            {([['flat', t.orbLookFlat], ['volume', t.orbLookVolume]] as const).map(([v, label]) => <button key={v} type="button" aria-pressed={settings.orbLight === v} onClick={() => updateSettings({ orbLight: v })}>{label}</button>)}
-          </div>
+          <SegmentedButtons label={t.orbLook} value={settings.orbLight} options={[['flat', t.orbLookFlat], ['volume', t.orbLookVolume]]} onChange={(orbLight) => updateSettings({ orbLight })} />
         </div>
       </SettingsGroup>
       <SettingsGroup title={t.groupMotion} note={t.liveBackgroundHint}>
@@ -368,7 +391,7 @@ function SoundPanel({ active }: { active: boolean }) {
   );
 }
 
-type Tab = 'general' | 'voice' | 'sound' | 'video' | 'share' | 'profile' | 'account' | 'keys';
+type Tab = 'general' | 'voice' | 'sound' | 'video' | 'share' | 'profile' | 'account' | 'admin' | 'keys';
 
 /** Everything a person can change, in one window with its parts down the side. */
 export function Settings({ open, onClose }: { open: boolean; onClose(): void }) {
@@ -384,6 +407,8 @@ export function Settings({ open, onClose }: { open: boolean; onClose(): void }) 
   const showShare = !useMediaQuery('(max-width: 560px)') && canShareScreen;
   const showKeys = !useMediaQuery('(hover: none)');
   const narrow = useMediaQuery('(max-width: 760px)');
+  const admin = useApp(isAdmin);
+  const adminOwner = useApp(s => s.accountSession?.visitor.id);
   const tabs: readonly (readonly [Tab, string, IconName])[] = [
     ['general', t.tabGeneral, 'sliders'],
     ['voice', t.sectionVoice, 'mic'],
@@ -392,6 +417,7 @@ export function Settings({ open, onClose }: { open: boolean; onClose(): void }) 
     ...(showShare ? [['share', t.sectionShare, 'screen'] as const] : []),
     ['profile', t.sectionProfile, 'person'],
     ['account', t.account.account, 'key'],
+    ...(admin ? [['admin', t.admin.tab, 'lock'] as const] : []),
     ...(showKeys ? [['keys', t.tabKeys, 'keyboard'] as const] : []),
   ];
   const [chosen, setChosen] = useState<Tab>('general');
@@ -400,11 +426,15 @@ export function Settings({ open, onClose }: { open: boolean; onClose(): void }) 
 
   const tabButton = (id: Tab) => tabList.current?.querySelector<HTMLButtonElement>(`#set-tab-${id}`);
 
+  // On a phone the tabs scroll sideways: keep the chosen one in the middle, so no tab opens cut in half.
+
+  const centreTab = (b: HTMLElement | null | undefined) => { const list = tabList.current; if (!b || !list || list.scrollWidth <= list.clientWidth) return; const x = b.getBoundingClientRect().left - list.getBoundingClientRect().left + list.scrollLeft; list.scrollLeft = x - (list.clientWidth - b.offsetWidth) / 2; };
+
   useEffect(() => {
     const el = dialog.current!;
     if (open && !el.open) {
       el.showModal();
-      tabButton(tab)?.focus();
+      const b = tabButton(tab); b?.focus({ preventScroll: true }); centreTab(b);
     } else if (!open && el.open) el.close();
     // The tab is read only at the moment of opening.
   }, [open]);
@@ -414,7 +444,7 @@ export function Settings({ open, onClose }: { open: boolean; onClose(): void }) 
   }, [accountUI.deviceOpen, scanReturn]);
 
   useEffect(() => {
-    tabButton(tab)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    centreTab(tabButton(tab));
   }, [tab]);
 
   const onTabKey = (e: ReactKeyboardEvent) => {
@@ -466,6 +496,7 @@ export function Settings({ open, onClose }: { open: boolean; onClose(): void }) 
         {showShare && panel('share', <SharePanel />)}
         {panel('profile', <ProfilePanel />)}
         {panel('account', <AccountPanel active={open && tab === 'account' && !accountUI.entryOpen} onScan={() => { setScanReturn('away'); accountUI.openScanner(); }} scanFocusRequested={scanReturn === 'pending' && open && !accountUI.deviceOpen && tab === 'account'} onScanFocused={() => setScanReturn('idle')} />)}
+        {admin && panel('admin', <AdminPanel key={adminOwner} active={open && tab === 'admin' && !accountUI.entryOpen} />)}
         {showKeys && panel('keys', <KeysPanel />)}
       </div>
     </dialog>

@@ -15,4 +15,4 @@ After the wave's non-paused parallel chunks return—and again once any paused c
 - on conflict, resolve within the brief, stage, and clear cherry-pick state without committing (`git cherry-pick --quit`) so no `CHERRY_PICK_HEAD` or sequencer state remains;
 - verify the combined result green, then force-remove the integrated worktrees (`git worktree remove --force`), any unmerged WIP branches (`git branch -D`), and their resource instances, keeping those of paused chunks.
 
-Once integrated and removed, route any review fixes, repairs, or rework for those chunks to a fresh worker in the current checkout. If a later wave also needs parallel worktrees, run step 5 (review and commit) first so the tree is clean again.
+Once integrated and removed, route any fixes, repairs, or rework for those chunks to a fresh worker in the current checkout. If a later wave also needs parallel worktrees, run step 5 (reconcile and commit) first so the tree is clean again.

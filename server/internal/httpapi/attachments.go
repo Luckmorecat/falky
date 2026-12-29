@@ -70,6 +70,21 @@ func (a attachmentHandlers) authorize(w http.ResponseWriter, r *http.Request, v 
 	return true
 }
 
+// authorizeRecord is authorize for an attachment the request names by its
+// ID: one in a room the visitor may not see answers as an unknown attachment.
+func (a attachmentHandlers) authorizeRecord(w http.ResponseWriter, r *http.Request, v identity.Visitor, roomID string, action rooms.Action) bool {
+	err := a.rooms.Authorize(r.Context(), v, roomID, action)
+	if errors.Is(err, rooms.ErrNotFound) {
+		a.failure(w, r, attachments.ErrNotFound)
+		return false
+	}
+	if err != nil {
+		a.errs.internal(w, r, err)
+		return false
+	}
+	return true
+}
+
 func (a attachmentHandlers) available(w http.ResponseWriter) bool {
 	if a.store == nil {
 		writeError(w, 503, "attachment_unavailable", "attachments are unavailable")
@@ -233,7 +248,7 @@ func (a attachmentHandlers) record(w http.ResponseWriter, r *http.Request) (iden
 		a.failure(w, r, err)
 		return v, m, false
 	}
-	return v, m, a.authorize(w, r, v, m.RoomID, rooms.ReadMessages)
+	return v, m, a.authorizeRecord(w, r, v, m.RoomID, rooms.ReadMessages)
 }
 
 func (a attachmentHandlers) status(w http.ResponseWriter, r *http.Request) {
@@ -254,7 +269,7 @@ func (a attachmentHandlers) cancel(w http.ResponseWriter, r *http.Request) {
 		a.failure(w, r, err)
 		return
 	}
-	if !a.authorize(w, r, v, m.RoomID, rooms.PostMessage) {
+	if !a.authorizeRecord(w, r, v, m.RoomID, rooms.PostMessage) {
 		return
 	}
 	if err := a.store.Cancel(r.Context(), v.ID, m.ID); err != nil {

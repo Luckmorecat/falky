@@ -271,7 +271,7 @@ func TestPasskeyLastUseMigrationTakesEachPasskeysLatestRecordedUse(t *testing.T)
 		t.Fatal(err)
 	}
 	for _, entry := range entries {
-		if entry.Name() >= "0019" {
+		if entry.Name() >= "0027" {
 			continue
 		}
 		body, err := fs.ReadFile(identity.Migrations(), entry.Name())

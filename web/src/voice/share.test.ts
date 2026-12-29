@@ -72,6 +72,12 @@ describe('shareOptions', () => {
     expect(shareOptions({ ...base, shareFocus: 'detail' }, false).publish.degradationPreference).toBe('maintain-resolution');
   });
 
+  it('keeps the call itself out of shared sound', () => {
+    const { capture } = shareOptions(base, false);
+    expect(capture.audio).toEqual({ restrictOwnAudio: true });
+    expect(capture.systemAudio).toBe('include');
+  });
+
   it('leaves system sound out when sound is off', () => {
     const { capture } = shareOptions({ ...base, shareAudio: false }, false);
     expect(capture.audio).toBe(false);

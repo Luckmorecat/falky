@@ -258,6 +258,15 @@ func TestTheClientCreatesAndRenamesRooms(t *testing.T) {
 	}
 }
 
+func TestWipingARoomIsUnavailableWithoutWipes(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "admin.sock")
+	serve(t, listen(t, path), newDeps(t))
+	err := admin.NewClient(path).WipeRoom(t.Context(), "01JBX7A2K9D4F6H8M0P3R5T7VW")
+	if err == nil || !strings.Contains(err.Error(), "wiping rooms is unavailable") {
+		t.Errorf("WipeRoom without Wipes = %v, want it unavailable", err)
+	}
+}
+
 func TestTheClientReportsWhyARoomChangeIsRefused(t *testing.T) {
 	deps := newDeps(t)
 	path := filepath.Join(t.TempDir(), "admin.sock")
@@ -466,5 +475,134 @@ func TestOperatorRecoveryIssuePreservesAccessAndDisableRejectsIt(t *testing.T) {
 	}
 	if _, err := c.IssueRecovery(t.Context(), accounts[0].ID); err == nil {
 		t.Fatal("disabled account received recovery link")
+	}
+}
+
+func TestOperatorGrantsAndRevokesTheAdminFlagOverOwnerSocket(t *testing.T) {
+	deps := newDeps(t)
+	path := filepath.Join(t.TempDir(), "admin.sock")
+	serve(t, listen(t, path), deps)
+	invite, err := deps.Identity.CreateInvitation(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ceremony, err := deps.Identity.BeginRegistration(t.Context(), identity.RegistrationInput{Invitation: invite.Token, Name: "Alice", BrowserContext: "browser"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	account, err := deps.Identity.FinishRegistration(t.Context(), ceremony.ID, "browser", passkeytest.New(t).Registration(t, ceremony.Creation, "https://falky.example"), "Laptop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := account.Session.Visitor.ID
+	c := admin.NewClient(path)
+	admins := func() []bool {
+		t.Helper()
+		accounts, err := c.Accounts(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var flags []bool
+		for _, a := range accounts {
+			flags = append(flags, a.Admin)
+		}
+		return flags
+	}
+	if got := admins(); !slices.Equal(got, []bool{false}) {
+		t.Fatalf("admin flags = %v, want a new account without it", got)
+	}
+	if err := c.GrantAdmin(t.Context(), id); err != nil {
+		t.Fatal(err)
+	}
+	if got := admins(); !slices.Equal(got, []bool{true}) {
+		t.Fatalf("admin flags after grant = %v, want it", got)
+	}
+	if err := c.GrantAdmin(t.Context(), id); err != nil {
+		t.Errorf("granting again = %v, want success", err)
+	}
+	if err := c.RevokeAdmin(t.Context(), id); err != nil {
+		t.Fatal(err)
+	}
+	if got := admins(); !slices.Equal(got, []bool{false}) {
+		t.Fatalf("admin flags after revoke = %v, want none", got)
+	}
+	for name, change := range map[string]func(context.Context, string) error{"grant": c.GrantAdmin, "revoke": c.RevokeAdmin} {
+		if err := change(t.Context(), "no-such-account"); err == nil || !strings.Contains(err.Error(), `no account has the ID "no-such-account"`) {
+			t.Errorf("%s for an unknown account = %v, want it named as unknown", name, err)
+		}
+	}
+	if err := c.DisableAccount(t.Context(), id); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.GrantAdmin(t.Context(), id); err == nil || !strings.Contains(err.Error(), "is disabled") {
+		t.Errorf("grant to a disabled account = %v, want a refusal saying it is disabled", err)
+	}
+}
+
+func TestOperatorGrantsAndRevokesOverseerOverOwnerSocket(t *testing.T) {
+	deps := newDeps(t)
+	var logs strings.Builder
+	deps.Logger = platform.NewLogger(&logs, 0)
+	path := filepath.Join(t.TempDir(), "admin.sock")
+	serve(t, listen(t, path), deps)
+	invite, err := deps.Identity.CreateInvitation(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ceremony, err := deps.Identity.BeginRegistration(t.Context(), identity.RegistrationInput{Invitation: invite.Token, Name: "Alice", BrowserContext: "browser"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	account, err := deps.Identity.FinishRegistration(t.Context(), ceremony.ID, "browser", passkeytest.New(t).Registration(t, ceremony.Creation, "https://falky.example"), "Laptop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := account.Session.Visitor.ID
+	c := admin.NewClient(path)
+	listed := func() identity.AccountInfo {
+		t.Helper()
+		accounts, err := c.Accounts(t.Context())
+		if err != nil || len(accounts) != 1 {
+			t.Fatalf("accounts = %+v, %v", accounts, err)
+		}
+		return accounts[0]
+	}
+	if got := listed(); got.Overseer || got.Admin {
+		t.Fatalf("a new account = %+v, want neither an overseer nor an admin", got)
+	}
+	for range 2 {
+		if err := c.GrantOverseer(t.Context(), id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := listed(); !got.Overseer || !got.Admin || !slices.Equal(got.Grants, []string{"overseer"}) {
+		t.Fatalf("after granting overseer = %+v, want an overseer, so an admin too, holding only the overseer grant", got)
+	}
+	if err := c.RevokeOverseer(t.Context(), id); err != nil {
+		t.Fatal(err)
+	}
+	if got := listed(); got.Overseer || got.Admin || len(got.Grants) != 0 {
+		t.Fatalf("after revoking overseer = %+v, want no grants", got)
+	}
+	for name, change := range map[string]func(context.Context, string) error{"grant": c.GrantOverseer, "revoke": c.RevokeOverseer} {
+		if err := change(t.Context(), "no-such-account"); err == nil || !strings.Contains(err.Error(), `no account has the ID "no-such-account"`) {
+			t.Errorf("%s for an unknown account = %v, want it named as unknown", name, err)
+		}
+	}
+	if err := c.DisableAccount(t.Context(), id); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.GrantOverseer(t.Context(), id); err == nil || !strings.Contains(err.Error(), "is disabled and cannot be an overseer") {
+		t.Errorf("grant to a disabled account = %v, want a refusal saying it is disabled", err)
+	}
+	if err := c.RevokeOverseer(t.Context(), id); err != nil {
+		t.Fatal(err)
+	}
+	// Granting or revoking again changes nothing and is not logged.
+	got := logs.String()
+	for want, n := range map[string]int{`"msg":"overseer granted"`: 1, `"msg":"overseer revoked"`: 1, `"account":"` + id + `"`: 2, `"by":"operator"`: 2} {
+		if strings.Count(got, want) != n {
+			t.Errorf("logs hold %d of %s, want %d:\n%s", strings.Count(got, want), want, n, got)
+		}
 	}
 }

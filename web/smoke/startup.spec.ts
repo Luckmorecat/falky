@@ -32,21 +32,30 @@ test('keeps background programs through empty and same-size source updates', asy
   await page.getByRole('button', { name: 'Join', exact: true }).click();
   await expect(page.locator('.grid .orb')).toHaveCount(1);
   await expect(field).toHaveAttribute('data-program-builds', '2');
-  const next = await page.request.post(`${app.url}/__mock/action`, { data: {
-    type: 'participants', roomId: state.rooms[0]!.id,
-    participants: [{ connectionId: 'sam.connection', visitorId: '01JBX6Z8Q3M5W2K7R9T4V1C0D1', name: 'Sam', muted: false, deafened: false, sharing: false }],
-  } });
-  expect(next.ok()).toBeTruthy();
+  const joinedBy = async (count: number) => {
+    const next = await page.request.post(`${app.url}/__mock/action`, { data: {
+      type: 'participants', roomId: state.rooms[0]!.id,
+      participants: Array.from({ length: count }, (_, i) => ({ connectionId: `peer.${i}`, visitorId: `01JBX6Z8Q3M5W2K7R9T4V1C0D${i + 1}`, name: `Peer ${i + 1}`, muted: false, deafened: false, sharing: false })),
+    } });
+    expect(next.ok()).toBeTruthy();
+  };
+  await joinedBy(1);
   await expect(page.locator('.grid .orb')).toHaveCount(2);
-  // Membership growth rebuilds only the voice program, retaining the theme surface.
-  await expect(field).toHaveAttribute('data-program-builds', '3');
+  // Building a shader holds up a frame, so people coming and going must not cause it.
+  await expect(field).toHaveAttribute('data-program-builds', '2');
   await page.getByRole('button', { name: 'Leave voice', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Leave', exact: true }).click();
   await expect(page.locator('.grid .orb')).toHaveCount(1);
-  await expect(field).toHaveAttribute('data-program-builds', '4');
   await page.getByRole('button', { name: 'Join', exact: true }).click();
   await expect(page.locator('.grid .orb')).toHaveCount(2);
-  await expect(field).toHaveAttribute('data-program-builds', '5');
+  await expect(field).toHaveAttribute('data-program-builds', '2');
+  // Outgrowing the room to spare rebuilds only the voice program, once, retaining the theme surface.
+  await joinedBy(4);
+  await expect(page.locator('.grid .orb')).toHaveCount(5);
+  await expect(field).toHaveAttribute('data-program-builds', '3');
+  await joinedBy(1);
+  await expect(page.locator('.grid .orb')).toHaveCount(2);
+  await expect(field).toHaveAttribute('data-program-builds', '3');
 });
 
 test('does not measure a hidden chat and restores the latest messages on opening', async ({ page }) => {
