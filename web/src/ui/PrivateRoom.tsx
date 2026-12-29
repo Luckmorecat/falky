@@ -1,6 +1,6 @@
 import { type FormEvent, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import type { Room } from '../api/client';
-import { createPrivateRoom, replaceRoomLink, roomGoneText, roomLink, wipeRoom } from '../app/roomAccess';
+import type { Room, RoomAccessList } from '../api/client';
+import { changeRoomAccess, createPrivateRoom, replaceRoomLink, roomAccess, roomGoneText, roomLink, wipeRoom } from '../app/roomAccess';
 import type { RoomGone } from '../app/store';
 import { t } from '../strings';
 import { Button } from './Button';
@@ -107,21 +107,52 @@ export function CreatePrivateRoom({ open, onClose }: { open: boolean; onClose():
 
 type PanelStep = 'about' | 'replace' | 'wipe';
 
+/** Who has room access and who is blocked, for the room creator to remove or allow again. */
+function AccessLists({ list, busy, onChange }: { list: RoomAccessList; busy: boolean; onChange(visitorId: string, change: 'remove' | 'allow'): void }) {
+  return (
+    <div className="room-people">
+      <h3>{t.privateRooms.accessTitle}</h3>
+      <ul>
+        {list.access.map((holder) => (
+          <li key={holder.visitorId} className="room-person">
+            <span><strong>{holder.name}</strong><small>{holder.roomCreator ? t.privateRooms.roomCreatorMark : t.privateRooms.kinds[holder.kind]} · {t.privateRooms.since(wipeDate(holder.grantedAt))}</small></span>
+            {!holder.roomCreator && <Button disabled={busy} aria-label={t.privateRooms.removeAccessLabel(holder.name)} onClick={() => onChange(holder.visitorId, 'remove')}>{t.privateRooms.removeAccess}</Button>}
+          </li>
+        ))}
+      </ul>
+      {list.blocked.length > 0 && <>
+        <h3>{t.privateRooms.blockedTitle}</h3>
+        <p>{t.privateRooms.blockedNote}</p>
+        <ul>
+          {list.blocked.map((identity) => (
+            <li key={identity.visitorId} className="room-person">
+              <span><strong>{identity.name}</strong><small>{t.privateRooms.kinds[identity.kind]} · {t.privateRooms.blockedSince(wipeDate(identity.blockedAt))}</small></span>
+              <Button disabled={busy} aria-label={t.privateRooms.allowAgainLabel(identity.name)} onClick={() => onChange(identity.visitorId, 'allow')}>{t.privateRooms.allowAgain}</Button>
+            </li>
+          ))}
+        </ul>
+      </>}
+    </div>
+  );
+}
+
 /**
- * A private room's details: when it is wiped if unused and, for its room
- * creator, its room link and the two actions that cannot be undone, each
- * behind a confirmation that says what will happen.
+ * A private room's details: when it is wiped if unused, that overseers can see
+ * it and, for its room creator, its room link, who has room access, and the two
+ * actions that cannot be undone, each behind a confirmation that says what
+ * will happen.
  */
 function PrivateRoomPanel({ room, open, onClose }: { room: Room; open: boolean; onClose(): void }) {
   const [step, setStep] = useState<PanelStep>('about');
   const [link, setLink] = useState<string | null>(null);
+  const [access, setAccess] = useState<RoomAccessList | null>(null);
   const [replaced, setReplaced] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const creator = !!room.isCreator;
 
   useEffect(() => {
-    if (!open) { setStep('about'); setLink(null); setReplaced(false); setError(''); setBusy(false); return; }
+    if (!open) { setStep('about'); setLink(null); setAccess(null); setReplaced(false); setError(''); setBusy(false); return; }
     if (!creator) return;
     const reading = new AbortController();
     void roomLink(room.id, reading.signal).then((result) => {
@@ -129,15 +160,34 @@ function PrivateRoomPanel({ room, open, onClose }: { room: Room; open: boolean; 
       if ('error' in result) setError(result.error);
       else setLink(result.link);
     });
+    void roomAccess(room.id, reading.signal).then((result) => {
+      if (reading.signal.aborted) return;
+      if ('error' in result) setError(result.error);
+      else setAccess(result.list);
+    });
     return () => reading.abort();
   }, [open, creator, room.id]);
+
+  const change = async (visitorId: string, how: 'remove' | 'allow') => {
+    setBusy(true); setError('');
+    const failure = await changeRoomAccess(room.id, visitorId, how);
+    const result = await roomAccess(room.id);
+    setBusy(false);
+    if (failure) setError(failure);
+    if ('list' in result) setAccess(result.list);
+    else if (!failure) setError(result.error);
+  };
 
   const replace = async () => {
     setBusy(true); setError('');
     const result = await replaceRoomLink(room.id);
+    if ('error' in result) { setBusy(false); setError(result.error); return; }
+    // Replacing the link ended every room guest's room access, so the list read on opening is stale.
+    const next = await roomAccess(room.id);
     setBusy(false);
-    if ('error' in result) { setError(result.error); return; }
     setLink(result.link); setReplaced(true); setStep('about');
+    if ('list' in next) setAccess(next.list);
+    else { setAccess(null); setError(next.error); }
   };
   const wipe = async () => {
     setBusy(true); setError('');
@@ -154,9 +204,11 @@ function PrivateRoomPanel({ room, open, onClose }: { room: Room; open: boolean; 
         <p className="room-dialog-kicker"><Icon name="lock" />{t.privateRooms.privateRoom}</p>
         <h2>{room.name}</h2>
         {room.wipesAt && <p>{t.privateRooms.wipesOnHint(wipeDate(room.wipesAt, true))}</p>}
+        <p>{t.privateRooms.overseerNotice}</p>
         {creator && <>
           <p>{replaced ? t.privateRooms.replaced : t.privateRooms.creatorHint}</p>
           {link && <LinkPlate url={link} />}
+          {access && <AccessLists list={access} busy={busy} onChange={(visitorId, how) => void change(visitorId, how)} />}
         </>}
         {error && <p className="field-err" role="alert">{error}</p>}
         <div className="room-dialog-actions">

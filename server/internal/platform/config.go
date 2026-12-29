@@ -55,6 +55,9 @@ type Config struct {
 	// PrivateRoomIdle is how long a private room may go unused before it is
 	// wiped.
 	PrivateRoomIdle time.Duration
+	// RoomRestore is the restore period: how long a removed room can be
+	// restored before it is wiped.
+	RoomRestore time.Duration
 	// PrivateRoomAttachmentBytes is each private room's own posted-file
 	// quota. Its files still count toward AttachmentPostedBytes.
 	PrivateRoomAttachmentBytes int64
@@ -81,6 +84,7 @@ const (
 	EnvVoiceRoomCap     = "FALKY_VOICE_ROOM_CAP"
 
 	EnvPrivateRoomIdleDays        = "FALKY_PRIVATE_ROOM_IDLE_DAYS"
+	EnvRoomRestoreDays            = "FALKY_ROOM_RESTORE_DAYS"
 	EnvPrivateRoomAttachmentBytes = "FALKY_PRIVATE_ROOM_ATTACHMENT_BYTES"
 )
 
@@ -96,6 +100,13 @@ const defaultVoiceRoomCap = 8
 const (
 	defaultPrivateRoomIdleDays = 30
 	maxPrivateRoomIdleDays     = 36500
+)
+
+// defaultRoomRestoreDays and maxRoomRestoreDays bound how many days a removed
+// room can be restored for.
+const (
+	defaultRoomRestoreDays = 7
+	maxRoomRestoreDays     = 36500
 )
 
 // LoadConfig reads the configuration through getenv, using defaults for unset
@@ -117,6 +128,7 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		VoiceRoomCap:          defaultVoiceRoomCap,
 		AttachmentPostedBytes: 5_000_000_000,
 		PrivateRoomIdle:       defaultPrivateRoomIdleDays * 24 * time.Hour,
+		RoomRestore:           defaultRoomRestoreDays * 24 * time.Hour,
 
 		PrivateRoomAttachmentBytes: 500_000_000,
 	}
@@ -170,6 +182,13 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 			return Config{}, fmt.Errorf("%s: %q is not a whole number of days from 1 to %d", EnvPrivateRoomIdleDays, v, maxPrivateRoomIdleDays)
 		}
 		cfg.PrivateRoomIdle = time.Duration(days) * 24 * time.Hour
+	}
+	if v := getenv(EnvRoomRestoreDays); v != "" {
+		days, err := strconv.Atoi(v)
+		if err != nil || days < 1 || days > maxRoomRestoreDays {
+			return Config{}, fmt.Errorf("%s: %q is not a whole number of days from 1 to %d", EnvRoomRestoreDays, v, maxRoomRestoreDays)
+		}
+		cfg.RoomRestore = time.Duration(days) * 24 * time.Hour
 	}
 	if strings.HasPrefix(cfg.AdminSocket, "@") {
 		// Go would bind a Linux abstract socket, which has no file

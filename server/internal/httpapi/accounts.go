@@ -136,19 +136,21 @@ func sameOriginUncached(w http.ResponseWriter, r *http.Request, origin, kind str
 
 // sessionBody is session as its own browser sees it. Sign-ins answer with it
 // after committing credentials, so a failure to read the identity's markers
-// only leaves them out, and a failure to read the admin flag reports no admin;
-// the admin API checks the flag again on every request.
+// only leaves them out, and a failure to read a permission reports it
+// missing; the admin and overseer APIs check again on every request.
 func (s *server) sessionBody(ctx context.Context, session identity.Session) api.AccountSession {
 	visitor, err := s.visitorBody(ctx, session.Visitor)
 	if err != nil {
 		s.logger.ErrorContext(ctx, "identity markers not read", "identity", session.Visitor.ID, "error", err)
 		visitor = s.visitorFields(session.Visitor, identity.Markers{})
 	}
-	admin, err := s.identity.Admin(ctx, session)
-	if err != nil {
-		s.logger.ErrorContext(ctx, "read admin flag", "error", err)
+	body := api.AccountSession{Visitor: visitor, Kind: api.AccountSessionKind(session.Kind)}
+	if body.Admin, err = s.identity.Can(ctx, session, identity.ManageServer); err != nil {
+		s.logger.ErrorContext(ctx, "read admin permission", "error", err)
 	}
-	body := api.AccountSession{Visitor: visitor, Kind: api.AccountSessionKind(session.Kind), Admin: admin}
+	if body.Overseer, err = s.identity.Can(ctx, session, identity.OverseePrivateRooms); err != nil {
+		s.logger.ErrorContext(ctx, "read overseer permission", "error", err)
+	}
 	if !session.ExpiresAt.IsZero() {
 		expiry := session.ExpiresAt
 		body.ExpiresAt = &expiry
@@ -247,14 +249,41 @@ func (s *server) BeginRecovery(ctx context.Context, req api.BeginRecoveryRequest
 }
 
 func (s *server) FinishRegistration(ctx context.Context, req api.FinishRegistrationRequestObject) (api.FinishRegistrationResponseObject, error) {
+	r, _ := accountHTTP(ctx)
+	ip := signInClientIP(r)
+	res, account := s.register(ctx, req, ip)
+	if account != "" {
+		s.saveRedeemerLocation(ctx, account, ip)
+	}
+	return res, nil
+}
+
+// register finishes a registration under the lifecycle gate and names the new
+// account; it names none when it answered the request with a refusal.
+func (s *server) register(ctx context.Context, req api.FinishRegistrationRequestObject, ip string) (api.FinishRegistrationResponseObject, string) {
 	s.lifecycle.Lock()
 	defer s.lifecycle.Unlock()
-	e, err := s.identity.FinishRegistration(ctx, req.Body.CeremonyId, browserContext(ctx, false), credentialBody(req.Body), req.Body.Label)
+	e, err := s.identity.FinishRegistration(ctx, req.Body.CeremonyId, browserContext(ctx, false), credentialBody(req.Body), req.Body.Label, ip)
 	if s.accountError(ctx, err) {
-		return nil, nil
+		return nil, ""
 	}
 	body, cookie := s.enrollment(ctx, e)
-	return api.FinishRegistration200JSONResponse{Body: body, Headers: api.FinishRegistration200ResponseHeaders{SetCookie: cookie}}, nil
+	return api.FinishRegistration200JSONResponse{Body: body, Headers: api.FinishRegistration200ResponseHeaders{SetCookie: cookie}}, e.Session.Visitor.ID
+}
+
+// saveRedeemerLocation looks up where a new account registered from and keeps
+// it with the invitation. It runs once the registration is committed and the
+// lifecycle gate released: a slow lookup must not hold the gate, and nobody
+// without an invitation can make the server look an address up. The account
+// exists either way, so a failure here is only logged.
+func (s *server) saveRedeemerLocation(ctx context.Context, accountID, ip string) {
+	location := identity.Location(s.geoIP.Lookup(ctx, ip))
+	if location == (identity.Location{}) {
+		return
+	}
+	if err := s.identity.SetRedeemerLocation(context.WithoutCancel(ctx), accountID, location); err != nil {
+		s.logger.WarnContext(ctx, "redeemer location not saved", "account", accountID, "error", err)
+	}
 }
 
 func (s *server) FinishAuthentication(ctx context.Context, req api.FinishAuthenticationRequestObject) (api.FinishAuthenticationResponseObject, error) {

@@ -54,7 +54,7 @@ func accountRoutes(mux *http.ServeMux, deps Deps) {
 	})
 	for method, allowed := range map[string]bool{"PUT": true, "DELETE": false} {
 		mux.HandleFunc(method+" /accounts/{id}/private-rooms", func(w http.ResponseWriter, r *http.Request) {
-			if adminAccountError(w, deps.Identity.SetPrivateRooms(r.Context(), r.PathValue("id"), allowed)) {
+			if _, err := deps.Identity.SetPrivateRooms(r.Context(), r.PathValue("id"), allowed); adminAccountError(w, err) {
 				return
 			}
 			writeJSON(w, 200, struct{}{})
@@ -76,30 +76,35 @@ func accountRoutes(mux *http.ServeMux, deps Deps) {
 		}
 		writeJSON(w, 200, struct{}{})
 	})
-	mux.HandleFunc("POST /accounts/{id}/admin", func(w http.ResponseWriter, r *http.Request) {
-		setAdmin(w, r, deps, true)
-	})
-	mux.HandleFunc("DELETE /accounts/{id}/admin", func(w http.ResponseWriter, r *http.Request) {
-		setAdmin(w, r, deps, false)
-	})
+	// Admin and overseer are granted and revoked here only: no app endpoint
+	// can.
+	for tier, set := range map[string]func(context.Context, string, bool) (bool, error){"admin": deps.Identity.SetAdmin, "overseer": deps.Identity.SetOverseer} {
+		for method, held := range map[string]bool{"POST": true, "DELETE": false} {
+			mux.HandleFunc(method+" /accounts/{id}/"+tier, func(w http.ResponseWriter, r *http.Request) {
+				setTier(w, r, deps, tier, set, held)
+			})
+		}
+	}
 }
 
-func setAdmin(w http.ResponseWriter, r *http.Request, deps Deps, admin bool) {
+func setTier(w http.ResponseWriter, r *http.Request, deps Deps, tier string, set func(context.Context, string, bool) (bool, error), held bool) {
 	id := r.PathValue("id")
-	err := deps.Identity.SetAdmin(r.Context(), id, admin)
+	changed, err := set(r.Context(), id, held)
 	switch {
 	case errors.Is(err, identity.ErrNoVisitor):
 		writeJSON(w, http.StatusNotFound, errorBody{Error: fmt.Sprintf("no account has the ID %q", id)})
 	case errors.Is(err, identity.ErrDisabled):
-		writeJSON(w, http.StatusConflict, errorBody{Error: fmt.Sprintf("account %q is disabled and cannot be an admin", id)})
+		writeJSON(w, http.StatusConflict, errorBody{Error: fmt.Sprintf("account %q is disabled and cannot be an %s", id, tier)})
 	case err != nil:
-		deps.Logger.Error("admin: set admin flag", "error", err)
-		writeJSON(w, http.StatusInternalServerError, errorBody{Error: "cannot change the admin flag"})
+		deps.Logger.Error("admin: set "+tier+" grant", "error", err)
+		writeJSON(w, http.StatusInternalServerError, errorBody{Error: "cannot change the " + tier + " grant"})
 	default:
-		if admin {
-			deps.Logger.Info("admin granted", "account", id)
-		} else {
-			deps.Logger.Info("admin revoked", "account", id)
+		switch {
+		case !changed:
+		case held:
+			deps.Logger.Info(tier+" granted", "account", id, "by", "operator")
+		default:
+			deps.Logger.Info(tier+" revoked", "account", id, "by", "operator")
 		}
 		writeJSON(w, http.StatusOK, struct{}{})
 	}
@@ -173,9 +178,23 @@ func (c *Client) GrantAdmin(ctx context.Context, id string) error {
 	return c.do(ctx, http.MethodPost, "/accounts/"+url.PathEscape(id)+"/admin", nil, &out)
 }
 
-// RevokeAdmin takes the admin flag from the account id; its next admin
-// request is refused.
+// RevokeAdmin takes admin from the account id; its next admin request is
+// refused unless it is an overseer.
 func (c *Client) RevokeAdmin(ctx context.Context, id string) error {
 	var out struct{}
 	return c.do(ctx, http.MethodDelete, "/accounts/"+url.PathEscape(id)+"/admin", nil, &out)
+}
+
+// GrantOverseer lets the account id oversee every private room from the
+// app, and do everything an admin can.
+func (c *Client) GrantOverseer(ctx context.Context, id string) error {
+	var out struct{}
+	return c.do(ctx, http.MethodPost, "/accounts/"+url.PathEscape(id)+"/overseer", nil, &out)
+}
+
+// RevokeOverseer takes overseer from the account id; its next overseer
+// request is refused.
+func (c *Client) RevokeOverseer(ctx context.Context, id string) error {
+	var out struct{}
+	return c.do(ctx, http.MethodDelete, "/accounts/"+url.PathEscape(id)+"/overseer", nil, &out)
 }

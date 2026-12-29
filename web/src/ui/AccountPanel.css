@@ -10,7 +10,7 @@
 .account-row > .btn2 { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .account-row > .btn2 svg.i { width: 18px; height: 18px; }
 .account-row .auth-account-id { margin: 0; }
-.account-row .auth-account-id dd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+.account-row .auth-account-id dd, .account-row .admin-redeemer-id bdi { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
 
 .account-card { display: flex; align-items: center; gap: 14px; padding: var(--gap) 18px var(--gap) var(--gap); }
 .account-card .orb { width: 52px; -webkit-mask: var(--squircle) center / 100% 100% no-repeat; mask: var(--squircle) center / 100% 100% no-repeat; }
@@ -21,6 +21,8 @@
 .account-add label { font-size: 13px; color: var(--text-2); }
 .account-add input { width: 100%; height: 46px; border-radius: calc(24px * var(--corner)); background: var(--fill); border: 0; padding: 0 14px; color: var(--text); font-size: 15px; }
 .account-add .account-actions { margin-top: 4px; }
+/* iOS zooms the page into a field whose text is under 16px, so touch screens get 16px fields. */
+@media (pointer: coarse) { .account-add input { font-size: 16px; } }
 
 .account-error { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .account-signout { display: grid; justify-items: start; gap: 8px; }

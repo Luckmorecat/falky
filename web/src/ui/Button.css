@@ -1,7 +1,13 @@
-.btn2 { height: 46px; padding: 0 16px; border-radius: calc(24px * var(--corner)); background: var(--raised-2); flex: none; font-size: 14px; color: var(--text); transition: transform 140ms var(--ease-out), background-color 160ms ease; }
+/* Buttons stay solid; a soft lip of light along the top and a faint shade at the foot give them a little relief. */
+.btn2 { height: 46px; padding: 0 16px; border-radius: calc(24px * var(--corner)); background: var(--raised-2); box-shadow: var(--relief); flex: none; font-size: 14px; color: var(--text); transition: transform 140ms var(--ease-out), background-color 160ms ease; }
 .btn2:active { transform: scale(.97); }
 .btn2[disabled] { opacity: .45; cursor: default; }
-.go { height: 54px; width: min(280px, 100%); border-radius: calc(27px * var(--corner)); background: var(--invert); color: var(--on-invert); font-weight: 600; transition: transform 140ms var(--ease-out), opacity 160ms ease; }
+/* The primary: the page's ink, a shade lighter at the head, resting on a small shadow. */
+.go { height: 54px; width: min(280px, 100%); border-radius: calc(27px * var(--corner)); color: var(--on-invert); font-weight: 600;
+  background: linear-gradient(180deg, color-mix(in oklab, var(--invert), var(--on-invert) 1%), color-mix(in oklab, var(--invert), var(--on-invert) 6%)) var(--invert);
+  box-shadow: var(--lift);
+  transition: transform 140ms var(--ease-out), opacity 160ms ease; }
+[data-theme="light"] .go { background: linear-gradient(180deg, oklch(0.29 0 0), var(--invert)) var(--invert); box-shadow: 0 1px 2px oklch(0 0 0 / 0.16), 0 4px 10px -4px oklch(0 0 0 / 0.25); }
 .go:active { transform: scale(.97); }
 .go[disabled] { opacity: .35; pointer-events: none; }
 
@@ -9,8 +15,9 @@
 .join:active { transform: scale(.97); }
 .join[disabled] { opacity: .6; cursor: default; }
 /* Tinted by the danger colour itself, so the plate reads on any surface in either theme. */
-.btn2.danger { background: oklch(from var(--danger) l c h / 0.16); color: var(--danger); }
+.btn2.danger { background: var(--danger-bg); color: var(--danger); box-shadow: none; }
 @media (hover:hover) and (pointer:fine) { .btn2.danger:not([disabled]):hover { background: oklch(from var(--danger) l c h / 0.24); } }
+@media (prefers-contrast: more) { .btn2, .go { box-shadow: none; } }
 
 @media (max-width: 1000px) {
   .join { height: 48px; }

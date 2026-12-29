@@ -413,12 +413,16 @@ func TestRunRefusesUnknownCommands(t *testing.T) {
 		{"admin", "grant"},
 		{"admin", "list"},
 		{"admin", "grant", "a", "b"},
+		{"overseer"},
+		{"overseer", "grant"},
+		{"overseer", "list"},
+		{"overseer", "revoke", "a", "b"},
 	} {
 		var stdout, stderr bytes.Buffer
 		if code := run(t.Context(), args, func(string) string { return "" }, nil, &stdout, &stderr); code != 2 {
 			t.Errorf("run %q = %d, want 2", args, code)
 		}
-		if !strings.Contains(stderr.String(), "usage:") || !strings.Contains(stderr.String(), "admin grant <account-id>") || !strings.Contains(stderr.String(), "admin revoke <account-id>") {
+		if !strings.Contains(stderr.String(), "usage:") || !strings.Contains(stderr.String(), "admin grant <account-id>") || !strings.Contains(stderr.String(), "admin revoke <account-id>") || !strings.Contains(stderr.String(), "overseer grant <account-id>") || !strings.Contains(stderr.String(), "overseer revoke <account-id>") {
 			t.Errorf("run %q stderr = %q, want usage listing every command", args, stderr.String())
 		}
 	}
@@ -1036,6 +1040,58 @@ func TestAdminCommandsGrantAndRevokeOverRunningProtectedSocket(t *testing.T) {
 		code, out, stderr := runCommand(t, env(vars), "admin", verb, "no-such-account")
 		if code == 0 || out != "" || !strings.Contains(stderr, `no account has the ID "no-such-account"`) {
 			t.Errorf("admin %s for an unknown account = exit %d, %q, %q; want non-zero and the ID named", verb, code, out, stderr)
+		}
+	}
+}
+
+func TestOverseerCommandsGrantAndRevokeOverRunningProtectedSocket(t *testing.T) {
+	dir := t.TempDir()
+	vars := map[string]string{platform.EnvDBPath: filepath.Join(dir, "falky.db"), platform.EnvAdminSocket: filepath.Join(dir, "admin.sock"), platform.EnvPublicOrigin: "https://falky.example"}
+	cfg, err := platform.LoadConfig(env(vars))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := enrollAccount(t, cfg, "Alice")
+	var logs syncBuffer
+	startServer(t, cfg, &logs)
+	type listedAccount struct {
+		ID              string
+		Admin, Overseer bool
+		Grants          []string
+	}
+	listed := func() listedAccount {
+		t.Helper()
+		code, out, stderr := runCommand(t, env(vars), "account", "list")
+		var accounts []listedAccount
+		if code != 0 || stderr != "" || json.Unmarshal([]byte(out), &accounts) != nil || len(accounts) != 1 || accounts[0].ID != id {
+			t.Fatalf("account list = exit %d, %q, %q", code, out, stderr)
+		}
+		return accounts[0]
+	}
+	if got := listed(); got.Overseer || got.Admin {
+		t.Fatalf("a new account is listed as %+v", got)
+	}
+	if code, out, stderr := runCommand(t, env(vars), "overseer", "grant", id); code != 0 || stderr != "" || !strings.Contains(out, "is an overseer") {
+		t.Fatalf("overseer grant = exit %d, %q, %q", code, out, stderr)
+	}
+	if got := listed(); !got.Overseer || !got.Admin || !slices.Equal(got.Grants, []string{"overseer"}) {
+		t.Fatalf("account list after overseer grant = %+v, want an overseer, so an admin, holding the overseer grant", got)
+	}
+	if code, out, stderr := runCommand(t, env(vars), "overseer", "revoke", id); code != 0 || stderr != "" || !strings.Contains(out, "no longer an overseer") {
+		t.Fatalf("overseer revoke = exit %d, %q, %q", code, out, stderr)
+	}
+	if got := listed(); got.Overseer || got.Admin || len(got.Grants) != 0 {
+		t.Fatalf("account list after overseer revoke = %+v, want no grants", got)
+	}
+	for _, verb := range []string{"grant", "revoke"} {
+		code, out, stderr := runCommand(t, env(vars), "overseer", verb, "no-such-account")
+		if code == 0 || out != "" || !strings.Contains(stderr, `no account has the ID "no-such-account"`) {
+			t.Errorf("overseer %s for an unknown account = exit %d, %q, %q; want non-zero and the ID named", verb, code, out, stderr)
+		}
+	}
+	for _, want := range []string{`"msg":"overseer granted"`, `"msg":"overseer revoked"`, `"account":"` + id + `"`} {
+		if !strings.Contains(logs.String(), want) {
+			t.Errorf("server logs lack %s", want)
 		}
 	}
 }

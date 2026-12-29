@@ -1,5 +1,11 @@
 # Admin accounts manage the server through the public API
 
+[ADR-0008](0008-overseers-room-access-and-room-removal.md) reverses three parts
+of this decision: admin is a grant rather than a flag on the account, an
+overseer above admin manages every private room from the app, and admins and
+overseers remove rooms, which are wiped once a restore period ends. The scope
+below still holds for an admin that is not an overseer.
+
 An account can hold an admin flag that lets it manage ordinary rooms (not the
 private rooms of [ADR-0006](0006-private-rooms-by-room-link.md)), the guest
 access link, account invitations and accounts from inside the app, through

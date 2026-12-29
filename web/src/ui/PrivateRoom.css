@@ -28,6 +28,8 @@
 .room-dialog-go { background: var(--invert); color: var(--on-invert); font-weight: 600; }
 .room-dialog-field, .room-link { display: grid; gap: 8px; margin-top: 18px; font-size: 13px; color: var(--text-2); }
 .room-dialog-field input { width: 100%; height: 46px; border: 0; border-radius: var(--room-dialog-inner); background: var(--fill); color: var(--text); padding: 0 16px; font-size: 15px; outline-offset: 0; }
+/* iOS zooms the page into a field whose text is under 16px, so touch screens get 16px fields. */
+@media (pointer: coarse) { .room-dialog-field input { font-size: 16px; } }
 
 /* The copy button sits inside the link's plate, so the plate's radius is the button's plus the inset. */
 .room-link-plate { --room-link-inset: 5px; display: flex; align-items: center; gap: 6px; padding: var(--room-link-inset) var(--room-link-inset) var(--room-link-inset) 16px;
@@ -35,6 +37,17 @@
 .room-link-plate input { flex: 1; min-width: 0; height: 36px; border: 0; background: none; color: var(--text); font-size: 13px; outline-offset: 2px; text-overflow: ellipsis; }
 .room-link-plate .btn2 { display: inline-flex; align-items: center; gap: 6px; height: 40px; border-radius: var(--room-dialog-inner); background: var(--raised-2); }
 .room-link-plate .btn2 svg.i { width: 16px; height: 16px; }
+
+/* Who has room access: each person's plate holds its button as the link plate does, so it takes the same concentric radius. */
+.room-people h3 { margin-top: 18px; font-size: 13px; font-weight: 500; color: var(--text-2); }
+.room-people p { margin-top: 4px; font-size: 13px; }
+.room-people ul { display: grid; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
+.room-person { --room-person-inset: 5px; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 50px;
+  padding: var(--room-person-inset) var(--room-person-inset) var(--room-person-inset) 16px; border-radius: calc(var(--room-dialog-inner) + var(--room-person-inset)); background: var(--fill); }
+.room-person > span { display: grid; min-width: 0; }
+.room-person strong { font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
+.room-person small { color: var(--text-2); font-size: 12px; }
+.room-person .btn2 { flex: none; height: 40px; border-radius: var(--room-dialog-inner); background: var(--raised-2); }
 
 .room-gone { max-width: 360px; pointer-events: auto; }
 .room-gone p + p { margin-top: 8px; }

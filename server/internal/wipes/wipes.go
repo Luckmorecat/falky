@@ -1,6 +1,7 @@
-// Package wipes wipes private rooms: by their room creator, by the operator,
-// or once they have gone unused, and finishes wipes that stopped part-way. It
-// joins the modules a wipe touches; each module removes only its own rows.
+// Package wipes wipes private rooms and removed rooms: by their room creator,
+// by the operator, once a private room has gone unused or once a removed
+// room's restore period has passed, and finishes wipes that stopped part-way.
+// It joins the modules a wipe touches; each module removes only its own rows.
 //
 // A wipe happens in two steps, so that it never leaves a half-wiped room
 // reachable and running it again finishes it. The first is one transaction
@@ -51,7 +52,7 @@ type Deps struct {
 	Logger *slog.Logger
 }
 
-// Service wipes private rooms.
+// Service wipes rooms.
 type Service struct {
 	rooms       *rooms.Service
 	identity    *identity.Service
@@ -67,7 +68,7 @@ func New(d Deps) *Service {
 	return &Service{rooms: d.Rooms, identity: d.Identity, attachments: d.Attachments, voice: d.Voice, gate: d.Gate, wiped: d.Wiped, logger: d.Logger}
 }
 
-// Wipe wipes the private room roomID as by says. It fails as
+// Wipe wipes the room roomID as by says. It fails as
 // rooms.Service.BeginWipe does, or, once the room is gone, with a
 // rooms.ErrWipeUnfinished when its content is not all removed yet; the next
 // recurring pass finishes it, as does wiping it again.
@@ -94,7 +95,7 @@ func (s *Service) begin(ctx context.Context, roomID string, by rooms.Wiper) erro
 		return err
 	}
 	defer s.gate.Unlock()
-	if by.Idle {
+	if by.Idle() {
 		inVoice, err := s.inVoice(ctx, roomID)
 		if err != nil {
 			return err
@@ -110,7 +111,11 @@ func (s *Service) begin(ctx context.Context, roomID string, by rooms.Wiper) erro
 	if wipe.Began {
 		s.identity.ReleaseNames(wipe.Removed)
 		s.wiped(roomID, wipe.Holders, wipe.Removed)
-		s.logger.InfoContext(ctx, "private room wiped", "room", roomID, "byCreator", by.CreatorID != "", "idle", by.Idle, "roomGuestsRemoved", len(wipe.Removed))
+		msg := "removed room wiped"
+		if wipe.Private {
+			msg = "private room wiped"
+		}
+		s.logger.InfoContext(ctx, msg, "room", roomID, "byCreator", by.ByCreator(), "idle", by.Idle(), "expired", by.Expired(), "roomGuestsRemoved", len(wipe.Removed))
 	}
 	if s.voice != nil {
 		if err := s.voice.ValidateGrants(context.WithoutCancel(ctx)); err != nil {
@@ -141,7 +146,7 @@ func (s *Service) inVoice(ctx context.Context, roomID string) (bool, error) {
 // begun but not finished, is going. Room access cannot keep them through such
 // a room either, since beginning its wipe ended it.
 func (s *Service) removeGuests(roomID string) rooms.GuestRemover {
-	return func(ctx context.Context, tx *sql.Tx, holders []string) ([]string, error) {
+	return func(ctx context.Context, tx *sql.Tx, known []string) ([]string, error) {
 		authors, err := chat.AuthorsIn(ctx, tx, roomID)
 		if err != nil {
 			return nil, err
@@ -154,7 +159,7 @@ func (s *Service) removeGuests(roomID string) rooms.GuestRemover {
 		if err != nil {
 			return nil, err
 		}
-		candidates := slices.Concat(holders, authors, owners)
+		candidates := slices.Concat(known, authors, owners)
 		slices.Sort(candidates)
 		return s.identity.RemoveRoomGuests(ctx, tx, slices.Compact(candidates), func(ctx context.Context, identityID string) (bool, error) {
 			if authored, err := chat.AuthoredOutside(ctx, tx, identityID, going); err != nil || authored {
@@ -178,25 +183,31 @@ func (s *Service) removeContent(ctx context.Context, roomID string) error {
 }
 
 // Sweep is the recurring pass. It records that the rooms with someone in
-// their voice are used, finishes the wipes that stopped part-way, and wipes
-// each private room unused for the idle period whose voice has no one in it.
+// their voice are used, finishes the wipes that stopped part-way, wipes each
+// removed room whose restore period has passed, and wipes each private room
+// unused for the idle period whose voice has no one in it.
 func (s *Service) Sweep(ctx context.Context) error {
 	if s.voice != nil {
 		if err := s.rooms.MarkUsed(ctx, s.voice.OccupiedRooms()); err != nil {
 			return err
 		}
 	}
-	idle, unfinished, err := s.rooms.Due(ctx)
+	idle, expired, unfinished, err := s.rooms.Due(ctx)
 	if err != nil {
 		return err
 	}
 	for _, id := range unfinished {
-		if e := s.Wipe(ctx, id, rooms.Wiper{}); !errors.Is(e, rooms.ErrNotFound) {
+		if e := s.Wipe(ctx, id, rooms.WipeByOperator()); !errors.Is(e, rooms.ErrNotFound) {
+			err = errors.Join(err, e)
+		}
+	}
+	for _, id := range expired {
+		if e := s.Wipe(ctx, id, rooms.WipeExpired()); !errors.Is(e, rooms.ErrNotFound) && !errors.Is(e, rooms.ErrNotDue) {
 			err = errors.Join(err, e)
 		}
 	}
 	for _, id := range idle {
-		if e := s.Wipe(ctx, id, rooms.Wiper{Idle: true}); !errors.Is(e, rooms.ErrNotFound) && !errors.Is(e, rooms.ErrNotDue) {
+		if e := s.Wipe(ctx, id, rooms.WipeIdle()); !errors.Is(e, rooms.ErrNotFound) && !errors.Is(e, rooms.ErrNotDue) {
 			err = errors.Join(err, e)
 		}
 	}

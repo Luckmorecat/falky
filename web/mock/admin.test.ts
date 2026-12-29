@@ -78,10 +78,11 @@ test('lists invitations by status without links, shows a new link once and revok
   try {
     const admin = browser(server.url);
     await admin('/__mock/bootstrap', 'POST', {});
-    const list = async () => (await (await admin('/api/admin/invitations')).json()).invitations as { id: string; redeemed: boolean; revoked: boolean; link?: string }[];
+    const list = async () => (await (await admin('/api/admin/invitations')).json()).invitations as { id: string; redeemed: boolean; revoked: boolean; link?: string; redemption?: { accountName?: string; ip?: string } }[];
     const seeded = await list();
     assert.deepEqual(seeded.map(({ redeemed, revoked }) => [redeemed, revoked]), [[false, false], [true, false], [false, true]]);
     assert.ok(seeded.every((invitation) => !('link' in invitation)));
+    assert.deepEqual(seeded.map(({ redemption }) => redemption?.accountName), [undefined, 'Sam', undefined]);
     const created = await admin('/api/admin/invitations', 'POST');
     assert.equal(created.status, 201);
     const invitation = await created.json();
@@ -100,13 +101,14 @@ test('disables only accounts that are not admins and marks private rooms per acc
   try {
     const admin = browser(server.url);
     await admin('/__mock/bootstrap', 'POST', {});
-    const list = async () => (await (await admin('/api/admin/accounts')).json()).accounts as { id: string; name: string; admin: boolean; disabled: boolean; privateRooms: boolean }[];
+    const list = async () => (await (await admin('/api/admin/accounts')).json()).accounts as { id: string; name: string; admin: boolean; overseer?: boolean; disabled: boolean; privateRooms: boolean }[];
     const accounts = await list();
-    assert.deepEqual(accounts.map(({ name, admin, disabled, privateRooms }) => [name, admin, disabled, privateRooms]).sort(), [
-      ['Alex', true, false, true], ['Kim', false, true, true], ['Robin', true, false, false], ['Sam', false, false, false],
+    assert.deepEqual(accounts.map(({ name, admin, overseer, disabled, privateRooms }) => [name, admin, overseer === true, disabled, privateRooms]).sort(), [
+      ['Alex', true, false, false, true], ['Kim', false, false, true, true], ['Olena', true, true, false, false], ['Robin', true, false, false, false], ['Sam', false, false, false, false],
     ]);
     const byName = (name: string) => accounts.find((account) => account.name === name)!.id;
     assert.deepEqual(await code(await admin(`/api/admin/accounts/${byName('Robin')}/disable`, 'POST')), [409, 'account_is_admin']);
+    assert.deepEqual(await code(await admin(`/api/admin/accounts/${byName('Olena')}/disable`, 'POST')), [409, 'account_is_admin']);
     assert.deepEqual(await code(await admin('/api/admin/accounts/nobody/disable', 'POST')), [404, 'account_not_found']);
     assert.equal((await admin(`/api/admin/accounts/${byName('Sam')}/private-rooms`, 'PUT')).status, 204);
     assert.equal((await list()).find((account) => account.name === 'Sam')!.privateRooms, true);

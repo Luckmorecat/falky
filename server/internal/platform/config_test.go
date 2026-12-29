@@ -29,6 +29,7 @@ func TestLoadConfigDefaultsToLoopback(t *testing.T) {
 		LiveKitAPIURL:   "http://127.0.0.1:7880",
 		VoiceRoomCap:    8,
 		PrivateRoomIdle: 30 * 24 * time.Hour,
+		RoomRestore:     7 * 24 * time.Hour,
 
 		PrivateRoomAttachmentBytes: 500_000_000,
 	}
@@ -64,6 +65,7 @@ func TestLoadConfigReadsEnvironment(t *testing.T) {
 		EnvLiveKitAPISecret:    "a-secret-of-at-least-32-characters",
 		EnvVoiceRoomCap:        "5",
 		EnvPrivateRoomIdleDays: "7",
+		EnvRoomRestoreDays:     "3",
 
 		EnvPrivateRoomAttachmentBytes: "1000",
 	}))
@@ -85,6 +87,7 @@ func TestLoadConfigReadsEnvironment(t *testing.T) {
 		LiveKitAPISecret: "a-secret-of-at-least-32-characters",
 		VoiceRoomCap:     5,
 		PrivateRoomIdle:  7 * 24 * time.Hour,
+		RoomRestore:      3 * 24 * time.Hour,
 
 		PrivateRoomAttachmentBytes: 1000,
 	}
@@ -114,6 +117,10 @@ func TestLoadConfigRefusesBadValues(t *testing.T) {
 		"idle period negative":     {EnvPrivateRoomIdleDays: "-3"},
 		"idle period not days":     {EnvPrivateRoomIdleDays: "30d"},
 		"idle period too long":     {EnvPrivateRoomIdleDays: "36501"},
+		"restore period zero":      {EnvRoomRestoreDays: "0"},
+		"restore period negative":  {EnvRoomRestoreDays: "-1"},
+		"restore period not days":  {EnvRoomRestoreDays: "7d"},
+		"restore period too long":  {EnvRoomRestoreDays: "36501"},
 		"room file cap zero":       {EnvPrivateRoomAttachmentBytes: "0"},
 		"room file cap negative":   {EnvPrivateRoomAttachmentBytes: "-1"},
 		"room file cap not bytes":  {EnvPrivateRoomAttachmentBytes: "500MB"},

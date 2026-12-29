@@ -34,7 +34,7 @@ func (p publicServer) account(t *testing.T, name string, allowed bool) browser {
 	c, hc := p.browserWithHTTP(t)
 	enrolled := enrollAccount(t, p, hc, name, passkeytest.New(t))
 	if allowed {
-		if err := p.identity.SetPrivateRooms(t.Context(), enrolled.Session.Visitor.ID, true); err != nil {
+		if _, err := p.identity.SetPrivateRooms(t.Context(), enrolled.Session.Visitor.ID, true); err != nil {
 			t.Fatalf("SetPrivateRooms: %v", err)
 		}
 	}
@@ -423,6 +423,18 @@ func roomScopedCalls(t *testing.T, p publicServer) []roomScopedCall {
 		}},
 		{"wipeRoom", func(b browser, room, _ string) (int, []byte) {
 			r, err := b.api.WipeRoomWithResponse(ctx, room)
+			return result(r.StatusCode(), r.Body, err)
+		}},
+		{"listRoomAccess", func(b browser, room, _ string) (int, []byte) {
+			r, err := b.api.ListRoomAccessWithResponse(ctx, room)
+			return result(r.StatusCode(), r.Body, err)
+		}},
+		{"removeRoomAccess", func(b browser, room, _ string) (int, []byte) {
+			r, err := b.api.RemoveRoomAccessWithResponse(ctx, room, b.id)
+			return result(r.StatusCode(), r.Body, err)
+		}},
+		{"allowRoomAccess", func(b browser, room, _ string) (int, []byte) {
+			r, err := b.api.AllowRoomAccessWithResponse(ctx, room, b.id)
 			return result(r.StatusCode(), r.Body, err)
 		}},
 	}
@@ -1086,7 +1098,7 @@ func TestAGuestWhoseSessionExpiredLosesRoomAccessWithAReplacedLink(t *testing.T)
 	gus := p.guest(t, "Gus")
 	openRoomLink(t, gus, secretOf(t, bookClub.Link))
 
-	_, ended, err := p.rooms.ReplaceLink(t.Context(), bookClub.Room.Id, alice.id)
+	_, ended, err := p.rooms.ReplaceLink(t.Context(), bookClub.Room.Id, rooms.ByCreator(alice.id))
 	if err != nil {
 		t.Fatalf("ReplaceLink: %v", err)
 	}

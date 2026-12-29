@@ -613,13 +613,15 @@ export class VoiceSession implements VoiceClient {
   }
 
   private applyVolumesFor(p: RemoteParticipant): void {
-    const v = this.snap.deafened ? 0 : this.host.volumeOf(p.identity);
-    const trackVolume = this.nativePlayback && v > 0 ? 1 : Math.min(v, 1);
-    p.setVolume(trackVolume, sdk.Track.Source.Microphone);
-    p.setVolume(trackVolume, sdk.Track.Source.ScreenShareAudio);
+    const voice = this.snap.deafened ? 0 : this.host.volumeOf(p.identity);
+    const share = this.snap.deafened ? 0 : this.host.shareVolumeOf(p.identity);
+    const trackVolume = (v: number) => this.nativePlayback && v > 0 ? 1 : Math.min(v, 1);
+    p.setVolume(trackVolume(voice), sdk.Track.Source.Microphone);
+    p.setVolume(trackVolume(share), sdk.Track.Source.ScreenShareAudio);
     for (const pub of p.audioTrackPublications.values()) {
       const track = pub.track;
       if (!track) continue;
+      const v = pub.source === sdk.Track.Source.ScreenShareAudio ? share : voice;
       if (this.nativePlayback) {
         // iOS ignores element volume. LiveKit's foreground recovery can also unmute
         // attached elements, so detach them altogether at zero/deafened.
@@ -696,6 +698,7 @@ export class VoiceSession implements VoiceClient {
         deafened: isDeafened(p),
         sharing: p.isScreenShareEnabled,
         shareTrackId: p.getTrackPublication(sdk.Track.Source.ScreenShare)?.track?.mediaStreamTrack.id ?? '',
+        shareAudio: p !== local && !!p.getTrackPublication(sdk.Track.Source.ScreenShareAudio),
         camera: p.isCameraEnabled,
         cameraTrackId: p.getTrackPublication(sdk.Track.Source.Camera)?.track?.mediaStreamTrack.id ?? '',
       }));

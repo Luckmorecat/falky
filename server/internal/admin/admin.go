@@ -79,8 +79,13 @@ type Deps struct {
 	Logger    *slog.Logger
 	Identity  *identity.Service
 	Rooms     *rooms.Service
-	// Voice is emptied once the access link is replaced.
+	// Voice is emptied once the access link is replaced, and loses those
+	// whose room access ends.
 	Voice *voice.Service
+	// Events tells live connections whose room access ends.
+	Events Events
+	// PublicOrigin is where room links lead.
+	PublicOrigin string
 	// Wipes serves the operator's wipe; without it, wiping answers 503.
 	Wipes *wipes.Service
 	// DB is the database snapshots are taken of, into SnapshotDir.
@@ -122,6 +127,8 @@ type errorBody struct {
 func Handler(deps Deps) http.Handler {
 	mux := http.NewServeMux()
 	accountRoutes(mux, deps)
+	roomAccessRoutes(mux, deps)
+	removalRoutes(mux, deps)
 	mux.HandleFunc("GET /link", func(w http.ResponseWriter, r *http.Request) {
 		link, err := deps.Identity.Link(r.Context())
 		if err != nil {
@@ -188,10 +195,10 @@ func Handler(deps Deps) http.Handler {
 			writeJSON(w, http.StatusServiceUnavailable, errorBody{Error: "wiping rooms is unavailable"})
 			return
 		}
-		err := deps.Wipes.Wipe(r.Context(), id, rooms.Wiper{})
+		err := deps.Wipes.Wipe(r.Context(), id, rooms.WipeByOperator())
 		switch {
 		case errors.Is(err, rooms.ErrNotFound):
-			writeJSON(w, http.StatusNotFound, errorBody{Error: fmt.Sprintf("no private room has the ID %q", id)})
+			writeJSON(w, http.StatusNotFound, errorBody{Error: fmt.Sprintf("no private room or removed room has the ID %q", id)})
 		case errors.Is(err, rooms.ErrWipeUnfinished):
 			deps.Logger.Error("admin: wipe room", "room", id, "error", err)
 			writeJSON(w, http.StatusInternalServerError, errorBody{Error: "the room is wiped and gone for everyone, but removing its content stopped part-way; the server retries within a minute, or run the command again"})

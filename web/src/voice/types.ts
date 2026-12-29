@@ -15,6 +15,8 @@ export interface VoicePerson {
   sharing: boolean;
   /** The shared screen's track once it can be shown; it arrives after `sharing`. */
   shareTrackId: string;
+  /** Their screen share carries sound that this client can hear. */
+  shareAudio: boolean;
   camera: boolean;
   /** Their camera's track once it can be shown; it arrives after `camera`. */
   cameraTrackId: string;
@@ -67,6 +69,7 @@ export interface VoiceHost {
   shareSettings(): ShareSettings;
   cameraSettings(): CameraSettings;
   volumeOf(connectionId: string): number;
+  shareVolumeOf(connectionId: string): number;
 }
 
 /** Only the presentation and diagnostics surface used by Stage. */

@@ -187,8 +187,8 @@ export class VoiceSession implements VoiceClient {
     if (state.generation !== this.generation || !state.visitor || state.voiceConnections[this.grantId ?? ''] !== this.snap.roomId) { this.close(); return; }
     const self = state.visitor;
     const people = [
-      { id: this.grantId!, visitorId: self.id, name: self.name, local: true, muted: this.snap.muted, deafened: this.snap.deafened, sharing: this.snap.sharing, shareTrackId: '', camera: this.snap.camera, cameraTrackId: '' },
-      ...[...(state.peers[this.snap.roomId] ?? []), ...Object.entries(state.voiceConnections).filter(([connectionId, roomId]) => connectionId !== this.grantId && roomId === this.snap.roomId).map(([connectionId]) => ({ connectionId, visitorId: self.id, name: self.name, muted: false, deafened: false, sharing: false, camera: false }))].map((p) => ({ id: p.connectionId, visitorId: p.visitorId, name: p.name, local: false, muted: p.muted, deafened: p.deafened, sharing: p.sharing, shareTrackId: '', camera: p.camera ?? false, cameraTrackId: '' })),
+      { id: this.grantId!, visitorId: self.id, name: self.name, local: true, muted: this.snap.muted, deafened: this.snap.deafened, sharing: this.snap.sharing, shareTrackId: '', shareAudio: false, camera: this.snap.camera, cameraTrackId: '' },
+      ...[...(state.peers[this.snap.roomId] ?? []), ...Object.entries(state.voiceConnections).filter(([connectionId, roomId]) => connectionId !== this.grantId && roomId === this.snap.roomId).map(([connectionId]) => ({ connectionId, visitorId: self.id, name: self.name, muted: false, deafened: false, sharing: false, camera: false }))].map((p) => ({ id: p.connectionId, visitorId: p.visitorId, name: p.name, local: false, muted: p.muted, deafened: p.deafened, sharing: p.sharing, shareTrackId: '', shareAudio: p.sharing, camera: p.camera ?? false, cameraTrackId: '' })),
     ];
     const sharing = new Set(people.filter((p) => p.sharing).map((p) => p.id));
     for (const [id, track] of this.tracks) {
